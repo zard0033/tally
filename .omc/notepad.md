@@ -3,8 +3,8 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-11-25）：記一筆重做第一段 v2.167 已 push（9dca7e0），**CI 全量待確認**（run 45587331259；紅了照 wiki e2e-reference 偶發紅流程，真紅立刻修）。v2.166 已上線。
-下一步：①CI 綠→使用者真機看 v2.166／v2.167 ②第二段幫我想（三組）③第三段 AI 類型微調（prereg 已核可，D:/Temp/tally-estimate-mods）④食品庫合併 spec 待核可（spec.md「食品庫：合併兩筆」）。
+現況（2026-11-25）：記一筆重做第一段 v2.167 已部署（9dca7e0，CI 8 份 661 全過、無重試）。v2.166 也已上線。
+下一步：①使用者真機看 v2.166／v2.167（iOS PWA 看不到新版就刪圖示重加） ②第二段幫我想（三組）③第三段 AI 類型微調（prereg 已核可，D:/Temp/tally-estimate-mods）④食品庫合併 spec 待核可（spec.md「食品庫：合併兩筆」）。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
