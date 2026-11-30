@@ -1,16 +1,17 @@
 /* 記一筆的「這一餐」（spec「記一筆重做：兩個情境」，v2.167，樣張 `_design-sample/logsheet-c3.html` 1-4／1-5、`logsheet-c4.html` 三）：
    食品庫的、AI 估的、只記熱量的全是同一種列——名字＋店家灰字；一行小字「來源 · 蛋白 Ng」；右邊份數＋熱量＋ ›。
-   點了原地展開（一次只開一列）：份量；微調（食品庫的照它的類型，同 v2.156）；AI 的多「一份幾卡」與「不對？跟 AI 說」；最下面「拿掉」。
+   點了原地展開（一次只開一列）：份量；微調（食品庫的照它的類型，同 v2.156；AI 的照 AI 說的類型，上面一行黃底「AI 當成：…」，第三段）；
+   AI 的多「一份幾卡」與「不對？跟 AI 說」；最下面「拿掉」。
    還在估的列繞光、寫在等什麼；估不出來寫原因＋重試。動效只動 transform／opacity，減少動態時繞光停、浮現改淡入（CSS）。 */
 import { useEffect, useRef, useState } from 'react'
 import PortionMods from '@/components/PortionMods'
 import QtyStepper from '@/components/QtyStepper'
 import type { Food } from '@/lib/api'
-import { canFix, draftName, fixTag, fixTextOk, isManualDraft } from '@/lib/estimate'
+import { canFix, draftName, fixTag, fixTextOk, isManualDraft, modTargetOf } from '@/lib/estimate'
 import { foodLabel } from '@/lib/foodMatch'
 import { itemTotals, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
 import type { MealKey } from '@/lib/meals'
-import { summaryOf } from '@/lib/portionMods'
+import { groupsFor, summaryOf } from '@/lib/portionMods'
 
 export type FixStatus = 'idle' | 'busy' | 'error'
 
@@ -42,6 +43,8 @@ interface Props {
   onQtyInput: (id: string, raw: string) => void
   onQtyBlur: (id: string, raw: string) => void
   onMods: (id: string, mods: string[]) => void
+  /** AI 的列改條件（第三段）：從反推的基準重算，不叫 AI。 */
+  onDraftMods: (id: string, mods: string[]) => void
   onKcalInput: (id: string, raw: string) => void
   onKcalBlur: (id: string) => void
   onFixToggle: (id: string) => void
@@ -207,7 +210,10 @@ export default function MealSection(p: Props) {
     const fixing = fix?.status === 'busy'
     const fixable = canFix(d) && !made
     const near = !manual && d.near && !made ? d.near : null
-    const sub = `${manual ? '只記熱量' : 'AI 估'} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
+    const sub = `${manual ? '只記熱量' : d.category ? `AI 估 · ${d.category}` : 'AI 估'} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
+    /* 微調（第三段）：有反推基準、AI 說的類型有微調組才出；修正過、反推不出來、類型沒有微調組（臭豆腐）只有份量 */
+    const target = modTargetOf(d)
+    const modBase = !manual && d.base && groupsFor(target).length ? d.base : null
     return (
       <li key={item.id} className={`meal-row${open ? ' open' : ''}${p.fresh.has(item.id) ? ' fresh' : ''}`} data-key={item.id}>
         {head(item, name, item.vendor, sub, open)}
@@ -222,6 +228,20 @@ export default function MealSection(p: Props) {
         {open && (
           <div className="mr-body" id={`mr-${item.id}`}>
             {qtyLine(item, name, p.locked || made)}
+            {modBase && (
+              <>
+                <p className="est-took">AI 當成：{[d.category, ...summaryOf(d.aiMods, target).split('・')].join('、')}</p>
+                <PortionMods
+                  target={target}
+                  base={modBase}
+                  mods={d.mods}
+                  open={!p.modsClosed.has(item.id)}
+                  onToggleOpen={() => p.onToggleMods(item.id)}
+                  onChange={(m) => p.onDraftMods(item.id, m)}
+                  disabled={p.locked || made || fixing}
+                />
+              </>
+            )}
             <div className="mr-line">
               <label className="mr-lb" htmlFor={`kc-${item.id}`}>一份幾卡</label>
               <span className="mr-kcin">

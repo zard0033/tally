@@ -462,7 +462,8 @@ export default function App() {
     },
     [handleCreateFood, classifyNew],
   )
-  /* 「估一筆」的草稿列：沒勾存進食品庫就建立即封存；同樣補判類型（封存的也補，餐建議的避開重複要看它）。 */
+  /* 「估一筆」的草稿列：沒勾存進食品庫就建立即封存；同樣補判類型（封存的也補，餐建議的避開重複要看它）。
+     AI 估時已經回了類型的（第三段，存進去就帶 category）classifyNew 會跳過，不再送分類。 */
   const handleCreateEstimateFood = useCallback(
     async (food: NewFood, keep: boolean) => {
       const created = await handleCreateFood(food, { archived: !keep })

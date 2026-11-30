@@ -2,10 +2,12 @@
    AI 估回來的品項、三個檔位、自己打的數字，一律先變成「草稿」，在「這一餐」裡跟食品庫的一起按「加入」才寫入。
    寫入分兩步：先存 foods（AI 估的一律存、只記熱量的建立即封存，見 logMeal.savePlan），再寫 intake——intake 要 food_id。
    這一層禁沾 DOM（未來要原樣帶去 React Native）。 */
+import { listedCategory, type FoodCategory } from './categories'
 import { MACRO_MAX } from './foodForm'
 import { exactMatch, nearMatch, normalizeKey, type MatchFood } from './foodMatch'
 import { vendorAliases, type VendorAlias } from './listRows'
 import { mealLabel, type MealKey } from './meals'
+import { applyMods, invertMods, MOD_CODES, normalizeMods, summaryOf, type Macros, type ModTarget } from './portionMods'
 
 /** read-label 估算模式回來的一樣（形狀同 handler.ts 的 parseEstimate）。 */
 export interface EstimateItem {
@@ -17,6 +19,10 @@ export interface EstimateItem {
   fat_g: number
   carb_g: number
   assumption: string | null
+  /** 類型（第三段）：清單外、沒給是 null。修正模式不回，也是 null。 */
+  category: FoodCategory | null
+  /** AI 估熱量時假設的條件（份量微調代碼，第三段）；沒給是 []。 */
+  mods: string[]
 }
 
 /** 檔位：給「描述不出來」的時候用（忘了吃什麼、AI 估不出來、懶得打字），所以按「那一餐大概是哪一種」分、不按份量。
@@ -66,12 +72,25 @@ export interface EstimateDraft {
   lib: LibLink | null
   /** AI 的列：食品庫有相近的那一筆（按「改用」才換）；沒有或已經不要食品庫了是 null。 */
   near: NearFood | null
+  /** AI 說的類型（第三段）；檔位、自己打的、AI 沒給的是 null。存食品庫時一起存，就不必再送 AI 分類。 */
+  category: FoodCategory | null
+  /** AI 估熱量時假設的條件（畫面「AI 當成：…」那一行），照這一樣（modTargetOf）正規化過。 */
+  aiMods: string[]
+  /** 現在選的條件：預設＝aiMods，使用者在微調組改的就是這個。 */
+  mods: string[]
+  /** 反推的基準（portionMods.invertMods）：改條件時從這組重算。null＝反推不出來、修正過、或手動的列——不出微調，照數字記。 */
+  base: Macros | null
+  /** 這一列能不能用微調：AI 估的、類型在 MOD_CATEGORIES、反推得出基準、沒修正過才是 true。手改熱量失焦時照它決定要不要重新反推
+   *  （反推不出來只是 base 為 null、微調先收起，再改一次熱量又可能回來；修正過的永遠不回來）。 */
+  modsLive: boolean
 }
 
 export interface LibLink {
   food: { id: number }
   /** 靠通用食物的「店家 品名」別名對上的（v2.162）：記別名的品名與店家，跟勾別名列同一個結果。 */
   alias: VendorAlias | null
+  /** AI 假設的條件（第三段，還沒照那一筆正規化，logMeal.libItem 會做）：食品庫那一筆當基準，照 AI 的條件記。類型不在 MOD_CATEGORIES 的是 []。 */
+  mods: string[]
 }
 
 export interface NearFood {
@@ -86,12 +105,27 @@ const nextKey = () => `est-${++seq}`
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 
+/** AI 估的列給微調的類型（第三段）：提示詞只替這幾類定了條件代碼。其他類型（例如速食的雞腿堡，品名會讓去皮組出現）不給微調、照 AI 的數字記。 */
+export const MOD_CATEGORIES: readonly FoodCategory[] = ['飲料', '便當', '丼飯類', '麵食', '健康餐盒']
+const modCovered = (c: FoodCategory | null): boolean => c !== null && MOD_CATEGORIES.includes(c)
+
+/** 判斷微調組用的那一樣：品名（使用者沒改就是 AI 給的）＋AI 說的類型。 */
+export const modTargetOf = (d: Pick<EstimateDraft, 'name' | 'aiName' | 'category'>): ModTarget => ({ name: d.name.trim() || d.aiName, category: d.category })
+
 /** AI 回來的品項 → 草稿列。品名讀不到時留空，顯示與寫入用餐別頂替，不讓一列沒有名字。
  *  sentence＝估這批用的那句話，修正時要一起送回去（v2.151）。 */
 export function draftsFromItems(items: readonly EstimateItem[], sentence: string | null = null): EstimateDraft[] {
   return items.map((it) => {
     const kcal = Math.round(it.kcal)
     const protein = round1(it.protein_g), fat = round1(it.fat_g), carb = round1(it.carb_g)
+    const name = it.name?.trim() ?? ''
+    const target = { name, category: it.category }
+    const assumed = normalizeMods(it.mods, target)
+    /* 微調照 AI 說的類型給，只給 MOD_CATEGORIES：沒有類型（舊版函式、AI 沒給）或別的類型就不出，不然品名有「雞腿」的會只憑品名出去皮。
+       飲料沒回任何條件＝包裝飲料或無糖（提示詞規則 6），不是「大杯無糖可以再加糖」：不出微調，免得可樂寫「AI 當成：飲料、大杯、無糖」。
+       反推不出基準（AI 的數字跟它說的條件對不起來）：同樣不出微調、照 AI 的數字記 */
+    const covered = modCovered(it.category) && !(it.category === '飲料' && assumed.length === 0)
+    const base = covered ? invertMods({ kcal, protein, fat, carb }, assumed, target) : null
     return {
       key: nextKey(),
       name: it.name?.trim() ?? '',
@@ -114,6 +148,11 @@ export function draftsFromItems(items: readonly EstimateItem[], sentence: string
       fixCount: 0,
       lib: null,
       near: null,
+      category: it.category,
+      aiMods: base ? assumed : [],
+      mods: base ? assumed : [],
+      base,
+      modsLive: base !== null,
     }
   })
 }
@@ -181,6 +220,11 @@ function kcalOnlyDraft(kcal: number, tag: string, ratioIn: MacroRatio | null): E
     fixCount: 0,
     lib: null,
     near: null,
+    category: null,
+    aiMods: [],
+    mods: [],
+    base: null,
+    modsLive: false,
   }
 }
 
@@ -207,7 +251,8 @@ export function parseKcal(raw: string): number | null {
 }
 
 /** 改熱量：三大營養素照 origin 的比例換算（不是照「目前」的數字，見 origin 的註解），熱量和營養素才對得起來。
- *  origin 是 0 卡的列沒有比例可用，營養素維持 origin。打到一半不合法時只更新 kcalDraft，數字維持上一個合法值。 */
+ *  origin 是 0 卡的列沒有比例可用，營養素維持 origin。打到一半不合法時只更新 kcalDraft，數字維持上一個合法值。
+ *  基準與條件打字時不動（每打一個字就反推，3→33→330 之間微調組會一下收起一下出現、熱量框跟著跳）；失焦時 settleKcal 才重新反推。 */
 export function withKcalInput(d: EstimateDraft, raw: string): EstimateDraft {
   const k = parseKcal(raw)
   if (k === null) return { ...d, kcalDraft: raw }
@@ -217,9 +262,25 @@ export function withKcalInput(d: EstimateDraft, raw: string): EstimateDraft {
   return { ...d, kcal: k, kcalDraft: raw, protein: round1(o.protein * r), fat: round1(o.fat * r), carb: round1(o.carb * r) }
 }
 
-/** 失焦時把熱量框的字收回成合法數字。 */
+/** 改條件（第三段）：從反推的基準照新的條件重算，不再叫 AI。origin 跟著換成新的數字，之後手改熱量從這組換算。
+ *  沒有基準（反推不出來、修正過、手動的列）就不動。 */
+export function withDraftMods(d: EstimateDraft, mods: readonly string[]): EstimateDraft {
+  if (!d.base) return d
+  const target = modTargetOf(d)
+  const next = normalizeMods(mods, target)
+  const r = applyMods(d.base, next, target).result
+  const kcal = Math.round(r.kcal)
+  return { ...d, mods: next, kcal, kcalDraft: String(kcal), protein: r.protein, fat: r.fat, carb: r.carb, origin: { kcal, protein: r.protein, fat: r.fat, carb: r.carb } }
+}
+
+/** 失焦時把熱量框的字收回成合法數字。用微調的列：數字跟「基準＋現在的條件」對不上了（手改過熱量）就照現在的條件重新反推基準，
+ *  之後再改條件從新的基準算；反推不出來 base 為 null、微調收起。沒改過就不重算（反推再取位數會一點一點飄）。 */
 export function settleKcal(d: EstimateDraft): EstimateDraft {
-  return { ...d, kcalDraft: String(d.kcal) }
+  const settled = { ...d, kcalDraft: String(d.kcal) }
+  if (!d.modsLive) return settled
+  const target = modTargetOf(d)
+  if (d.base && Math.round(applyMods(d.base, d.mods, target).result.kcal) === d.kcal) return settled
+  return { ...settled, base: invertMods({ kcal: d.kcal, protein: d.protein, fat: d.fat, carb: d.carb }, d.mods, target) }
 }
 
 /** 品名空著時的預設（也是品名框的 placeholder）。 */
@@ -276,7 +337,10 @@ export function resolveAfterAi(items: readonly EstimateItem[], context: string, 
     const [d] = draftsFromItems([it], sentence)
     /* AI 回的品名常把店家拿掉（「星巴克拿鐵」回「拿鐵」），只靠品名會對到別家的那一筆（全家拿鐵）。
        那筆有店家、而使用者沒提到這個店家 → 不自動換，降成相近提示、按了才換（v2.154 review H1）。 */
-    if (hit && (!hit.vendor || said.includes(normalizeKey(hit.vendor)))) return { ...d, lib: { food: { id: hit.id }, alias: matchedAlias(it.name ?? '', hit, context) } }
+    // 換成食品庫那一筆時帶上 AI 的條件（第三段）：食品庫的食物本來就當基準（v2.156），今天存的飲料下次再估才不會記成無糖
+    if (hit && (!hit.vendor || said.includes(normalizeKey(hit.vendor)))) {
+      return { ...d, lib: { food: { id: hit.id }, alias: matchedAlias(it.name ?? '', hit, context), mods: modCovered(it.category) ? [...it.mods] : [] } }
+    }
     if (hit) return { ...d, near: { id: hit.id, name: hit.name, vendor: hit.vendor, kcal: Math.round(Number(hit.kcal)) } }
     return withNear(d, foods, rank)
   })
@@ -299,10 +363,14 @@ export function parseEstimateResponse(data: unknown): EstimateItem[] | null {
     if (!nums.every(fin)) return null
     const [kcal, lo, hi, p, f, c] = nums as number[]
     if (kcal < 0 || kcal > 3000 || !(lo <= kcal && kcal <= hi) || [p, f, c].some((g) => g < 0 || g > 300)) return null
+    // 類型與條件（第三段）讀不到只是不給微調，不讓整組作廢；舊版函式與修正模式不回這兩欄
+    const mods = Array.isArray(it.mods) ? [...new Set(it.mods.filter((m): m is string => typeof m === 'string' && MOD_CODES.includes(m)))] : []
     out.push({
       name: typeof it.name === 'string' ? it.name : null,
       kcal, kcal_low: lo, kcal_high: hi, protein_g: p, fat_g: f, carb_g: c,
       assumption: typeof it.assumption === 'string' ? it.assumption : null,
+      category: listedCategory(it.category),
+      mods,
     })
   }
   return out
@@ -337,11 +405,28 @@ export function fixRequestItem(d: EstimateDraft): EstimateItem {
     name: d.name.trim() || d.aiName || null,
     kcal: d.kcal, kcal_low: low, kcal_high: high,
     protein_g: d.protein, fat_g: d.fat, carb_g: d.carb,
-    assumption: d.assumption,
+    assumption: fixAssumption(d),
+    // 函式那端不把這兩欄轉給修正提示詞（沒跟修正一起測過），帶著只是形狀一致
+    category: d.category,
+    mods: d.mods,
   }
 }
 
-/** 修正回來的結果套回那一列：數字、範圍、假設換新，換算基準（origin）重設；使用者改過品名就保留他的。key 不變。 */
+/** 函式那端假設那一欄的上限（handler.ts MAX_ASSUMPTION，碼位計）。 */
+const ASSUMPTION_MAX = 200
+
+/** 送去修正的假設：使用者改過條件（跟 AI 的假設不同）時接上現在的狀態，模型才知道數字已經是「微糖」的；
+ *  原本的假設太長就截掉它，讓接上去的那段留得住（碼位計，不切斷罕用字）。 */
+function fixAssumption(d: EstimateDraft): string | null {
+  if (d.mods.join() === d.aiMods.join()) return d.assumption
+  const now = `使用者改成：${summaryOf(d.mods, modTargetOf(d))}`
+  if (!d.assumption) return now
+  const room = ASSUMPTION_MAX - [...now].length - 1
+  return `${[...d.assumption].slice(0, room).join('')}；${now}`
+}
+
+/** 修正回來的結果套回那一列：數字、範圍、假設換新，換算基準（origin）重設；使用者改過品名就保留他的。key 不變。
+ *  修正過的不再給微調（第三段）：修正提示詞沒測過回報條件，修正後的數字已經含了條件。類型照原本的。 */
 export function applyFix(d: EstimateDraft, it: EstimateItem, fix: string): EstimateDraft {
   const [next] = draftsFromItems([it], d.sentence)
   const userNamed = d.name.trim() !== '' && d.name !== d.aiName
@@ -354,6 +439,11 @@ export function applyFix(d: EstimateDraft, it: EstimateItem, fix: string): Estim
     fixCount: d.fixCount + 1,
     // 相近提示照舊
     near: d.near,
+    category: next.category ?? d.category,
+    aiMods: [],
+    mods: [],
+    base: null,
+    modsLive: false,
   }
 }
 

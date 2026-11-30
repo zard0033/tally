@@ -259,16 +259,35 @@ async function classify(foods: unknown, openrouterKey: string, cors: Record<stri
 /* ── 估算模式（估一筆） ── */
 
 /* **逐字等於 spec.md A 節「上線用的提示詞」**（AC 12，handler.test.ts 讀 spec.md 比對）：準度測試量的就是這一份，
-   上線的與測過的不能是兩份——改一個字都要先重測、再同步改 spec。使用者的句子直接接在最後一行後面，不加分隔。 */
-export const ESTIMATE_PROMPT = `你是台灣的營養估算助手。使用者會用一句話描述他吃了什麼，請估算熱量與三大營養素。
+   上線的與測過的不能是兩份——改一個字都要先重測、再同步改 spec。使用者的句子直接接在最後一行後面，不加分隔。
+   第三段（AI 依類型給微調）多回 category 與 mods：2026-11-30 照 prereg-v2 實測，A 組（effort none）M1–M6 全過；
+   開思考的 B 組沒過，所以 ESTIMATE_REQUEST 維持不思考。 */
+export const ESTIMATE_PROMPT = `你是台灣的營養估算助手。使用者會用一句話描述他吃了什麼，請估算熱量與三大營養素，並標出每一樣的類型與你假設的條件。
 
 規則：
-1. 一句話裡有幾樣食物就拆成幾樣，每樣一筆。
+1. 一句話裡有幾樣食物就拆成幾樣，每樣一筆。加點的主菜、加麵、配料、去皮、飯量、甜度、杯型是那一樣的條件，寫進那一樣的 mods、熱量算在那一樣裡，不另拆一樣。
 2. 份量照台灣常見的份量估，取常見份量的中間值，不要往大份量或多油的方向假設；使用者有講大小、數量、重量就照他講的。連鎖店、超商、包裝食品如果你知道它的營養標示，優先用標示的數字。
 3. 每樣都寫出你的假設（例如「便當白飯約 200 克、主菜炸排骨一塊、用油約 1 湯匙」）。
 4. 熱量給一個點估計與一個合理範圍（kcal_low ≤ kcal ≤ kcal_high）：kcal_low 用小份量、少油的情況，kcal_high 用大份量、多油的情況。
-5. 只回 JSON，不要任何其他文字，格式：
-{"items":[{"name":"品名","kcal":0,"kcal_low":0,"kcal_high":0,"protein_g":0,"fat_g":0,"carb_g":0,"assumption":"假設"}]}
+5. 每樣給一個類型 category，只能從這 13 個挑：便當、丼飯類、健康餐盒、麵食、速食、早餐店、滷味／鹽水雞、其他正餐、飲料、蛋白質補充、配菜、主食、點心。
+   - 便當＝飯、主菜、附菜分開放的一份（雞腿便當、排骨便當），燒臘店的飯（叉燒飯、三寶飯、燒鴨便當）也是便當。
+   - 丼飯類＝一碗、料蓋在飯上或跟飯拌在一起（丼飯、咖哩飯、炒飯、滷肉飯、鴨肉飯）。
+   - 健康餐盒＝標榜低脂、減醣、舒肥雞胸的餐盒。麵食包含水餃、鍋貼、拉麵。
+   - 早餐店的東西都歸早餐店；連鎖速食店的漢堡、炸雞、薯條歸速食。
+   - 滷味／鹽水雞只收滷、燙、水煮的；炸的小吃、火鍋歸其他正餐。
+   - 蛋白質補充＝乳清、蛋白飲；主食＝單獨吃的白飯、地瓜、麵包、飯糰；配菜＝單點的蛋、青菜、小菜；點心＝餅乾、甜點、水果。
+6. 每樣用 mods 列出你估熱量時假設的條件，只能用下面的代碼；熱量要照這些條件估。
+   - 現做飲料（手搖飲、咖啡店、早餐店現做）：
+     杯型：沒講＝大杯，不回；講中杯回 "cup:m"。
+     甜度：一分糖 "sweet:one"、微糖 "sweet:slight"、半糖 "sweet:half"、少糖 "sweet:less"、全糖 "sweet:full"。沒講甜度＝全糖，回 "sweet:full"；品名或句子有「無糖」就不回甜度。
+     配料（品名或句子提到才回，可以多個）：珍珠 "top:pearl"、寒天 "top:jelly"、白玉 "top:jade"、椰果 "top:coconut"、仙草 "top:grass"、愛玉 "top:aiyu"。
+   - 包裝飲料（超商瓶裝、罐裝、鋁箔包、沖泡包）：固定商品，不回任何代碼。
+   - 便當、丼飯類：飯量照句子，少飯或飯少 "rice:less"、半飯 "rice:half"、不要飯 "rice:none"，沒講不回。品名有雞腿、雞排、鴨、鵝的，講去皮才回 "skin:off"。
+   - 麵食：麵少 "noodle:less"、加麵 "noodle:more"，沒講不回。
+   - 健康餐盒：講加主菜才回：雞胸 "main:chicken"、雞腿 "main:thigh"、牛肉 "main:beef"、豬肉 "main:pork"、鮭魚 "main:salmon"、鯛魚 "main:fish"、蛋 "main:egg"。
+   - 其他類型不回任何代碼；沒有條件就回空陣列。
+7. 只回 JSON，不要任何其他文字，格式：
+{"items":[{"name":"品名","category":"類型","mods":[],"kcal":0,"kcal_low":0,"kcal_high":0,"protein_g":0,"fat_g":0,"carb_g":0,"assumption":"假設"}]}
 
 使用者的描述：`
 
@@ -282,7 +301,7 @@ const MAX_SENTENCE = 300
    3238 token、19 秒，下一次超過 45 秒逾時（OpenRouter 的備援只吃錯誤，逾時不換）。同一份題庫 102 次實測：
    預設 p90 12.5／最慢 22 秒；effort none p90 1.2 秒但 2 次 JSON 寫壞；none＋json_object p90 3.9／最慢 9.9 秒、0 失敗。
    準度大致相當（單品誤差差距在兩次重跑的雜訊內），只有多品總熱量誤差 6%→14%（門檻 20%）。明細在 spec A 節。 */
-/* json_object 模式在部分供應商要求提示詞裡出現「JSON」這個字（ESTIMATE_PROMPT 規則 5 有）——改提示詞時別拿掉 */
+/* json_object 模式在部分供應商要求提示詞裡出現「JSON」這個字（ESTIMATE_PROMPT 規則 7 有）——改提示詞時別拿掉 */
 export const ESTIMATE_REQUEST = { reasoning: { effort: 'none' }, response_format: { type: 'json_object' } } as const
 /** 一句最多拆幾樣（AC 4，設計決定）：300 字寫不出 20 樣，只是不收無界陣列。 */
 const MAX_ITEMS = 20
@@ -300,7 +319,24 @@ export interface EstimateItem {
   fat_g: number
   carb_g: number
   assumption: string | null
+  /** 類型（CATEGORIES 之一）；清單外、缺、型別不對是 null——只是不給微調，不讓整組作廢（同品名）。 */
+  category: string | null
+  /** AI 估熱量時假設的條件（MOD_CODES 裡的代碼）；不認得的丟掉、去重、最多 MAX_MODS 個，不是陣列當 []。 */
+  mods: string[]
 }
+
+/* 份量微調的代碼：與 src/lib/portionMods.ts 的 MOD_CODES 同一份（Edge Function 不能 import src，handler.test.ts 比對兩份）。 */
+export const MOD_CODES = [
+  'cup:m',
+  'sweet:one', 'sweet:slight', 'sweet:half', 'sweet:less', 'sweet:full',
+  'top:pearl', 'top:jelly', 'top:jade', 'top:coconut', 'top:grass', 'top:aiyu',
+  'rice:less', 'rice:half', 'rice:none',
+  'noodle:less', 'noodle:more',
+  'main:chicken', 'main:thigh', 'main:beef', 'main:pork', 'main:salmon', 'main:fish', 'main:egg',
+  'skin:off',
+]
+/** 一樣最多幾個代碼：全部配料加主菜也不到 10 個合理組合，只是不收無界陣列。 */
+const MAX_MODS = 10
 
 /**
  * 把模型回的文字解成 `{items}`。**任一樣不合法就整組回 null（＝失敗）**（AC 4）：悄悄丟掉一樣，
@@ -334,16 +370,21 @@ export function parseEstimate(content: string): { items: EstimateItem[] } | null
   const items: EstimateItem[] = []
   for (const it of list) {
     if (typeof it !== 'object' || it === null) return null
-    const { name, kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g, assumption } = it as Record<string, unknown>
+    const { name, kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g, assumption, category, mods } = it as Record<string, unknown>
     if (!isNum(kcal) || !isNum(kcal_low) || !isNum(kcal_high)) return null
     if (!isNum(protein_g) || !isNum(fat_g) || !isNum(carb_g)) return null
     if (kcal < 0 || kcal > 3000) return null
     if ([protein_g, fat_g, carb_g].some((g) => g < 0 || g > 300)) return null
     if (!(kcal_low <= kcal && kcal <= kcal_high)) return null
+    // 類型與條件讀不到只是不給微調（照數字記），理由同品名：不為了它們讓整組數字作廢。類型照分類模式的寫法收半形斜線
+    const cat = typeof category === 'string' ? category.trim().replace(/\//g, '／') : ''
+    const codes = Array.isArray(mods) ? [...new Set(mods.filter((m): m is string => typeof m === 'string' && MOD_CODES.includes(m)))].slice(0, MAX_MODS) : []
     // 逐欄重建，不把模型回的物件原樣往前端送
     items.push({
       name: str(name, MAX_TEXT), kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g,
       assumption: str(assumption, MAX_ASSUMPTION),
+      category: CATEGORIES.includes(cat) ? cat : null,
+      mods: codes,
     })
   }
   return { items }
@@ -396,10 +437,12 @@ export const ESTIMATE_FIX_PROMPT = `你是台灣的營養估算助手。你之�
 /** 修正字的上限（碼位計，理由同 MAX_SENTENCE）。「5 塊」「沒加泡菜、半糖」幾個字就夠，100 是寬鬆的界。 */
 export const MAX_FIX = 100
 
-/** 接在 ESTIMATE_FIX_PROMPT 後面的使用者資料。原本的估算用 JSON 給，模型才看得到它自己原本的數字與假設。 */
+/** 接在 ESTIMATE_FIX_PROMPT 後面的使用者資料。原本的估算用 JSON 給，模型才看得到它自己原本的數字與假設。
+ *  只給修正提示詞測過的那八欄：類型與條件（第三段）沒跟修正一起測過，不帶進去。 */
 export function fixInput(sentence: string, item: EstimateItem, fix: string): string {
+  const { name, kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g, assumption } = item
   return `使用者原本的描述：${sentence}
-你原本的估算：${JSON.stringify(item)}
+你原本的估算：${JSON.stringify({ name, kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g, assumption })}
 使用者的修正：${fix}`
 }
 

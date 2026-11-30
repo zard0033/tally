@@ -1825,6 +1825,10 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .est-fix-err { margin: var(--s-1) 0 0; font-size: var(--t-xs); color: var(--over); }
 .est-fixed { margin-top: 2px; padding: 1px var(--s-2); border-radius: var(--r-pill);
   background: var(--sun-pale); color: var(--sun-deep); font-size: var(--t-xs); font-weight: 700; }
+/* AI 列展開後「AI 當成：飲料、大杯、全糖」（第三段）：一行黃底（太陽色＝這是 AI 的假設），下面就是那個類型的微調組。
+   字用 --ink 不用 --sun-deep：小字對 --sun-pale 過不了 4.5（見上面 AI 光暈那段的說明） */
+.est-took { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-tab); background: var(--sun-pale); color: var(--ink);
+  font-size: var(--t-sm); line-height: 1.45; }
 
 .est-tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); padding: var(--s-3) var(--s-5) 0; }
 .est-tier { min-height: 92px; padding: var(--s-2); border: none; border-radius: var(--r-btn); background: var(--card); box-shadow: var(--shadow-1);

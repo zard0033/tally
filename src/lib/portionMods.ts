@@ -88,6 +88,9 @@ const DEFS: ModDef[] = [
   { code: 'skin:off', group: 'skin', label: '去皮' },
 ]
 const DEF = new Map(DEFS.map((d) => [d.code, d]))
+/** 全部代碼（照固定順序）。supabase/functions/read-label/handler.ts 有一份同樣的清單（Edge Function 不能 import src），
+    兩份由 handler.test.ts 比對，改這裡要一起改那裡。 */
+export const MOD_CODES: readonly string[] = DEFS.map((d) => d.code)
 
 /** 飯量適用的類型（壓縮後的名字）。 */
 const RICE_CATEGORIES = ['便當', '丼飯類']
@@ -175,7 +178,12 @@ export interface ModStep {
 
 /** 套用微調：順序固定——杯型（整筆乘）→ 甜度（加糖）→ 配料（加，不縮）→ 飯量 → 麵量 → 加主菜 → 去皮。結果不低於 0、取到一位小數。 */
 export function applyMods(base: Macros, codes: readonly string[], f: ModTarget): { result: Macros; steps: ModStep[] } {
-  const mods = normalizeMods(codes, f)
+  const { value, steps } = applyRaw(base, normalizeMods(codes, f))
+  return { result: clamp(value), steps }
+}
+
+/** applyMods 還沒夾 0、還沒取位數的那一段（反推要用連續的值，夾過的算不出該往哪調）。mods 已正規化。 */
+function applyRaw(base: Macros, mods: readonly string[]): { value: Macros; steps: ModStep[] } {
   let v: Macros = { ...base }
   const steps: ModStep[] = []
   const medium = mods.includes('cup:m')
@@ -215,7 +223,43 @@ export function applyMods(base: Macros, codes: readonly string[], f: ModTarget):
     v = add(v, SKIN_OFF)
     steps.push({ label: '去皮', kind: 'add', value: SKIN_OFF.kcal })
   }
-  return { result: clamp(v), steps }
+  return { value: v, steps }
+}
+
+const KEYS = ['kcal', 'protein', 'fat', 'carb'] as const
+/** 反推的容差（spec 第三段）：重算回來熱量差 1 卡內、營養素差 0.5 g 內才算反推成功。 */
+const INVERT_KCAL_TOL = 1
+const INVERT_G_TOL = 0.5
+
+/**
+ * 反推基準（spec「AI 依類型給微調」）：AI 給的是「照它假設的條件」估出來的數字，要找一個基準，
+ * 讓 applyMods(基準, codes) 算回同一組數字——使用者改條件時才能從這個基準重算。
+ * 做法：從 result 出發逐步修正（每一欄照它自己的斜率修，斜率用差分量；微調都是乘倍數、加常數、或按碳水比例加減飯麵，
+ * 所以幾步就收斂）。不要飯的那份飯從結果看不出有多少，當成拿掉了一整份 RICE_MAX_G（250 g）的飯。
+ * 找不到合理的基準（任一欄要小於 −0.5，例如 AI 說全糖、熱量卻比糖本身還少）或不收斂 → null。沒有條件就是 result 本身。
+ */
+export function invertMods(result: Macros, codes: readonly string[], f: ModTarget): Macros | null {
+  const mods = normalizeMods(codes, f)
+  if (!mods.length) return { ...result }
+  let b: Macros = mods.includes('rice:none') ? add(result, RICE_PER_100, RICE_MAX_G / 100) : { ...result }
+  for (let i = 0; i < 50; i++) {
+    const out = applyRaw(b, mods).value
+    if (KEYS.every((k) => Math.abs(result[k] - out[k]) < 1e-6)) break
+    const next = { ...b }
+    for (const k of KEYS) {
+      const bumped = applyRaw({ ...b, [k]: b[k] + 1 }, mods).value[k]
+      const slope = bumped - out[k]
+      if (!(Math.abs(slope) > 1e-9)) return null
+      next[k] = b[k] + (result[k] - out[k]) / slope
+    }
+    b = next
+  }
+  if (KEYS.some((k) => b[k] < -INVERT_G_TOL)) return null
+  const base = clamp(b)
+  const back = applyMods(base, mods, f).result
+  const ok = Math.abs(back.kcal - result.kcal) <= INVERT_KCAL_TOL &&
+    (['protein', 'fat', 'carb'] as const).every((k) => Math.abs(back[k] - result[k]) <= INVERT_G_TOL)
+  return ok ? base : null
 }
 
 /** 摘要那一行：永遠寫現在的狀態（使用者 2026-11-23：沒調過也寫「大杯・無糖」「正常飯量」）。 */

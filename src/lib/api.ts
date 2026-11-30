@@ -119,6 +119,8 @@ export interface NewFood {
   /** 不帶＝資料庫預設 false（粗估）。 */
   verified?: boolean
   aliases?: string[]
+  /** 不帶＝還沒分類（null，背景補判）。AI 估存的帶 AI 說的類型（第三段），就不再送分類。 */
+  category?: string | null
 }
 
 const FOOD_COLS = 'id,name,vendor,kcal,protein,fat,carb,archived,category,category_manual,verified,aliases'

@@ -12,7 +12,7 @@ const FOODS = [
   food(41, '雙牛堡', '麥當勞', 461),
 ]
 const none = new Map<number, number>()
-const item = (name: string, kcal: number): EstimateItem => ({ name, kcal, kcal_low: kcal - 50, kcal_high: kcal + 50, protein_g: 10, fat_g: 10, carb_g: 30, assumption: '一份' })
+const item = (name: string, kcal: number): EstimateItem => ({ name, kcal, kcal_low: kcal - 50, kcal_high: kcal + 50, protein_g: 10, fat_g: 10, carb_g: 30, assumption: '一份', category: null, mods: [] })
 
 describe('靠「店家 品名」別名對上', () => {
   it('AI 回的是別名的品名段：記那個別名（品名＋店家）；回品名本身不算別名', () => {
@@ -55,5 +55,16 @@ describe('AI 回來後', () => {
     expect(d.near?.id).toBe(39)
     const [m] = resolveAfterAi([item('薯條', 330)], '麥當勞 薯條', FOODS, none, '薯條')
     expect(m.lib?.food.id).toBe(39)
+  })
+  it('換成食品庫那一筆時帶上 AI 的條件（第三段），只有提示詞定了條件的類型才帶', () => {
+    const tea = food(22, '冬瓜茶', null, 130)
+    const [d] = resolveAfterAi([{ ...item('冬瓜茶', 230), category: '飲料', mods: ['sweet:half'] }], '冬瓜茶', [tea], none)
+    expect(d.lib).toMatchObject({ food: { id: 22 }, mods: ['sweet:half'] })
+    const burger = food(41, '雞腿堡', '麥當勞', 500)
+    const [b] = resolveAfterAi([{ ...item('雞腿堡', 520), category: '速食', mods: ['skin:off'] }], '麥當勞 雞腿堡', [burger], none)
+    expect(b.lib?.food.id).toBe(41)
+    expect(b.lib?.mods).toEqual([])
+    const [n] = resolveAfterAi([item('冬瓜茶', 230)], '冬瓜茶', [tea], none)
+    expect(n.lib?.mods).toEqual([])
   })
 })

@@ -17,11 +17,16 @@ export const FALLBACK_CATEGORY: FoodCategory = '其他正餐'
 
 const isListed = (v: string): v is FoodCategory => (FOOD_CATEGORIES as readonly string[]).includes(v)
 
-/** 清單外（含非字串）一律「其他正餐」。半形斜線當成全形：模型常把「滷味／鹽水雞」寫成半形。 */
-export function normalizeCategory(v: unknown): FoodCategory {
-  if (typeof v !== 'string') return FALLBACK_CATEGORY
+/** 清單裡的字才收（半形斜線當成全形：模型常把「滷味／鹽水雞」寫成半形）；清單外、非字串是 null。 */
+export function listedCategory(v: unknown): FoodCategory | null {
+  if (typeof v !== 'string') return null
   const t = v.trim().replace(/\//g, '／')
-  return isListed(t) ? t : FALLBACK_CATEGORY
+  return isListed(t) ? t : null
+}
+
+/** 清單外（含非字串）一律「其他正餐」。 */
+export function normalizeCategory(v: unknown): FoodCategory {
+  return listedCategory(v) ?? FALLBACK_CATEGORY
 }
 
 /** 資料庫讀回來的值：null＝還沒分類（不參與類型判斷），其餘照 normalizeCategory。 */

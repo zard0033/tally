@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyMods, calcLineOf, groupsFor, normalizeMods, noodleGramsOf, riceGramsOf, suffixOf, summaryOf, toggleMod } from './portionMods'
+import { applyMods, calcLineOf, groupsFor, invertMods, MOD_CODES, normalizeMods, noodleGramsOf, riceGramsOf, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
 
 const drink = { name: '手搖飲（無糖純茶＋珍珠，大杯）', category: '飲料' }
 const pearlTea = { kcal: 165, protein: 0, fat: 0, carb: 41 }
@@ -130,5 +130,67 @@ describe('文字', () => {
     expect(calcLineOf(pearlTea, ['cup:m', 'sweet:slight'], drink)).toBe('165 × 0.7 ＋ 微糖 11 g ＝ 160 卡')
     expect(calcLineOf(bentoM, ['rice:half'], bento)).toBe('858 − 半飯 229 ＝ 629 卡')
     expect(calcLineOf(bentoM, [], bento)).toBe(null)
+  })
+})
+
+describe('invertMods（第三段：從 AI 照假設估的數字反推基準）', () => {
+  /** 反推再套回去：熱量差 1 卡內、營養素差 0.5 g 內 */
+  function roundTrip(result: Macros, codes: string[], f: ModTarget) {
+    const base = invertMods(result, codes, f)
+    expect(base, JSON.stringify(codes)).not.toBeNull()
+    const back = applyMods(base!, codes, f).result
+    expect(Math.abs(back.kcal - result.kcal), JSON.stringify(codes)).toBeLessThanOrEqual(1)
+    for (const k of ['protein', 'fat', 'carb'] as const) expect(Math.abs(back[k] - result[k]), `${codes} ${k}`).toBeLessThanOrEqual(0.5)
+    return base!
+  }
+  const lemon = { name: '冬瓜檸檬', category: '飲料' }
+
+  it('MOD_CODES 是全部代碼、照固定順序（normalizeMods 排出來的順序）', () => {
+    expect(MOD_CODES).toHaveLength(25)
+    expect(normalizeMods([...MOD_CODES].reverse(), { name: '雞腿便當', category: '便當' })).toEqual(['rice:less', 'skin:off'])
+    expect(new Set(MOD_CODES).size).toBe(MOD_CODES.length)
+  })
+
+  it('沒有條件（或條件都不適用）＝原樣', () => {
+    const r = { kcal: 330, protein: 1, fat: 0, carb: 80 }
+    expect(invertMods(r, [], lemon)).toEqual(r)
+    expect(invertMods(r, ['rice:half'], lemon)).toEqual(r)
+  })
+
+  it('全糖：冬瓜檸檬 330 卡 → 基準 150 卡（大杯無糖），扣掉 45 g 糖', () => {
+    const base = roundTrip({ kcal: 330, protein: 0, fat: 0, carb: 82 }, ['sweet:full'], lemon)
+    expect(base).toEqual({ kcal: 150, protein: 0, fat: 0, carb: 37 })
+    expect(applyMods(base, ['sweet:slight'], lemon).result.kcal).toBe(213)
+  })
+
+  it('每一組都算得回去：杯型、甜度、配料、飯量、麵量、加主菜、去皮', () => {
+    for (const c of ['cup:m', 'sweet:one', 'sweet:half', 'sweet:less', 'top:pearl', 'top:aiyu']) roundTrip({ kcal: 420, protein: 2, fat: 6, carb: 85 }, [c], lemon)
+    const bento = { name: '滷雞腿便當', category: '便當' }
+    for (const c of ['rice:less', 'rice:half', 'rice:none', 'skin:off']) roundTrip({ kcal: 760, protein: 32, fat: 24, carb: 100 }, [c], bento)
+    // 碳水超過一整份飯（250 g 封頂）也算得回去
+    roundTrip({ kcal: 900, protein: 30, fat: 25, carb: 140 }, ['rice:half'], bento)
+    const noodle = { name: '牛肉麵', category: '麵食' }
+    for (const c of ['noodle:less', 'noodle:more']) roundTrip({ kcal: 650, protein: 30, fat: 20, carb: 70 }, [c], noodle)
+    roundTrip({ kcal: 900, protein: 35, fat: 22, carb: 130 }, ['noodle:more'], noodle)
+    const box = { name: '雞腿餐盒', category: '健康餐盒' }
+    for (const c of ['main:chicken', 'main:thigh', 'main:salmon', 'main:egg']) roundTrip({ kcal: 700, protein: 60, fat: 25, carb: 50 }, [c], box)
+  })
+
+  it('組合：中杯＋半糖＋珍珠、雞腿便當半飯＋去皮、餐盒加兩份主菜＋去皮', () => {
+    roundTrip({ kcal: 360, protein: 1, fat: 3, carb: 82 }, ['cup:m', 'sweet:half', 'top:pearl'], lemon)
+    roundTrip({ kcal: 600, protein: 30, fat: 16, carb: 60 }, ['rice:half', 'skin:off'], { name: '滷雞腿便當', category: '便當' })
+    roundTrip({ kcal: 520, protein: 28, fat: 15, carb: 10 }, ['rice:none', 'skin:off'], { name: '滷雞腿便當', category: '便當' })
+    roundTrip({ kcal: 900, protein: 90, fat: 30, carb: 50 }, ['main:chicken', 'main:egg', 'skin:off'], { name: '雞腿餐盒', category: '健康餐盒' })
+  })
+
+  it('不要飯：拿掉的飯算成一整份 250 g（從結果看不出原本有多少）', () => {
+    const r = { kcal: 400, protein: 25, fat: 20, carb: 20 }
+    const base = roundTrip(r, ['rice:none'], { name: '排骨便當', category: '便當' })
+    expect(base).toEqual({ kcal: 857.5, protein: 32.8, fat: 20.8, carb: 122.5 })
+  })
+
+  it('不可能的基準 → null：說全糖、熱量卻比糖本身還少；說加雞腿、蛋白質比雞腿本身還少', () => {
+    expect(invertMods({ kcal: 100, protein: 0, fat: 0, carb: 25 }, ['sweet:full'], lemon)).toBeNull()
+    expect(invertMods({ kcal: 300, protein: 10, fat: 20, carb: 30 }, ['main:thigh'], { name: '雞胸餐盒', category: '健康餐盒' })).toBeNull()
   })
 })

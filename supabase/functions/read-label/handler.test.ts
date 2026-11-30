@@ -12,9 +12,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from 'jose'
-import { AI_MODELS, CATEGORIES, ESTIMATE_FIX_PROMPT, ESTIMATE_PROMPT, fixInput, handleRequest, MAX_FIX, VISION_MODELS } from './handler.ts'
+import { AI_MODELS, CATEGORIES, ESTIMATE_FIX_PROMPT, ESTIMATE_PROMPT, fixInput, handleRequest, MAX_FIX, MOD_CODES, VISION_MODELS } from './handler.ts'
 import { FOOD_CATEGORIES } from '../../../src/lib/categories.ts'
 import * as front from '../../../src/lib/aiModels.ts'
+import * as frontMods from '../../../src/lib/portionMods.ts'
 
 const now = () => Math.floor(Date.now() / 1000)
 
@@ -723,8 +724,9 @@ describe('read-label 估算模式', () => {
     expect(body.items).toHaveLength(3)
     expect(body.items[2]).toEqual({
       name: '雞翅', kcal: 300, kcal_low: 300, kcal_high: 300, protein_g: 25, fat_g: 20, carb_g: 0, assumption: '雞翅三支',
+      category: null, mods: [],
     })
-    expect(body.items[0]).toEqual(item())
+    expect(body.items[0]).toEqual({ ...item(), category: null, mods: [] })
 
     expect(spy).toHaveBeenCalledTimes(1)
     const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
@@ -754,7 +756,7 @@ describe('read-label 估算模式', () => {
       stubUpstream(upstreamReply(content))
       const res = await handleRequest(post(token, { mode: 'estimate', text: SENTENCE }), JWKS, OR_KEY)
       expect(res.status, content.slice(0, 20)).toBe(200)
-      expect(await res.json()).toEqual({ items: [item()] })
+      expect(await res.json()).toEqual({ items: [{ ...item(), category: null, mods: [] }] })
     }
   })
 
@@ -889,6 +891,43 @@ describe('read-label 估算模式', () => {
     const res = await handleRequest(post(token, { mode: 'other', foods: [{ id: 1, name: '叉燒飯', vendor: null }] }), JWKS, OR_KEY)
     expect(await res.json()).toEqual({ results: [{ id: 1, category: '便當' }] })
   })
+
+  /* 第三段（AI 依類型給微調）：類型與條件讀不到只是不給微調，不讓整組作廢。 */
+  it('㊿ 類型：清單裡的照收（半形斜線當全形）；清單外、空白、型別不對、缺 → null，整組照樣 200', async () => {
+    const token = await validToken()
+    for (const [given, want] of [
+      ['飲料', '飲料'], [' 便當 ', '便當'], ['滷味/鹽水雞', '滷味／鹽水雞'],
+      ['手搖飲', null], ['', null], [7, null], [null, null], [undefined, null], [['飲料'], null],
+    ] as [unknown, string | null][]) {
+      stubUpstream(reply([item({ category: given })]))
+      const res = await handleRequest(post(token, { mode: 'estimate', text: SENTENCE }), JWKS, OR_KEY)
+      expect(res.status, String(given)).toBe(200)
+      const got = (await res.json()).items[0]
+      expect(got.category, String(given)).toBe(want)
+      expect(got.kcal).toBe(500)
+    }
+  })
+
+  it('㊿b 條件：只留 MOD_CODES 裡的字串、去重、最多 10 個；不是陣列 → []，整組照樣 200', async () => {
+    const token = await validToken()
+    const ten = MOD_CODES.slice(0, 12)
+    for (const [given, want] of [
+      [['sweet:full', 'cup:m'], ['sweet:full', 'cup:m']],
+      [['sweet:full', 'sweet:full', 'top:pearl'], ['sweet:full', 'top:pearl']],
+      [['sweet:full', 'sugar:lots', 7, null, { a: 1 }, 'Sweet:Full'], ['sweet:full']],
+      [ten, ten.slice(0, 10)],
+      ['sweet:full', []], [null, []], [undefined, []], [{ 0: 'cup:m' }, []],
+    ] as [unknown, string[]][]) {
+      stubUpstream(reply([item({ mods: given })]))
+      const res = await handleRequest(post(token, { mode: 'estimate', text: SENTENCE }), JWKS, OR_KEY)
+      expect(res.status, JSON.stringify(given)).toBe(200)
+      expect((await res.json()).items[0].mods, JSON.stringify(given)).toEqual(want)
+    }
+  })
+
+  it('㊿c 代碼清單跟前端 src/lib/portionMods.ts 同一份（Edge Function 不能 import src，只能比對）', () => {
+    expect(MOD_CODES).toEqual([...frontMods.MOD_CODES])
+  })
 })
 
 /* 修正模式（spec.md A2 階段 1，v2.151）：body `{mode:'estimate-fix', text, item, fix}`。只新增，估算模式的測試一條不動。 */
@@ -944,18 +983,26 @@ describe('read-label 修正模式', () => {
     const spy = stubUpstream(reply([{ ...fixed, extra: '多的' }]))
     const res = await handleRequest(post(await validToken(), body(), SITE), JWKS, OR_KEY)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ items: [fixed] })
+    // 修正提示詞不回類型與條件：照 parseEstimate 補成 null／[]
+    expect(await res.json()).toEqual({ items: [{ ...fixed, category: null, mods: [] }] })
     const sent = sentBody(spy)
     expect(sent.models).toEqual([...AI_MODELS])
     expect(sent.reasoning).toEqual({ effort: 'none' })
     expect(sent.response_format).toEqual({ type: 'json_object' })
-    expect(sent.messages[0].content).toEqual([{ type: 'text', text: ESTIMATE_FIX_PROMPT + fixInput(SENTENCE, item(), '5 塊') }])
+    expect(sent.messages[0].content).toEqual([{ type: 'text', text: ESTIMATE_FIX_PROMPT + fixInput(SENTENCE, { ...item(), category: null, mods: [] }, '5 塊') }])
   })
 
   it('原本的估算帶了多的欄位：照 parseEstimate 重建，多的不轉給模型', async () => {
     const spy = stubUpstream(reply([fixed]))
     await handleRequest(post(await validToken(), body({ item: { ...item(), secret: 'x' } })), JWKS, OR_KEY)
     expect(sentBody(spy).messages[0].content[0].text).not.toContain('secret')
+  })
+
+  it('原本的估算帶了類型與條件（第三段）：不轉給模型，修正提示詞收到的跟測過的一樣是八欄', async () => {
+    const spy = stubUpstream(reply([fixed]))
+    await handleRequest(post(await validToken(), body({ item: { ...item(), category: '飲料', mods: ['sweet:full'] } })), JWKS, OR_KEY)
+    expect(sentBody(spy).messages[0].content[0].text).toBe(ESTIMATE_FIX_PROMPT + fixInput(SENTENCE, { ...item(), category: null, mods: [] }, '5 塊'))
+    expect(sentBody(spy).messages[0].content[0].text).not.toContain('sweet:full')
   })
 
   it('模型回兩樣、零樣、壞格式 → 502（只改那一樣，拆成兩樣代表沒照規則）', async () => {

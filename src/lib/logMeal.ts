@@ -47,8 +47,8 @@ export interface DraftItem {
   vendor: string | null
   /** 送去估的品名（不含店名）；AI 一次回好幾樣時是 null——一句話不是其中任何一樣的叫法。 */
   typed: string | null
-  /** 已經存好的食品庫那一筆（加入失敗等重試時不再存第二次）；它的別名要等加入成功才加。 */
-  saved: { foodId: number; alias: string | null } | null
+  /** 已經存好的食品庫那一筆（加入失敗等重試時不再存第二次）；它的別名要等加入成功才加。mods＝紀錄要記的條件（savePlan 定的）。 */
+  saved: { foodId: number; alias: string | null; mods: string[] } | null
 }
 
 /** 送去 AI 估、還沒回來或估不出來的一樣。 */
@@ -142,11 +142,12 @@ export function foundItem(food: MealFood, row: FoundRow, query: BoxQuery | null)
  * 打的品名跟它不同、又不是它名字或別名的一段（找不到）就記成叫法（spec「估好一律存」：同名已有時別名加到那一筆）。
  * aliasRow：靠「店家 品名」別名對上的（v2.162），照別名記品名與店家、不另學叫法。
  * typed：AI 一次回好幾樣時是 null。
+ * mods：AI 假設的條件（第三段，estimate.LibLink.mods）：食品庫那一筆當基準，照它正規化後記（不適用的丟掉）。
  */
-export function aiLibItem(food: MealFood, aliasRow: { item: string; vendor: string } | null, store: string | null, typed: string | null): LibItem {
-  if (aliasRow) return libItem(food, { name: aliasRow.item, vendor: store ?? aliasRow.vendor })
+export function aiLibItem(food: MealFood, aliasRow: { item: string; vendor: string } | null, store: string | null, typed: string | null, mods: readonly string[] = []): LibItem {
+  if (aliasRow) return libItem(food, { name: aliasRow.item, vendor: store ?? aliasRow.vendor, mods })
   const alias = typed && relationOf(typed, food) !== 'findable' ? learnableAlias(food.aliases, typed) : null
-  return libItem(food, { vendor: store, alias })
+  return libItem(food, { vendor: store, alias, mods })
 }
 
 /** 單份的數字：食品庫那一筆套上微調。 */
@@ -188,8 +189,8 @@ export function libIntake(item: LibItem, food: MealFood, meal: MealKey, date: st
   }
 }
 
-/** 估好的一樣寫進 intake（食品庫那一筆要先存好）：數字照估的、店家照框裡的店名。 */
-export function draftIntake(item: DraftItem, foodId: number, meal: MealKey, date: string): NewIntake {
+/** 估好的一樣寫進 intake（食品庫那一筆要先存好）：數字照畫面上現在的（套過條件的）、店家照框裡的店名、條件照 savePlan 定的。 */
+export function draftIntake(item: DraftItem, foodId: number, meal: MealKey, date: string, mods: readonly string[] = []): NewIntake {
   const d = item.draft
   return {
     eaten_on: date,
@@ -201,31 +202,44 @@ export function draftIntake(item: DraftItem, foodId: number, meal: MealKey, date
     fat: d.fat,
     carb: d.carb,
     name: null,
+    ...(mods.length ? { mods: [...mods] } : {}),
     ...(item.vendor ? { vendor: item.vendor } : {}),
   }
 }
 
+/** mods：紀錄要記的條件（照存進去或沿用的那一筆食物正規化過）。 */
 export type SavePlan =
-  | { kind: 'existing'; foodId: number; alias: string | null }
-  | { kind: 'create'; food: NewFood; keep: boolean }
+  | { kind: 'existing'; foodId: number; alias: string | null; mods: string[] }
+  | { kind: 'create'; food: NewFood; keep: boolean; mods: string[] }
 
 /**
  * 估好的怎麼存（spec「估好一律存進食品庫」）：
  * - AI 估的：一律存（粗估）。打的品名跟 AI 取的名字不同 → 打的記成別名；打的本來就是它名字的一段（找得到）不記。食品庫已有同名的 → 不另建，別名加到那一筆。
  * - 只記熱量的：不存（建立即封存的那一筆，紀錄要 food_id）。
+ * 第三段（AI 依類型給微調）：有反推基準的，新建的那一筆存**基準**（冬瓜檸檬存成大杯無糖）與 AI 說的類型——下次勾它照類型出微調、
+ * 也不必再送 AI 分類；紀錄記現在選的條件、數字照畫面上的（draftIntake）。沒有基準的照畫面上的數字存、不記條件。
+ * 同名已有：紀錄照畫面上的數字、**不記條件**——那一筆不是這次的基準，常吃、照上次、今日頁編輯都從食物的數字套條件重算，
+ * 記了條件會重複算（同一次加入剛建的那一筆也一樣，一律不記，簡單）。
  */
 export function savePlan<F extends Food>(item: DraftItem, meal: MealKey, foods: readonly F[], rank: ReadonlyMap<number, number>): SavePlan {
   const d = item.draft
-  if (isManualDraft(d)) return { kind: 'create', food: draftToFood(d, meal), keep: false }
+  if (isManualDraft(d)) return { kind: 'create', food: draftToFood(d, meal), keep: false, mods: [] }
   const name = d.name.trim() || item.typed || draftToFood(d, meal).name
   const same = pickBest(foods.filter((f) => !f.archived && foldKey(f.name) === foldKey(name)), rank)
   const typed = item.typed && relationOf(item.typed, { name, aliases: same?.aliases ?? [] }) !== 'findable' ? item.typed : null
-  if (same) return { kind: 'existing', foodId: same.id, alias: typed && learnableAlias(same.aliases, typed) }
+  if (same) return { kind: 'existing', foodId: same.id, alias: typed && learnableAlias(same.aliases, typed), mods: [] }
   const alias = typed && learnableAlias([], typed)
+  const target = { name, category: d.category }
+  const mods = d.base ? normalizeMods(d.mods, target) : []
+  /* 基準跟要記的對不起來就退回照畫面上的數字存、不記條件：存的品名讓某個條件不適用了（改了品名、不再有「麵」），
+     或手改熱量還沒失焦、基準還沒重新反推（estimate.settleKcal） */
+  const base = d.base && mods.length === d.mods.length && Math.abs(applyMods(d.base, mods, target).result.kcal - d.kcal) <= 1 ? d.base : null
+  const n = base ? { kcal: Math.round(base.kcal), protein: base.protein, fat: base.fat, carb: base.carb } : { kcal: d.kcal, protein: d.protein, fat: d.fat, carb: d.carb }
   return {
     kind: 'create',
-    food: { name, vendor: null, kcal: d.kcal, protein: d.protein, fat: d.fat, carb: d.carb, verified: false, ...(alias ? { aliases: [alias] } : {}) },
+    food: { name, vendor: null, ...n, verified: false, ...(d.category ? { category: d.category } : {}), ...(alias ? { aliases: [alias] } : {}) },
     keep: true,
+    mods: base ? mods : [],
   }
 }
 

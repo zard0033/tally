@@ -22,6 +22,7 @@ import {
   resolveAfterAi,
   settleKcal,
   TIERS,
+  withDraftMods,
   withKcalInput,
   type TierKey,
 } from '@/lib/estimate'
@@ -285,7 +286,7 @@ export default function LogSheet(props: LogSheetProps) {
       const typed = res.length === 1 ? est.text : null
       const next: MealItem[] = resolveAfterAi(res, context, foods, rank, est.text).map((d) => {
         const f = d.lib ? libById.get(d.lib.food.id) : undefined
-        if (d.lib && f) return aiLibItem(f, d.lib.alias, est.store, typed)
+        if (d.lib && f) return aiLibItem(f, d.lib.alias, est.store, typed, d.lib.mods)
         return { id: newItemId(), kind: 'draft', draft: d, qty: 1, qtyDraft: '1', vendor: est.store, typed, saved: null }
       })
       setItems((prev) => prev.flatMap((x) => (x.id === est.id ? next : [x])))
@@ -396,16 +397,16 @@ export default function LogSheet(props: LogSheetProps) {
           let saved = it.saved
           if (!saved) {
             const plan = savePlan(it, meal, [...foods, ...created], rank)
-            if (plan.kind === 'existing') saved = { foodId: plan.foodId, alias: plan.alias }
+            if (plan.kind === 'existing') saved = { foodId: plan.foodId, alias: plan.alias, mods: plan.mods }
             else {
               const f = await onCreateEstimateFood(plan.food, plan.keep)
               if (plan.keep) created.push(f)
-              saved = { foodId: f.id, alias: null }
+              saved = { foodId: f.id, alias: null, mods: plan.mods }
             }
             const s = saved
             patchItem(it.id, (x) => (x.kind === 'draft' ? { ...x, saved: s } : x))
           }
-          rows.push(draftIntake(it, saved.foodId, meal, dayData.date))
+          rows.push(draftIntake(it, saved.foodId, meal, dayData.date, saved.mods))
           if (saved.alias) wants.push({ foodId: saved.foodId, alias: saved.alias })
         }
       }
@@ -978,6 +979,7 @@ export default function LogSheet(props: LogSheetProps) {
               onQtyBlur={settleQty}
               onMods={setMods}
               onKcalInput={(id, raw) => patchDraft(id, (x) => ({ ...x, draft: withKcalInput(x.draft, raw) }))}
+              onDraftMods={(id, mods) => patchDraft(id, (x) => ({ ...x, draft: withDraftMods(x.draft, mods) }))}
               onKcalBlur={(id) => patchDraft(id, (x) => ({ ...x, draft: settleKcal(x.draft) }))}
               onFixToggle={(id) => patchFix(id, { open: !fixes[id]?.open, status: fixes[id]?.status === 'busy' ? 'busy' : 'idle' })}
               onFixText={(id, v) => patchFix(id, { text: v })}
