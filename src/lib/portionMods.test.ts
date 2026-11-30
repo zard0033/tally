@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyMods, calcLineOf, groupsFor, invertMods, MOD_CODES, normalizeMods, noodleGramsOf, riceGramsOf, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
+import { applyMods, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, normalizeMods, noodleGramsOf, riceGramsOf, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
 
 const drink = { name: '手搖飲（無糖純茶＋珍珠，大杯）', category: '飲料' }
 const pearlTea = { kcal: 165, protein: 0, fat: 0, carb: 41 }
@@ -192,5 +192,26 @@ describe('invertMods（第三段：從 AI 照假設估的數字反推基準）',
   it('不可能的基準 → null：說全糖、熱量卻比糖本身還少；說加雞腿、蛋白質比雞腿本身還少', () => {
     expect(invertMods({ kcal: 100, protein: 0, fat: 0, carb: 25 }, ['sweet:full'], lemon)).toBeNull()
     expect(invertMods({ kcal: 300, protein: 10, fat: 20, carb: 30 }, ['main:thigh'], { name: '雞胸餐盒', category: '健康餐盒' })).toBeNull()
+  })
+})
+
+describe('invertModsClamped（AI 原本的數字：算不回去就把負的夾成 0）', () => {
+  const lemon = { name: '冬瓜檸檬', category: '飲料' }
+  it('算得回去：跟 invertMods 一樣、exact', () => {
+    const r = { kcal: 330, protein: 0, fat: 0, carb: 82 }
+    expect(invertModsClamped(r, ['sweet:full'], lemon)).toEqual({ base: invertMods(r, ['sweet:full'], lemon), exact: true })
+    expect(invertModsClamped(r, [], lemon)).toEqual({ base: r, exact: true })
+  })
+  it('四季春加寒天 少糖 180 卡：程式的糖 144 ＋ 寒天 60 ＝ 204 → 基準熱量 −24 夾成 0，套回去是 204', () => {
+    const tea = { name: '四季春加寒天', category: '飲料' }
+    const got = invertModsClamped({ kcal: 180, protein: 0, fat: 0, carb: 45 }, ['sweet:less', 'top:jelly'], tea)
+    expect(got).toEqual({ base: { kcal: 0, protein: 0, fat: 0, carb: 0 }, exact: false })
+    expect(applyMods(got!.base, ['sweet:less', 'top:jelly'], tea).result).toEqual({ kcal: 204, protein: 0, fat: 0, carb: 51 })
+  })
+  it('厚乳拿鐵全糖 230 卡、碳水 28：只有碳水是負的（−17）夾成 0，其他欄照算；熱量套回去還是 230', () => {
+    const latte = { name: '厚乳拿鐵', category: '飲料' }
+    const got = invertModsClamped({ kcal: 230, protein: 8, fat: 10, carb: 28 }, ['sweet:full'], latte)
+    expect(got).toEqual({ base: { kcal: 50, protein: 8, fat: 10, carb: 0 }, exact: false })
+    expect(applyMods(got!.base, ['sweet:full'], latte).result).toEqual({ kcal: 230, protein: 8, fat: 10, carb: 45 })
   })
 })

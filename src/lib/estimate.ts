@@ -7,7 +7,7 @@ import { MACRO_MAX } from './foodForm'
 import { exactMatch, nearMatch, normalizeKey, type MatchFood } from './foodMatch'
 import { vendorAliases, type VendorAlias } from './listRows'
 import { mealLabel, type MealKey } from './meals'
-import { applyMods, invertMods, MOD_CODES, normalizeMods, summaryOf, type Macros, type ModTarget } from './portionMods'
+import { applyMods, invertMods, invertModsClamped, MOD_CODES, normalizeMods, summaryOf, type Macros, type ModTarget } from './portionMods'
 
 /** read-label 估算模式回來的一樣（形狀同 handler.ts 的 parseEstimate）。 */
 export interface EstimateItem {
@@ -23,7 +23,12 @@ export interface EstimateItem {
   category: FoodCategory | null
   /** AI 估熱量時假設的條件（份量微調代碼，第三段）；沒給是 []。 */
   mods: string[]
+  /** 份數（「兩杯」＝2）：上面的熱量與營養素是**一份**的。四捨五入成整數、夾在 1–ESTIMATE_QTY_MAX；不是數字、沒給是 1（舊版函式與修正模式不回）。 */
+  qty: number
 }
+
+/** 份數上限，同 handler.ts 的 MAX_QTY。 */
+export const ESTIMATE_QTY_MAX = 20
 
 /** 檔位：給「描述不出來」的時候用（忘了吃什麼、AI 估不出來、懶得打字），所以按「那一餐大概是哪一種」分、不按份量。
  *  700＝國健署成人一餐建議量；1000≈國健署 2012 稿的傳統便當 900／炸豬排便當 1000；**400 是設計決定，沒有出處**。
@@ -116,16 +121,20 @@ export const modTargetOf = (d: Pick<EstimateDraft, 'name' | 'aiName' | 'category
  *  sentence＝估這批用的那句話，修正時要一起送回去（v2.151）。 */
 export function draftsFromItems(items: readonly EstimateItem[], sentence: string | null = null): EstimateDraft[] {
   return items.map((it) => {
-    const kcal = Math.round(it.kcal)
-    const protein = round1(it.protein_g), fat = round1(it.fat_g), carb = round1(it.carb_g)
+    const ai = { kcal: Math.round(it.kcal), protein: round1(it.protein_g), fat: round1(it.fat_g), carb: round1(it.carb_g) }
     const name = it.name?.trim() ?? ''
     const target = { name, category: it.category }
     const assumed = normalizeMods(it.mods, target)
     /* 微調照 AI 說的類型給，只給 MOD_CATEGORIES：沒有類型（舊版函式、AI 沒給）或別的類型就不出，不然品名有「雞腿」的會只憑品名出去皮。
        飲料沒回任何條件＝包裝飲料或無糖（提示詞規則 6），不是「大杯無糖可以再加糖」：不出微調，免得可樂寫「AI 當成：飲料、大杯、無糖」。
-       反推不出基準（AI 的數字跟它說的條件對不起來）：同樣不出微調、照 AI 的數字記 */
+       AI 的糖、配料比程式的常數少、基準算出負的（使用者 2026-11-30）：負的那幾欄夾成 0 當基準，數字改顯示程式照這個基準算的
+       （「四季春加寒天 少糖」AI 180 卡、顯示 204），微調照常出，存檔與日後換算才對得起來；範圍與假設的字照 AI 給的。
+       迭代本身算不出來才不出微調、照 AI 的數字記 */
     const covered = modCovered(it.category) && !(it.category === '飲料' && assumed.length === 0)
-    const base = covered ? invertMods({ kcal, protein, fat, carb }, assumed, target) : null
+    const inv = covered ? invertModsClamped(ai, assumed, target) : null
+    const base = inv?.base ?? null
+    const shown = inv && !inv.exact ? applyMods(inv.base, assumed, target).result : null
+    const { kcal, protein, fat, carb } = shown ? { ...shown, kcal: Math.round(shown.kcal) } : ai
     return {
       key: nextKey(),
       name: it.name?.trim() ?? '',
@@ -135,9 +144,10 @@ export function draftsFromItems(items: readonly EstimateItem[], sentence: string
       protein,
       fat,
       carb,
-      // 範圍的下限不會是負的（上游沒擋 kcal_low ≥ 0，顯示「-50–600」沒有意義）
-      low: Math.max(0, Math.round(it.kcal_low)),
-      high: Math.round(it.kcal_high),
+      // 範圍的下限不會是負的（上游沒擋 kcal_low ≥ 0，顯示「-50–600」沒有意義）。
+      // 基準夾過 0 的，畫面上的熱量是程式算的、可能落在 AI 的範圍外：範圍撐開到包住它（「180」旁邊不寫「80–120」）
+      low: Math.min(Math.max(0, Math.round(it.kcal_low)), kcal),
+      high: Math.max(Math.round(it.kcal_high), kcal),
       assumption: it.assumption?.trim() || null,
       kcalOnly: false,
       macrosGuessed: false,
@@ -371,6 +381,8 @@ export function parseEstimateResponse(data: unknown): EstimateItem[] | null {
       assumption: typeof it.assumption === 'string' ? it.assumption : null,
       category: listedCategory(it.category),
       mods,
+      // 份數讀不到只是當一份，不讓整組作廢（同 handler.ts）
+      qty: Math.min(ESTIMATE_QTY_MAX, Math.max(1, fin(it.qty) ? Math.round(it.qty) : 1)),
     })
   }
   return out
@@ -406,9 +418,10 @@ export function fixRequestItem(d: EstimateDraft): EstimateItem {
     kcal: d.kcal, kcal_low: low, kcal_high: high,
     protein_g: d.protein, fat_g: d.fat, carb_g: d.carb,
     assumption: fixAssumption(d),
-    // 函式那端不把這兩欄轉給修正提示詞（沒跟修正一起測過），帶著只是形狀一致
+    // 函式那端不把這三欄轉給修正提示詞（沒跟修正一起測過），帶著只是形狀一致。數字是一份的，份數留在那一列（修正不動份數）
     category: d.category,
     mods: d.mods,
+    qty: 1,
   }
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
 import { applyFix, draftFromTier, draftsFromItems, settleKcal, withDraftMods, withKcalInput } from './estimate'
 import { parseBox, type LogRecord } from './logFind'
-import { aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, libItem, pairCandidates, pickKey, savePlan, unsettled, wantsPair, type DraftItem, type MealItem } from './logMeal'
+import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, libItem, pairCandidates, pickKey, savePlan, unsettled, wantsPair, type DraftItem, type MealItem } from './logMeal'
 
 const food = (id: number, name: string, kcal: number, category: string | null, vendor: string | null = null, aliases: string[] = []): Food => ({
   id, name, vendor, kcal, protein: kcal / 20, fat: 1, carb: 2, category, aliases, archived: false, category_manual: false, verified: true,
@@ -95,6 +95,21 @@ describe('AI 回的品名完全對到食品庫（照舊換成那一筆）', () =
     expect([a.name, a.vendor, a.alias]).toEqual(['紅萱波波', '麻古', null])
     expect(aiLibItem(TEA, { item: '紅萱波波', vendor: '麻古' }, '青山', null).vendor).toBe('青山')
   })
+  it('改用相近那一筆時帶過去的條件：那一筆的類型有給 AI 微調才帶，照它正規化', () => {
+    const d = { mods: ['sweet:slight', 'top:pearl'] }
+    expect(adoptMods(d, WINTER)).toEqual(['sweet:slight', 'top:pearl'])
+    expect(adoptMods(d, BOX)).toEqual([])
+    expect(adoptMods(d, EGG)).toEqual([])
+    expect(adoptMods({ mods: ['skin:off'] }, food(30, '雞腿堡', 500, '速食'))).toEqual([])
+    expect(adoptMods(d, { ...WINTER, category: null })).toEqual([])
+  })
+  it('份數照 AI 回的（「兩杯」）：紀錄的單份快照照食品庫那一筆套條件、份數 2', () => {
+    const two = aiLibItem(WTEA, null, null, null, ['sweet:half'], 2)
+    expect([two.qty, two.qtyDraft, two.mods]).toEqual([2, '2', ['sweet:half']])
+    expect(libIntake(two, WTEA, 'dinner', '2026-11-25')).toMatchObject({ qty: 2, kcal: 130 + 99, mods: ['sweet:half'] })
+    expect(itemTotals(two, foodOf)?.kcal).toBe((130 + 99) * 2)
+    expect(aiLibItem(TEA, { item: '紅萱波波', vendor: '麻古' }, null, null, [], 3).qty).toBe(3)
+  })
   it('帶上 AI 的條件（第三段）：照那一筆正規化，不適用的丟掉；別名列也帶', () => {
     expect(aiLibItem(WTEA, null, null, null, ['sweet:half', 'rice:half']).mods).toEqual(['sweet:half'])
     expect(aiLibItem(TEA, { item: '紅萱波波', vendor: '麻古' }, null, null, ['cup:m']).mods).toEqual(['cup:m'])
@@ -120,7 +135,7 @@ describe('寫入', () => {
 })
 
 describe('估好一律存進食品庫（AC 5）', () => {
-  const [ai] = draftsFromItems([{ name: '冬瓜檸檬', kcal: 210, kcal_low: 180, kcal_high: 260, protein_g: 0, fat_g: 0, carb_g: 52, assumption: null, category: null, mods: [] }], '冬瓜檸檬')
+  const [ai] = draftsFromItems([{ name: '冬瓜檸檬', kcal: 210, kcal_low: 180, kcal_high: 260, protein_g: 0, fat_g: 0, carb_g: 52, assumption: null, category: null, mods: [], qty: 1 }], '冬瓜檸檬')
   const draft = (typed: string | null, d = ai): DraftItem => ({ id: 'd', kind: 'draft', draft: d, qty: 1, qtyDraft: '1', vendor: '春陽', typed, saved: null })
   it('食品庫沒有同名：建一筆（粗估、不封存）；打的跟 AI 名字一樣不加別名', () => {
     const p = savePlan(draft('冬瓜檸檬'), 'dinner', [WTEA], new Map())
@@ -161,7 +176,7 @@ describe('估好一律存進食品庫（AC 5）', () => {
 
 describe('AI 依類型給微調：存基準、記條件（第三段）', () => {
   // 冬瓜檸檬大杯全糖 330 卡：基準＝大杯無糖 150 卡；改微糖＝150 ＋ 45 × 0.35 × 4 ＝ 213 卡
-  const [ai] = draftsFromItems([{ name: '冬瓜檸檬', kcal: 330, kcal_low: 280, kcal_high: 380, protein_g: 0, fat_g: 0, carb_g: 82, assumption: '大杯全糖', category: '飲料', mods: ['sweet:full'] }], '冬瓜檸檬')
+  const [ai] = draftsFromItems([{ name: '冬瓜檸檬', kcal: 330, kcal_low: 280, kcal_high: 380, protein_g: 0, fat_g: 0, carb_g: 82, assumption: '大杯全糖', category: '飲料', mods: ['sweet:full'], qty: 1 }], '冬瓜檸檬')
   const draft = (d = ai, typed: string | null = '冬瓜檸檬'): DraftItem => ({ id: 'd', kind: 'draft', draft: d, qty: 1, qtyDraft: '1', vendor: '春陽', typed, saved: null })
   const slight = withDraftMods(ai, ['sweet:slight'])
 
@@ -171,6 +186,13 @@ describe('AI 依類型給微調：存基準、記條件（第三段）', () => {
     const row = draftIntake(draft(slight), 999, 'dinner', '2026-11-25', p.mods)
     expect([row.kcal, row.carb, row.mods]).toEqual([213, 52.8, ['sweet:slight']])
   })
+  it('兩杯：食物存一份的基準、紀錄份數 2＋一份的快照（不乘兩次）', () => {
+    const two: DraftItem = { ...draft(slight), qty: 2, qtyDraft: '2' }
+    const p = savePlan(two, 'dinner', [WTEA], new Map())
+    expect(p).toMatchObject({ kind: 'create', mods: ['sweet:slight'], food: { kcal: 150, carb: 37 } })
+    expect(draftIntake(two, 999, 'dinner', '2026-11-25', p.mods)).toMatchObject({ qty: 2, kcal: 213, mods: ['sweet:slight'] })
+    expect(itemTotals(two, foodOf)?.kcal).toBe(426)
+  })
   it('沒改條件：照 AI 的假設記（全糖），數字是 AI 給的', () => {
     const p = savePlan(draft(), 'dinner', [WTEA], new Map())
     expect(p.mods).toEqual(['sweet:full'])
@@ -178,7 +200,7 @@ describe('AI 依類型給微調：存基準、記條件（第三段）', () => {
     expect(draftIntake(draft(), 999, 'dinner', '2026-11-25', p.mods)).toMatchObject({ kcal: 330, mods: ['sweet:full'] })
   })
   it('沒有基準（修正過）：照畫面上的數字存、不記條件；類型照存', () => {
-    const fixed = applyFix(ai, { name: '冬瓜檸檬', kcal: 200, kcal_low: 180, kcal_high: 220, protein_g: 0, fat_g: 0, carb_g: 50, assumption: '微糖', category: null, mods: [] }, '微糖')
+    const fixed = applyFix(ai, { name: '冬瓜檸檬', kcal: 200, kcal_low: 180, kcal_high: 220, protein_g: 0, fat_g: 0, carb_g: 50, assumption: '微糖', category: null, mods: [], qty: 1 }, '微糖')
     const p = savePlan(draft(fixed), 'dinner', [WTEA], new Map())
     expect(p).toEqual({ kind: 'create', keep: true, food: { name: '冬瓜檸檬', vendor: null, kcal: 200, protein: 0, fat: 0, carb: 50, verified: false, category: '飲料' }, mods: [] })
     expect('mods' in draftIntake(draft(fixed), 999, 'dinner', '2026-11-25', p.mods)).toBe(false)
@@ -199,7 +221,7 @@ describe('AI 依類型給微調：存基準、記條件（第三段）', () => {
     expect(settled).toMatchObject({ kind: 'create', mods: ['sweet:full'], food: { kcal: 220 } })
   })
   it('存的品名讓條件不適用了（改了品名、不再有「麵」）：退回照畫面上的數字存、不記條件', () => {
-    const [noodle] = draftsFromItems([{ name: '牛肉麵', kcal: 800, kcal_low: 700, kcal_high: 900, protein_g: 35, fat_g: 25, carb_g: 105, assumption: '加麵', category: '麵食', mods: ['noodle:more'] }], '牛肉麵')
+    const [noodle] = draftsFromItems([{ name: '牛肉麵', kcal: 800, kcal_low: 700, kcal_high: 900, protein_g: 35, fat_g: 25, carb_g: 105, assumption: '加麵', category: '麵食', mods: ['noodle:more'], qty: 1 }], '牛肉麵')
     const renamed = { ...noodle, name: '牛肉湯' }
     const p = savePlan(draft(renamed, null), 'dinner', [], new Map())
     expect(p).toMatchObject({ kind: 'create', mods: [], food: { name: '牛肉湯', kcal: 800, category: '麵食' } })

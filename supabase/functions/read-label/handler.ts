@@ -261,11 +261,14 @@ async function classify(foods: unknown, openrouterKey: string, cors: Record<stri
 /* **逐字等於 spec.md A 節「上線用的提示詞」**（AC 12，handler.test.ts 讀 spec.md 比對）：準度測試量的就是這一份，
    上線的與測過的不能是兩份——改一個字都要先重測、再同步改 spec。使用者的句子直接接在最後一行後面，不加分隔。
    第三段（AI 依類型給微調）多回 category 與 mods：2026-11-30 照 prereg-v2 實測，A 組（effort none）M1–M6 全過；
-   開思考的 B 組沒過，所以 ESTIMATE_REQUEST 維持不思考。 */
+   開思考的 B 組沒過，所以 ESTIMATE_REQUEST 維持不思考。
+   份數（「兩杯」）：同日照 prereg-v4 實測過——熱量與三大營養素給一份的、份數寫在 qty；規則 6 杯型那句（只有 "cup:m" 一個代碼）
+   是同一輪加的，修掉了沒講杯型也亂回杯型代碼的毛病。 */
 export const ESTIMATE_PROMPT = `你是台灣的營養估算助手。使用者會用一句話描述他吃了什麼，請估算熱量與三大營養素，並標出每一樣的類型與你假設的條件。
 
 規則：
 1. 一句話裡有幾樣食物就拆成幾樣，每樣一筆。加點的主菜、加麵、配料、去皮、飯量、甜度、杯型是那一樣的條件，寫進那一樣的 mods、熱量算在那一樣裡，不另拆一樣。
+   講了幾杯、幾個（便當）、幾碗、幾份時，熱量與三大營養素給「一份」的，份數寫在 qty（整數，沒講就是 1）；顆、片、塊、串這類一份裡面的數量照舊算進那一份（「水餃 10 顆」是一份）。
 2. 份量照台灣常見的份量估，取常見份量的中間值，不要往大份量或多油的方向假設；使用者有講大小、數量、重量就照他講的。連鎖店、超商、包裝食品如果你知道它的營養標示，優先用標示的數字。
 3. 每樣都寫出你的假設（例如「便當白飯約 200 克、主菜炸排骨一塊、用油約 1 湯匙」）。
 4. 熱量給一個點估計與一個合理範圍（kcal_low ≤ kcal ≤ kcal_high）：kcal_low 用小份量、少油的情況，kcal_high 用大份量、多油的情況。
@@ -278,7 +281,7 @@ export const ESTIMATE_PROMPT = `你是台灣的營養估算助手。使用者會
    - 蛋白質補充＝乳清、蛋白飲；主食＝單獨吃的白飯、地瓜、麵包、飯糰；配菜＝單點的蛋、青菜、小菜；點心＝餅乾、甜點、水果。
 6. 每樣用 mods 列出你估熱量時假設的條件，只能用下面的代碼；熱量要照這些條件估。
    - 現做飲料（手搖飲、咖啡店、早餐店現做）：
-     杯型：沒講＝大杯，不回；講中杯回 "cup:m"。
+     杯型：沒講＝大杯，不回；講中杯回 "cup:m"。杯型只有 "cup:m" 一個代碼，沒講杯型不要回任何杯型代碼。
      甜度：一分糖 "sweet:one"、微糖 "sweet:slight"、半糖 "sweet:half"、少糖 "sweet:less"、全糖 "sweet:full"。沒講甜度＝全糖，回 "sweet:full"；品名或句子有「無糖」就不回甜度。
      配料（品名或句子提到才回，可以多個）：珍珠 "top:pearl"、寒天 "top:jelly"、白玉 "top:jade"、椰果 "top:coconut"、仙草 "top:grass"、愛玉 "top:aiyu"。
    - 包裝飲料（超商瓶裝、罐裝、鋁箔包、沖泡包）：固定商品，不回任何代碼。
@@ -287,7 +290,7 @@ export const ESTIMATE_PROMPT = `你是台灣的營養估算助手。使用者會
    - 健康餐盒：講加主菜才回：雞胸 "main:chicken"、雞腿 "main:thigh"、牛肉 "main:beef"、豬肉 "main:pork"、鮭魚 "main:salmon"、鯛魚 "main:fish"、蛋 "main:egg"。
    - 其他類型不回任何代碼；沒有條件就回空陣列。
 7. 只回 JSON，不要任何其他文字，格式：
-{"items":[{"name":"品名","category":"類型","mods":[],"kcal":0,"kcal_low":0,"kcal_high":0,"protein_g":0,"fat_g":0,"carb_g":0,"assumption":"假設"}]}
+{"items":[{"name":"品名","category":"類型","mods":[],"qty":1,"kcal":0,"kcal_low":0,"kcal_high":0,"protein_g":0,"fat_g":0,"carb_g":0,"assumption":"假設"}]}
 
 使用者的描述：`
 
@@ -323,6 +326,8 @@ export interface EstimateItem {
   category: string | null
   /** AI 估熱量時假設的條件（MOD_CODES 裡的代碼）；不認得的丟掉、去重、最多 MAX_MODS 個，不是陣列當 []。 */
   mods: string[]
+  /** 份數（「兩杯」＝2）：熱量與三大營養素是一份的。四捨五入成整數、夾在 1–MAX_QTY；不是數字、缺的是 1——只是份數，不讓整組作廢。 */
+  qty: number
 }
 
 /* 份量微調的代碼：與 src/lib/portionMods.ts 的 MOD_CODES 同一份（Edge Function 不能 import src，handler.test.ts 比對兩份）。 */
@@ -337,6 +342,8 @@ export const MOD_CODES = [
 ]
 /** 一樣最多幾個代碼：全部配料加主菜也不到 10 個合理組合，只是不收無界陣列。 */
 const MAX_MODS = 10
+/** 一樣最多幾份：一句話講到二十杯已經不是一餐，只是不收無界的數字（設計決定）。 */
+const MAX_QTY = 20
 
 /**
  * 把模型回的文字解成 `{items}`。**任一樣不合法就整組回 null（＝失敗）**（AC 4）：悄悄丟掉一樣，
@@ -370,7 +377,7 @@ export function parseEstimate(content: string): { items: EstimateItem[] } | null
   const items: EstimateItem[] = []
   for (const it of list) {
     if (typeof it !== 'object' || it === null) return null
-    const { name, kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g, assumption, category, mods } = it as Record<string, unknown>
+    const { name, kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g, assumption, category, mods, qty } = it as Record<string, unknown>
     if (!isNum(kcal) || !isNum(kcal_low) || !isNum(kcal_high)) return null
     if (!isNum(protein_g) || !isNum(fat_g) || !isNum(carb_g)) return null
     if (kcal < 0 || kcal > 3000) return null
@@ -385,6 +392,7 @@ export function parseEstimate(content: string): { items: EstimateItem[] } | null
       assumption: str(assumption, MAX_ASSUMPTION),
       category: CATEGORIES.includes(cat) ? cat : null,
       mods: codes,
+      qty: Math.min(MAX_QTY, Math.max(1, isNum(qty) ? Math.round(qty) : 1)),
     })
   }
   return { items }

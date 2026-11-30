@@ -724,9 +724,9 @@ describe('read-label 估算模式', () => {
     expect(body.items).toHaveLength(3)
     expect(body.items[2]).toEqual({
       name: '雞翅', kcal: 300, kcal_low: 300, kcal_high: 300, protein_g: 25, fat_g: 20, carb_g: 0, assumption: '雞翅三支',
-      category: null, mods: [],
+      category: null, mods: [], qty: 1,
     })
-    expect(body.items[0]).toEqual({ ...item(), category: null, mods: [] })
+    expect(body.items[0]).toEqual({ ...item(), category: null, mods: [], qty: 1 })
 
     expect(spy).toHaveBeenCalledTimes(1)
     const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
@@ -756,7 +756,7 @@ describe('read-label 估算模式', () => {
       stubUpstream(upstreamReply(content))
       const res = await handleRequest(post(token, { mode: 'estimate', text: SENTENCE }), JWKS, OR_KEY)
       expect(res.status, content.slice(0, 20)).toBe(200)
-      expect(await res.json()).toEqual({ items: [{ ...item(), category: null, mods: [] }] })
+      expect(await res.json()).toEqual({ items: [{ ...item(), category: null, mods: [], qty: 1 }] })
     }
   })
 
@@ -928,6 +928,26 @@ describe('read-label 估算模式', () => {
   it('㊿c 代碼清單跟前端 src/lib/portionMods.ts 同一份（Edge Function 不能 import src，只能比對）', () => {
     expect(MOD_CODES).toEqual([...frontMods.MOD_CODES])
   })
+
+  it('㊿d 份數 qty：四捨五入成整數、夾在 1–20；缺、不是數字 → 1，整組照樣 200、數字照給（一份的）', async () => {
+    const token = await validToken()
+    for (const [given, want] of [
+      [2, 2], [1, 1], [20, 20], [1.5, 2], [2.4, 2], [0.4, 1], [21, 20], [99, 20],
+      [undefined, 1], [null, 1], [0, 1], [-2, 1], ['2', 1], [[2], 1], [Number.NaN, 1],
+    ] as [unknown, number][]) {
+      stubUpstream(reply([item({ qty: given })]))
+      const res = await handleRequest(post(token, { mode: 'estimate', text: SENTENCE }), JWKS, OR_KEY)
+      expect(res.status, String(given)).toBe(200)
+      const got = (await res.json()).items[0]
+      expect(got.qty, String(given)).toBe(want)
+      expect(got.kcal).toBe(500)
+    }
+  })
+
+  it('㊿e 提示詞要模型回一份的數字＋份數（prereg-v4）：格式裡有 qty、規則講清楚', () => {
+    expect(ESTIMATE_PROMPT).toContain('"qty":1')
+    expect(ESTIMATE_PROMPT).toContain('份數寫在 qty')
+  })
 })
 
 /* 修正模式（spec.md A2 階段 1，v2.151）：body `{mode:'estimate-fix', text, item, fix}`。只新增，估算模式的測試一條不動。 */
@@ -984,12 +1004,12 @@ describe('read-label 修正模式', () => {
     const res = await handleRequest(post(await validToken(), body(), SITE), JWKS, OR_KEY)
     expect(res.status).toBe(200)
     // 修正提示詞不回類型與條件：照 parseEstimate 補成 null／[]
-    expect(await res.json()).toEqual({ items: [{ ...fixed, category: null, mods: [] }] })
+    expect(await res.json()).toEqual({ items: [{ ...fixed, category: null, mods: [], qty: 1 }] })
     const sent = sentBody(spy)
     expect(sent.models).toEqual([...AI_MODELS])
     expect(sent.reasoning).toEqual({ effort: 'none' })
     expect(sent.response_format).toEqual({ type: 'json_object' })
-    expect(sent.messages[0].content).toEqual([{ type: 'text', text: ESTIMATE_FIX_PROMPT + fixInput(SENTENCE, { ...item(), category: null, mods: [] }, '5 塊') }])
+    expect(sent.messages[0].content).toEqual([{ type: 'text', text: ESTIMATE_FIX_PROMPT + fixInput(SENTENCE, { ...item(), category: null, mods: [], qty: 1 }, '5 塊') }])
   })
 
   it('原本的估算帶了多的欄位：照 parseEstimate 重建，多的不轉給模型', async () => {
@@ -1001,7 +1021,7 @@ describe('read-label 修正模式', () => {
   it('原本的估算帶了類型與條件（第三段）：不轉給模型，修正提示詞收到的跟測過的一樣是八欄', async () => {
     const spy = stubUpstream(reply([fixed]))
     await handleRequest(post(await validToken(), body({ item: { ...item(), category: '飲料', mods: ['sweet:full'] } })), JWKS, OR_KEY)
-    expect(sentBody(spy).messages[0].content[0].text).toBe(ESTIMATE_FIX_PROMPT + fixInput(SENTENCE, { ...item(), category: null, mods: [] }, '5 塊'))
+    expect(sentBody(spy).messages[0].content[0].text).toBe(ESTIMATE_FIX_PROMPT + fixInput(SENTENCE, { ...item(), category: null, mods: [], qty: 1 }, '5 塊'))
     expect(sentBody(spy).messages[0].content[0].text).not.toContain('sweet:full')
   })
 

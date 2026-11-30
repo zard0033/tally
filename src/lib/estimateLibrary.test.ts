@@ -12,7 +12,7 @@ const FOODS = [
   food(41, '雙牛堡', '麥當勞', 461),
 ]
 const none = new Map<number, number>()
-const item = (name: string, kcal: number): EstimateItem => ({ name, kcal, kcal_low: kcal - 50, kcal_high: kcal + 50, protein_g: 10, fat_g: 10, carb_g: 30, assumption: '一份', category: null, mods: [] })
+const item = (name: string, kcal: number): EstimateItem => ({ name, kcal, kcal_low: kcal - 50, kcal_high: kcal + 50, protein_g: 10, fat_g: 10, carb_g: 30, assumption: '一份', category: null, mods: [], qty: 1 })
 
 describe('靠「店家 品名」別名對上', () => {
   it('AI 回的是別名的品名段：記那個別名（品名＋店家）；回品名本身不算別名', () => {

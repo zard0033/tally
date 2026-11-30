@@ -241,10 +241,24 @@ const INVERT_G_TOL = 0.5
 export function invertMods(result: Macros, codes: readonly string[], f: ModTarget): Macros | null {
   const mods = normalizeMods(codes, f)
   if (!mods.length) return { ...result }
+  const solved = solveBase(result, mods)
+  if (!solved) return null
+  const b = solved.base
+  if (KEYS.some((k) => b[k] < -INVERT_G_TOL)) return null
+  const base = clamp(b)
+  const back = applyMods(base, mods, f).result
+  const ok = Math.abs(back.kcal - result.kcal) <= INVERT_KCAL_TOL &&
+    (['protein', 'fat', 'carb'] as const).every((k) => Math.abs(back[k] - result[k]) <= INVERT_G_TOL)
+  return ok ? base : null
+}
+
+/** 反推的迭代本身（不夾 0、不驗算）：每一欄照它自己的斜率修，斜率用差分量。斜率是 0（拿掉的量看不出來）回 null；
+ *  converged＝50 步內算回 result（差 1e-6 內）。mods 已正規化、非空。 */
+function solveBase(result: Macros, mods: readonly string[]): { base: Macros; converged: boolean } | null {
   let b: Macros = mods.includes('rice:none') ? add(result, RICE_PER_100, RICE_MAX_G / 100) : { ...result }
   for (let i = 0; i < 50; i++) {
     const out = applyRaw(b, mods).value
-    if (KEYS.every((k) => Math.abs(result[k] - out[k]) < 1e-6)) break
+    if (KEYS.every((k) => Math.abs(result[k] - out[k]) < 1e-6)) return { base: b, converged: true }
     const next = { ...b }
     for (const k of KEYS) {
       const bumped = applyRaw({ ...b, [k]: b[k] + 1 }, mods).value[k]
@@ -254,12 +268,22 @@ export function invertMods(result: Macros, codes: readonly string[], f: ModTarge
     }
     b = next
   }
-  if (KEYS.some((k) => b[k] < -INVERT_G_TOL)) return null
-  const base = clamp(b)
-  const back = applyMods(base, mods, f).result
-  const ok = Math.abs(back.kcal - result.kcal) <= INVERT_KCAL_TOL &&
-    (['protein', 'fat', 'carb'] as const).every((k) => Math.abs(back[k] - result[k]) <= INVERT_G_TOL)
-  return ok ? base : null
+  return { base: b, converged: false }
+}
+
+/**
+ * AI 原本那組數字用的反推（使用者 2026-11-30）：算得回去就跟 invertMods 一樣（exact＝true）；算不回去是因為基準有一欄要是負的——
+ * AI 心裡的糖、配料比程式的常數少（prereg-v2 的飲料 45 樣有 9 樣，例如「50嵐 四季春加寒天 少糖」AI 180 卡，程式少糖 144 ＋ 寒天 60 ＝ 204、
+ * 基準 −24）——就把負的那幾欄夾成 0 當基準（exact＝false），不再要求算回 AI 的數字；畫面改顯示 applyMods(這個基準) 的數字，
+ * 微調照常出，跟食品庫的換算對得起來。迭代本身不收斂或算出非數字 → null。
+ * 只給 AI 原本的數字用：使用者手打的熱量不夾，算不回去就照 invertMods 收起微調（estimate.settleKcal）。
+ */
+export function invertModsClamped(result: Macros, codes: readonly string[], f: ModTarget): { base: Macros; exact: boolean } | null {
+  const exact = invertMods(result, codes, f)
+  if (exact) return { base: exact, exact: true }
+  const solved = solveBase(result, normalizeMods(codes, f))
+  if (!solved || !solved.converged || !KEYS.every((k) => Number.isFinite(solved.base[k]))) return null
+  return { base: clamp(solved.base), exact: false }
 }
 
 /** 摘要那一行：永遠寫現在的狀態（使用者 2026-11-23：沒調過也寫「大杯・無糖」「正常飯量」）。 */

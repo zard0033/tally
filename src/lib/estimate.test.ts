@@ -21,7 +21,7 @@ import {
 } from './estimate'
 
 const item = (over: Partial<EstimateItem> = {}): EstimateItem => ({
-  name: '螺獅粉', kcal: 620, kcal_low: 520, kcal_high: 760, protein_g: 22, fat_g: 25, carb_g: 80, assumption: '米粉一碗約 250 克', category: null, mods: [], ...over,
+  name: '螺獅粉', kcal: 620, kcal_low: 520, kcal_high: 760, protein_g: 22, fat_g: 25, carb_g: 80, assumption: '米粉一碗約 250 克', category: null, mods: [], qty: 1, ...over,
 })
 
 describe('draftsFromItems', () => {
@@ -131,6 +131,15 @@ describe('parseEstimateResponse：回應是外部資料', () => {
     expect(one({ category: undefined, mods: undefined })).toMatchObject({ category: null, mods: [] })
     expect(one({ category: 3, mods: 'sweet:full' })).toMatchObject({ category: null, mods: [] })
   })
+  it('份數 qty：四捨五入成整數、夾在 1–20；缺、不是數字當 1，不讓整組作廢；數字是一份的、照原樣（同 handler）', () => {
+    const one = (qty: unknown) => parseEstimateResponse({ items: [{ ...item(), qty }] })?.[0]
+    expect(one(2)).toMatchObject({ qty: 2, kcal: 620 })
+    for (const [given, want] of [[20, 20], [1.5, 2], [2.4, 2], [0.4, 1], [21, 20], [99, 20]] as const) expect(one(given)?.qty, String(given)).toBe(want)
+    for (const bad of [undefined, null, 0, -1, '2', [2], Number.NaN]) expect(one(bad)?.qty, String(bad)).toBe(1)
+  })
+  it('送去修正的估算份數一律 1（數字是一份的，份數留在那一列）', () => {
+    expect(fixRequestItem(draftsFromItems([item({ qty: 3 })])[0]).qty).toBe(1)
+  })
 })
 
 describe('AI 依類型給微調（第三段）', () => {
@@ -154,10 +163,25 @@ describe('AI 依類型給微調（第三段）', () => {
     // 選回 AI 的假設：回到 AI 的數字
     expect(withDraftMods(d, ['sweet:full']).kcal).toBe(330)
   })
-  it('反推不出基準（說全糖、熱量卻比糖本身少）：不出微調、照 AI 的數字', () => {
+  it('基準算出負的（說全糖、熱量卻比糖本身少）：負的夾成 0 當基準，顯示程式算的數字、微調照常；假設照 AI 的、範圍撐開到包住顯示的熱量', () => {
     const d = lemon({ kcal: 100, kcal_low: 80, kcal_high: 120, carb_g: 25 })
-    expect(d).toMatchObject({ base: null, aiMods: [], mods: [], kcal: 100, modsLive: false })
-    expect(withDraftMods(d, ['sweet:half'])).toBe(d)
+    expect(d).toMatchObject({ base: { kcal: 0, protein: 0, fat: 0, carb: 0 }, aiMods: ['sweet:full'], mods: ['sweet:full'], modsLive: true })
+    expect(d).toMatchObject({ kcal: 180, kcalDraft: '180', carb: 45, low: 80, high: 180, assumption: '大杯全糖' })
+    expect(d.origin).toEqual({ kcal: 180, protein: 0, fat: 0, carb: 45 })
+    expect(withDraftMods(d, ['sweet:half']).kcal).toBe(99)
+  })
+  it('四季春加寒天 少糖：AI 180 卡比程式的糖＋寒天（204）少 → 顯示 204；厚乳拿鐵全糖 230 卡、碳水 28 → 碳水夾到 0、熱量照樣 230', () => {
+    const tea = draftsFromItems([item({ name: '四季春加寒天', kcal: 180, kcal_low: 150, kcal_high: 220, protein_g: 0, fat_g: 0, carb_g: 45, category: '飲料', mods: ['sweet:less', 'top:jelly'] })])[0]
+    expect(tea).toMatchObject({ kcal: 204, carb: 51, base: { kcal: 0, carb: 0 }, aiMods: ['sweet:less', 'top:jelly'], low: 150, high: 220 })
+    const latte = draftsFromItems([item({ name: '厚乳拿鐵', kcal: 230, kcal_low: 200, kcal_high: 260, protein_g: 8, fat_g: 10, carb_g: 28, category: '飲料', mods: ['sweet:full'] })])[0]
+    expect(latte).toMatchObject({ kcal: 230, protein: 8, fat: 10, carb: 45, base: { kcal: 50, protein: 8, fat: 10, carb: 0 } })
+  })
+  it('算得回去的照舊：數字就是 AI 給的', () => {
+    expect(lemon()).toMatchObject({ kcal: 330, carb: 82, base: { kcal: 150, carb: 37 } })
+  })
+  it('手改熱量算不回去不夾：失焦後照舊收起微調（只有 AI 原本的數字才夾）', () => {
+    const d = settleKcal(withKcalInput(lemon(), '100'))
+    expect(d).toMatchObject({ kcal: 100, base: null, modsLive: true })
   })
   it('沒有類型（舊版函式、AI 沒給）：不出微調，就算品名有雞腿', () => {
     const d = draftsFromItems([item({ name: '雞腿便當', category: null, mods: ['skin:off'] })])[0]
@@ -256,8 +280,8 @@ describe('檔位與自己打的熱量照這一餐的歷史比例粗估三大（v
 
 describe('修正（spec A2 階段 1，v2.151）', () => {
   const ai = (o: Partial<Parameters<typeof draftsFromItems>[0][number]> = {}) =>
-    draftsFromItems([{ name: '臭豆腐', kcal: 480, kcal_low: 380, kcal_high: 600, protein_g: 22, fat_g: 30, carb_g: 28, assumption: '炸臭豆腐 6 塊', category: null, mods: [], ...o }], '  夜市臭豆腐、珍奶 ')[0]
-  const fixed = { name: '臭豆腐', kcal: 400, kcal_low: 320, kcal_high: 500, protein_g: 18, fat_g: 25, carb_g: 23, assumption: '炸臭豆腐 5 塊', category: null, mods: [] }
+    draftsFromItems([{ name: '臭豆腐', kcal: 480, kcal_low: 380, kcal_high: 600, protein_g: 22, fat_g: 30, carb_g: 28, assumption: '炸臭豆腐 6 塊', category: null, mods: [], qty: 1, ...o }], '  夜市臭豆腐、珍奶 ')[0]
+  const fixed = { name: '臭豆腐', kcal: 400, kcal_low: 320, kcal_high: 500, protein_g: 18, fat_g: 25, carb_g: 23, assumption: '炸臭豆腐 5 塊', category: null, mods: [], qty: 1 }
 
   it('AI 的列記下那句話（trim）與 AI 給的品名；檔位與自己打的沒有句子、不能修正', () => {
     const d = ai()
@@ -274,7 +298,7 @@ describe('修正（spec A2 階段 1，v2.151）', () => {
   })
 
   it('送出的估算照畫面上的數字；手改熱量到範圍外，範圍夾住它（不然函式那端驗 low ≤ kcal ≤ high 會 400）', () => {
-    expect(fixRequestItem(ai())).toEqual({ name: '臭豆腐', kcal: 480, kcal_low: 380, kcal_high: 600, protein_g: 22, fat_g: 30, carb_g: 28, assumption: '炸臭豆腐 6 塊', category: null, mods: [] })
+    expect(fixRequestItem(ai())).toEqual({ name: '臭豆腐', kcal: 480, kcal_low: 380, kcal_high: 600, protein_g: 22, fat_g: 30, carb_g: 28, assumption: '炸臭豆腐 6 塊', category: null, mods: [], qty: 1 })
     const up = withKcalInput(ai(), '700')
     expect(fixRequestItem(up)).toMatchObject({ kcal: 700, kcal_low: 380, kcal_high: 700 })
     const down = withKcalInput(ai(), '300')

@@ -5,7 +5,7 @@
 import type { Food, NewFood, NewIntake } from './api'
 import { categoryOf, isMealType, type FoodCategory } from './categories'
 import { isWeekend } from './dates'
-import { draftToFood, isManualDraft, type EstimateDraft } from './estimate'
+import { draftToFood, isManualDraft, MOD_CATEGORIES, type EstimateDraft } from './estimate'
 import { pickBest } from './foodMatch'
 import { num } from './formulas'
 import { foldKey, learnableAlias, relationOf, type BoxQuery, type LogRecord } from './logFind'
@@ -143,11 +143,19 @@ export function foundItem(food: MealFood, row: FoundRow, query: BoxQuery | null)
  * aliasRow：靠「店家 品名」別名對上的（v2.162），照別名記品名與店家、不另學叫法。
  * typed：AI 一次回好幾樣時是 null。
  * mods：AI 假設的條件（第三段，estimate.LibLink.mods）：食品庫那一筆當基準，照它正規化後記（不適用的丟掉）。
+ * qty：AI 回的份數（「兩杯」＝2）：食品庫那一筆是一份，份數照 AI 的。
  */
-export function aiLibItem(food: MealFood, aliasRow: { item: string; vendor: string } | null, store: string | null, typed: string | null, mods: readonly string[] = []): LibItem {
-  if (aliasRow) return libItem(food, { name: aliasRow.item, vendor: store ?? aliasRow.vendor, mods })
+export function aiLibItem(food: MealFood, aliasRow: { item: string; vendor: string } | null, store: string | null, typed: string | null, mods: readonly string[] = [], qty = 1): LibItem {
+  if (aliasRow) return libItem(food, { name: aliasRow.item, vendor: store ?? aliasRow.vendor, mods, qty })
   const alias = typed && relationOf(typed, food) !== 'findable' ? learnableAlias(food.aliases, typed) : null
-  return libItem(food, { vendor: store, alias, mods })
+  return libItem(food, { vendor: store, alias, mods, qty })
+}
+
+/** AI 的列按「改用」換成食品庫那一筆時帶過去的條件：那一筆的類型有給 AI 微調（estimate.MOD_CATEGORIES）才帶，照它正規化。
+ *  相近提示的「N 卡」也照這個算（perServing），跟改用之後列上的一樣。 */
+export function adoptMods(d: Pick<EstimateDraft, 'mods'>, food: MealFood): string[] {
+  const c = categoryOf(food.category)
+  return c !== null && MOD_CATEGORIES.includes(c) ? normalizeMods(d.mods, food) : []
 }
 
 /** 單份的數字：食品庫那一筆套上微調。 */

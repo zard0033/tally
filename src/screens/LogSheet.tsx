@@ -33,6 +33,7 @@ import { byQuotaFit, overQuotaAmounts } from '@/lib/foodPicks'
 import { formatOverAria, formatOverDelta, macroExceeds, pickBarRight, roundTo1, rowOverage, sumIntake, type IntakeTotals } from '@/lib/formulas'
 import { knownStores, lastSeenText, matchText, mergeResults, nameHistory, parseBox, searchFoods, storeHistory, type BoxQuery } from '@/lib/logFind'
 import {
+  adoptMods,
   aiLibItem,
   aliasUpdates,
   draftIntake,
@@ -283,17 +284,21 @@ export default function LogSheet(props: LogSheetProps) {
       if (!liveRef.current.some((x) => x.id === est.id)) return
       // 對食品庫時把店名一起看：AI 把店家拿掉的品名對到別家的那一筆，不自動換（v2.154 review H1）
       const context = est.store ? `${est.store} ${est.text}` : est.text
-      const typed = res.length === 1 ? est.text : null
-      const next: MealItem[] = resolveAfterAi(res, context, foods, rank, est.text).map((d) => {
+      /* 份數照 AI 回的（「兩杯冬瓜檸檬」＝2 份，數字是一份的）。講了份數的那段字（「兩杯冬瓜檸檬」）不是品名的叫法，不拿去學別名 */
+      const typed = res.length === 1 && res[0].qty === 1 ? est.text : null
+      const next: MealItem[] = resolveAfterAi(res, context, foods, rank, est.text).map((d, i) => {
+        const qty = normalizeQty(res[i].qty)
         const f = d.lib ? libById.get(d.lib.food.id) : undefined
-        if (d.lib && f) return aiLibItem(f, d.lib.alias, est.store, typed, d.lib.mods)
-        return { id: newItemId(), kind: 'draft', draft: d, qty: 1, qtyDraft: '1', vendor: est.store, typed, saved: null }
+        if (d.lib && f) return aiLibItem(f, d.lib.alias, est.store, typed, d.lib.mods, qty)
+        return { id: newItemId(), kind: 'draft', draft: d, qty, qtyDraft: String(qty), vendor: est.store, typed, saved: null }
       })
       setItems((prev) => prev.flatMap((x) => (x.id === est.id ? next : [x])))
       setFresh(new Set(next.map((x) => x.id)))
       // 一句話回好幾樣：第一樣展開（spec 我定的）
       if (next.length) setOpenId(next[0].id)
-      setSaid(`估好了：${next.map((x) => (x.kind === 'draft' ? `${draftName(x.draft, meal ?? 'dinner')} ${x.draft.kcal} 卡` : x.kind === 'lib' ? `${foodOf(x.foodId)?.name ?? ''}（食品庫）` : '')).join('、')}`)
+      // 份數不是 1 照列上的寫法唸「×2」與合計
+      const times = (q: number) => (q === 1 ? '' : ` ×${q}`)
+      setSaid(`估好了：${next.map((x) => (x.kind === 'draft' ? `${draftName(x.draft, meal ?? 'dinner')}${times(x.qty)} ${Math.round(x.draft.kcal * x.qty)} 卡` : x.kind === 'lib' ? `${foodOf(x.foodId)?.name ?? ''}${times(x.qty)}（食品庫）` : '')).join('、')}`)
     } catch {
       if (gen !== estReqRef.current) return
       patchItem(est.id, (x) => (x.kind === 'est' ? { ...x, status: 'error', startedAt: null } : x))
@@ -330,7 +335,9 @@ export default function LogSheet(props: LogSheetProps) {
     const it = items.find((x) => x.id === id)
     const f = libById.get(foodId)
     if (it?.kind !== 'draft' || !f) return
-    const item = foundItem(f, { name: f.name, vendor: f.vendor, alias: null }, { store: it.vendor, item: it.typed ?? it.draft.name, storeOnly: false })
+    // 份數照那一列（AI 回的「兩杯」，或使用者改過的）；條件照那一列現在選的，換成那一筆能用的（logMeal.adoptMods）
+    const found = foundItem(f, { name: f.name, vendor: f.vendor, alias: null }, { store: it.vendor, item: it.typed ?? it.draft.name, storeOnly: false })
+    const item = { ...found, qty: it.qty, qtyDraft: it.qtyDraft, mods: adoptMods(it.draft, f) }
     setItems((prev) => prev.map((x) => (x.id === id ? item : x)))
     setOpenId((o) => (o === id ? null : o))
     focusLater(headOf(item.id))
@@ -342,7 +349,7 @@ export default function LogSheet(props: LogSheetProps) {
   async function submitFix(id: string) {
     const it = items.find((x) => x.id === id)
     const f = fixes[id]
-    if (it?.kind !== 'draft' || it.saved !== null || !f || !canFix(it.draft) || !fixTextOk(f.text) || fixBusy) return
+    if (it?.kind !== 'draft' || it.saved !== null || it.qty !== 1 || !f || !canFix(it.draft) || !fixTextOk(f.text) || fixBusy) return
     const text = f.text.trim()
     patchFix(id, { status: 'busy' })
     try {

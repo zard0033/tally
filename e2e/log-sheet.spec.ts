@@ -482,19 +482,23 @@ test('AI 說的類型沒有微調組（臭豆腐＝其他正餐）：沒有黃�
   await expect.poll(async () => (await intakeRows(page)).map((r) => [r.kcal, r.mods])).toEqual([[480, undefined]])
 })
 
-test('AI 的數字跟它說的條件對不起來（全糖卻只有 100 卡）：不出微調，照 AI 的數字記、不記條件', async ({ page }) => {
+test('AI 的數字跟它說的條件對不起來（全糖卻只有 100 卡）：基準夾成 0、顯示程式算的 180，微調照常；存基準、記條件', async ({ page }) => {
   await open(page, NO_WINTER)
   await setEstimate(page, { mode: 'ok', body: lemonEst({ kcal: 100, kcal_low: 80, kcal_high: 120, carb_g: 25 }) })
   await box(page).fill('冬瓜檸檬')
   await aiBtn(page).click()
   const row = meal(page).first()
-  await expect(row.locator('.mr-kc')).toHaveText('100')
-  await expect(row.locator('.mr-body')).toBeVisible()
-  await expect(row.locator('.est-took')).toHaveCount(0)
-  await expect(row.locator('.pmods')).toHaveCount(0)
+  // 基準 0 ＋ 全糖 45 g × 4 ＝ 180；範圍照 AI 給的
+  await expect(row.locator('.mr-kc')).toHaveText('180')
+  await expect(row.locator('.est-why .rng')).toHaveText('80–180')
+  await expect(row.locator('.est-took')).toHaveText('AI 當成：飲料、大杯、全糖')
+  await expect(sweetSeg(row).filter({ hasText: '全' })).toHaveAttribute('aria-pressed', 'true')
+  await sweetSeg(row).filter({ hasText: '微' }).click()
+  // 0 ＋ 45 × 0.35 × 4 ＝ 63
+  await expect(row.locator('.mr-kc')).toHaveText('63')
   await addBtn(page).click()
-  await expect.poll(() => writes(page, 'foods')).toEqual([{ name: '冬瓜檸檬', vendor: null, kcal: 100, protein: 0, fat: 0, carb: 25, verified: false, category: '飲料' }])
-  expect((await intakeRows(page)).map((r) => [r.kcal, r.mods])).toEqual([[100, undefined]])
+  await expect.poll(() => writes(page, 'foods')).toEqual([{ name: '冬瓜檸檬', vendor: null, kcal: 0, protein: 0, fat: 0, carb: 0, verified: false, category: '飲料' }])
+  expect((await intakeRows(page)).map((r) => [r.kcal, r.mods])).toEqual([[63, ['sweet:slight']]])
 })
 
 test('AI 估：食品庫已有同名的（不是這次的基準）照 AI 數字記、不記條件', async ({ page }) => {
@@ -559,4 +563,70 @@ test('一份幾卡：打字時微調組不收起；失焦後照現在的條件�
   await addBtn(page).click()
   await expect.poll(() => writes(page, 'foods')).toEqual([{ name: '冬瓜檸檬', vendor: null, kcal: 363, protein: 0, fat: 0, carb: expect.any(Number), verified: false, category: '飲料' }])
   expect((await intakeRows(page)).map((r) => [r.kcal, r.mods])).toEqual([[543, ['sweet:full']]])
+})
+
+test('「兩杯冬瓜檸檬」：AI 回一份的數字＋份數 2 → 列上 ×2、一份 330；改微糖一份變 213；加入記份數 2、一份 213、微糖，食物存一份的基準 150', async ({ page }) => {
+  await open(page, NO_WINTER)
+  await setEstimate(page, { mode: 'ok', body: { items: [{ ...lemonEst().items[0], qty: 2 }] } })
+  await box(page).fill('兩杯冬瓜檸檬')
+  await aiBtn(page).click()
+  const row = meal(page).first()
+  await expect(row.locator('.mr-qty')).toHaveText('×2')
+  // 列上的熱量是合計（份數 × 一份），一份幾卡是一份的
+  await expect(row.locator('.mr-kc')).toHaveText('660')
+  await expect(row.getByLabel('一份幾卡')).toHaveValue('330')
+  await expect(sheet(page).getByRole('status')).toHaveText('估好了：冬瓜檸檬 ×2 660 卡')
+  // 份數不是 1 不給「不對？跟 AI 說」（修正提示詞是照一份測的）；改回 1 份就有
+  await expect(row.getByRole('button', { name: '不對？跟 AI 說' })).toHaveCount(0)
+  await row.getByRole('button', { name: '減少 冬瓜檸檬 的份量' }).click()
+  await expect(row.getByRole('button', { name: '不對？跟 AI 說' })).toBeVisible()
+  await row.getByRole('button', { name: '增加 冬瓜檸檬 的份量' }).click()
+  await expect(row.locator('.mr-qty')).toHaveText('×2')
+  await sweetSeg(row).filter({ hasText: '微' }).click()
+  await expect(row.getByLabel('一份幾卡')).toHaveValue('213')
+  await expect(row.locator('.mr-kc')).toHaveText('426')
+  expect(await estimateCalls(page)).toEqual(['兩杯冬瓜檸檬'])
+  await addBtn(page).click()
+  // 講了份數的那段字不是品名的叫法：不學成別名
+  await expect.poll(() => writes(page, 'foods')).toEqual([{ name: '冬瓜檸檬', vendor: null, kcal: 150, protein: 0, fat: 0, carb: 37, verified: false, category: '飲料' }])
+  expect((await intakeRows(page)).map((r) => [r.qty, r.kcal, r.mods])).toEqual([[2, 213, ['sweet:slight']]])
+})
+
+test('「兩杯冬瓜茶」對到食品庫（沒店家）：換成那一筆、份數 2、帶 AI 的半糖，記份數 2、一份照食品庫套半糖', async ({ page }) => {
+  await open(page)
+  await setEstimate(page, { mode: 'ok', body: lemonEst({ name: '冬瓜茶', mods: ['sweet:half'], qty: 2, kcal: 230, kcal_low: 200, kcal_high: 260, carb_g: 45 }) })
+  await box(page).fill('兩杯冬瓜茶')
+  await aiBtn(page).click()
+  const row = meal(page).first()
+  await expect(row.locator('.mr-sub')).toHaveText('食品庫 · 大杯・半糖 · 蛋白 0g')
+  await expect(row.locator('.mr-qty')).toHaveText('×2')
+  // 一份 130 ＋ 99 ＝ 229，兩份 458
+  await expect(row.locator('.mr-kc')).toHaveText('458')
+  await addBtn(page).click()
+  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.qty, r.kcal, r.mods])).toEqual([[22, 2, 229, ['sweet:half']]])
+  expect(await writes(page, 'foods')).toEqual([])
+  // 打的那段有份數：不學成冬瓜茶的別名
+  expect(await writes(page, 'foods', 'PATCH')).toEqual([])
+})
+
+test('AI 的列按「改用」換成相近的食品庫那一筆：份數與現在選的條件一起帶過去；相近提示的卡數照條件算', async ({ page }) => {
+  await open(page)
+  // 食品庫的冬瓜檸檬是清心的、沒打店名：不自動換，出相近提示
+  await setEstimate(page, { mode: 'ok', body: { items: [{ ...lemonEst().items[0], qty: 2 }] } })
+  await box(page).fill('兩杯冬瓜檸檬')
+  await aiBtn(page).click()
+  const row = meal(page).first()
+  // 清心那一筆 170 ＋ 全糖 180
+  await expect(row.locator('.mr-near')).toContainText('食品庫有「清心 冬瓜檸檬」350 卡')
+  await sweetSeg(row).filter({ hasText: '微' }).click()
+  // 170 ＋ 63
+  await expect(row.locator('.mr-near')).toContainText('食品庫有「清心 冬瓜檸檬」233 卡')
+  await row.getByRole('button', { name: '改用食品庫的清心 冬瓜檸檬' }).click()
+  const lib = meal(page).first()
+  await expect(lib.locator('.mr-sub')).toContainText('大杯・微糖')
+  await expect(lib.locator('.mr-qty')).toHaveText('×2')
+  await expect(lib.locator('.mr-kc')).toHaveText('466')
+  await addBtn(page).click()
+  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.qty, r.kcal, r.mods])).toEqual([[21, 2, 233, ['sweet:slight']]])
+  expect(await writes(page, 'foods')).toEqual([])
 })

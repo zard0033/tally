@@ -9,7 +9,7 @@ import QtyStepper from '@/components/QtyStepper'
 import type { Food } from '@/lib/api'
 import { canFix, draftName, fixTag, fixTextOk, isManualDraft, modTargetOf } from '@/lib/estimate'
 import { foodLabel } from '@/lib/foodMatch'
-import { itemTotals, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
+import { adoptMods, itemTotals, perServing, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
 import type { MealKey } from '@/lib/meals'
 import { groupsFor, summaryOf } from '@/lib/portionMods'
 
@@ -208,8 +208,12 @@ export default function MealSection(p: Props) {
     const made = item.saved !== null
     const fix = p.fixes[item.id]
     const fixing = fix?.status === 'busy'
-    const fixable = canFix(d) && !made
+    /* 份數不是 1 不給修正：修正提示詞是照「一句話估一份」測的，句子講「兩杯」時可能把數字再乘一次（改回 1 份就出來） */
+    const fixable = canFix(d) && !made && item.qty === 1
     const near = !manual && d.near && !made ? d.near : null
+    // 相近那一筆照這一列現在的條件算一份（改用之後列上就是這個數字；基準夾過 0 的食物才不會寫「0 卡」）
+    const nearFood = near ? p.foodOf(near.id) : undefined
+    const nearKcal = near && nearFood ? Math.round(perServing(nearFood, adoptMods(d, nearFood)).kcal) : near?.kcal
     const sub = `${manual ? '只記熱量' : d.category ? `AI 估 · ${d.category}` : 'AI 估'} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
     /* 微調（第三段）：有反推基準、AI 說的類型有微調組才出；修正過、反推不出來、類型沒有微調組（臭豆腐）只有份量 */
     const target = modTargetOf(d)
@@ -219,7 +223,7 @@ export default function MealSection(p: Props) {
         {head(item, name, item.vendor, sub, open)}
         {near && (
           <div className="est-near mr-near">
-            <p>食品庫有「<b>{foodLabel(near)}</b>」<span className="num">{near.kcal}</span> 卡</p>
+            <p>食品庫有「<b>{foodLabel(near)}</b>」<span className="num">{nearKcal}</span> 卡</p>
             <button className="row-pill solid" type="button" aria-label={`改用食品庫的${foodLabel(near)}`} disabled={p.locked || fixing} onClick={() => p.onAdopt(item.id, near.id)}>
               改用
             </button>
