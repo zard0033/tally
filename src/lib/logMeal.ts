@@ -255,7 +255,8 @@ export interface RecordRow {
   date: string | null
 }
 
-function rowOf(r: LogRecord, food: MealFood): RecordRow {
+/** 一筆紀錄 → 找東西的列（品名、店家跟食物一樣的收成 null；份量、微調正規化）。 */
+export function rowOf(r: LogRecord, food: MealFood): RecordRow {
   const { name, vendor } = own(food, r.name, r.vendor)
   return { key: pickKey(food, name, vendor), food, name, vendor, qty: normalizeQty(r.qty), mods: normalizeMods(r.mods ?? [], food), date: r.eaten_on ?? null }
 }

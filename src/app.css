@@ -1670,6 +1670,39 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .libp-new:active { opacity: .6; }
 .libp-new:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
+/* 幫我想（第二段，樣張 logsheet-c5.html 二甲）：頂端「{餐別}還能吃 N 卡」，三組各一張卡；開心一下那張太陽淡黃底 */
+.help-room { margin: var(--s-3) var(--s-5) var(--s-1); padding: var(--s-3); border-radius: var(--r-btn); background: var(--raised); font-size: var(--t-sm); color: var(--ink); }
+.help-room b { font-size: var(--t-md); font-weight: 700; }
+.help-card { display: grid; gap: var(--s-1); margin: var(--s-2) var(--s-5) 0; padding: var(--s-3); border: 1px solid var(--rule-subtle); border-radius: var(--r-btn); }
+.help-card:last-child { margin-bottom: var(--s-4); }
+.help-card.is-treat { background: var(--sun-pale); border-color: transparent; }
+.help-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 32px; }
+.help-h h3 { margin: 0; font-size: var(--t-sm); font-weight: 700; color: var(--accent-dark); }
+/* 「換一組」文字鈕：命中區 44px，用負外距收回，不撐高標題列 */
+.help-next { min-width: 44px; min-height: 44px; margin: -6px calc(-1 * var(--s-2)) -6px 0; padding: 0 var(--s-2); border: none; background: none;
+  color: var(--accent); font-family: inherit; font-size: var(--t-xs); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.help-next:active { opacity: .6; }
+.help-next:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: var(--r-tab); }
+.help-items { margin: 0; font-size: var(--t-base); font-weight: 700; line-height: 1.4; color: var(--ink); }
+.help-ft { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.help-nums { display: grid; gap: 2px; min-width: 0; font-size: var(--t-xs); color: var(--ink-muted); }
+.help-nums b { color: var(--ink); font-weight: 700; }
+.help-why { color: var(--ink); font-weight: 700; }
+.help-why.good { color: var(--accent-dark); }
+.help-go { flex-shrink: 0; min-height: 44px; padding: 0 var(--s-4); border: none; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent);
+  font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease); }
+.help-go:active { opacity: .7; }
+.help-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 工具列下「這週還能多吃 N 卡，開心一下？ ›」：一行黃底，點了進幫我想 */
+.treat-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: calc(100% - 2 * var(--s-5)); min-height: 44px;
+  margin: var(--s-2) var(--s-5) 0; padding: 0 var(--s-3); border: none; border-radius: var(--r-btn); background: var(--sun-pale); color: var(--ink);
+  font-family: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer; flex-shrink: 0; -webkit-appearance: none; appearance: none; }
+.treat-line b { font-weight: 700; }
+.treat-line svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--ink-muted); }
+.treat-line:active { opacity: .7; }
+.treat-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* sheet 裡的類型圖示：徽章外圈的底色環跟著 sheet 的白卡 */
 .sheet { --ci-ring: var(--card); }
 
@@ -2060,7 +2093,7 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   .cta, .action-btn, .todo-row, .node-head, .tab, .settings .signout,
   .chip, .icon-btn, .datectl-title svg, .date-today-btn, .pick-bar-btn,
-  .find-row, .log-tool, .ai-card-btn, .libp-new, .mr-chev, .back-btn, .item-content, .item-delete::before,
+  .find-row, .log-tool, .ai-card-btn, .help-go, .libp-new, .mr-chev, .back-btn, .item-content, .item-delete::before,
   .qty-btn, .ed-del, .seg button { transition-duration: .01ms; }
   /* 上面幾條需要跟 .item-row.is-open／.is-armed 的巢狀規則比 specificity，
      單獨的 class 選擇器贏不過，要原樣列出來才壓得過。

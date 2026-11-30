@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 43 pages | Last updated: 2026-11-24T10:21:24.000Z
+> 59 pages | Last updated: 2026-11-30T02:58:03.595Z
 
 ## debugging
 
@@ -20,6 +20,7 @@
 - [lesson-chart-touch 趨勢圖觸控讀數的四條通則（2026-11-21）](lesson-chart-touch-2026-11-21.md) — # lesson-chart-touch 趨勢圖觸控讀數的四條通則（2026-11-21）
 - [lesson-ci-linux-e2e 全量 e2e 搬到 Linux CI 的五條通則（2026-11-11）](lesson-ci-linux-e2e-2026-11-11.md) — # lesson-ci-linux-e2e 全量 e2e 搬到 Linux CI 的五條通則（2026-11-11）
 - [lesson-cleanup-review 整體清理與 push 前 review 的四條通則（2026-11-02）](lesson-cleanup-review-push-review-2026-11-02.md) — # lesson-cleanup-review 整體清理與 push 前 review 的四條通則（2026-11-02）
+- [lesson-controls-and-asks 控件選型、問句與功能堆疊的四條通則（2026-11-25）](lesson-controls-and-asks-2026-11-25.md) — # lesson-controls-and-asks 控件選型、問句與功能堆疊的四條通則（2026-11-25）
 - [lesson-daily-goal 改了就存與確認才生效的五條通則（2026-11-04）](lesson-daily-goal-2026-11-04.md) — # lesson-daily-goal 改了就存與確認才生效的五條通則（2026-11-04）
 - [lesson-exercise-images 動作示意圖的四條通則（2026-10-17）](lesson-exercise-images-2026-10-17.md) — # lesson-exercise-images 動作示意圖的四條通則（2026-10-17）
 - [lesson-field-controls 填色控件的三條通則（2026-10-16）](lesson-field-controls-2026-10-16.md) — # lesson-field-controls 填色控件的三條通則（2026-10-16）
@@ -27,6 +28,8 @@
 - [lesson-flaky-root-cause 把「偶發紅」查到底的七條通則（2026-11-03）](lesson-flaky-root-cause-2026-11-03.md) — # lesson-flaky-root-cause 把「偶發紅」查到底的七條通則（2026-11-03）
 - [lesson-food-library-redesign 食品庫改版的四條通則（2026-11-22）](lesson-food-library-redesign-2026-11-22.md) — # lesson-food-library-redesign 食品庫改版的四條通則（2026-11-22）
 - [lesson-grams-format 文字估算拆成克數×密度反而變差（2026-11-22）](lesson-grams-format-2026-11-22.md) — # lesson-grams-format 文字估算拆成克數×密度反而變差（2026-11-22）
+- [lesson-help-pick 推薦卡試算的三條通則（2026-11-30）](lesson-help-pick-2026-11-30.md) — # lesson-help-pick 推薦卡試算的三條通則（2026-11-30）
+- [lesson-logsheet-redesign 記一筆重做（兩個情境）的五條通則（2026-11-25）](lesson-logsheet-redesign-2026-11-25.md) — # lesson-logsheet-redesign 記一筆重做（兩個情境）的五條通則（2026-11-25）
 - [lesson-meal-suggest 一鍵多筆寫入與復原的四條通則（2026-11-04）](lesson-meal-suggest-2026-11-04.md) — # lesson-meal-suggest 一鍵多筆寫入與復原的四條通則（2026-11-04）
 - [lesson-meal-suggest-v2 排序規則與 mutation 檢查的四條通則（2026-11-10）](lesson-meal-suggest-v2-2026-11-10.md) — # lesson-meal-suggest-v2 排序規則與 mutation 檢查的四條通則（2026-11-10）
 - [lesson-meal-vendor 每一餐記店家的三條通則（2026-11-23）](lesson-meal-vendor-2026-11-23.md) — # lesson-meal-vendor 每一餐記店家的三條通則（2026-11-23）
@@ -36,11 +39,11 @@
 - [lesson-recharts-small-multiples recharts 3 多排小圖對齊的四條通則（2026-11-20）](lesson-recharts-small-multiples-recharts-3-2026-11-20.md) — # lesson-recharts-small-multiples recharts 3 多排小圖對齊的四條通則（2026-11-20）
 - [lesson-recharts-trend-chart recharts 趨勢圖的三條通則（2026-10-20）](lesson-recharts-trend-chart-recharts-2026-10-20.md) — # lesson-recharts-trend-chart recharts 趨勢圖的三條通則（2026-10-20）
 - [lesson-recovery-status 肌群恢復狀態的三條通則（2026-10-21）](lesson-recovery-status-2026-10-21.md) — # lesson-recovery-status 肌群恢復狀態的三條通則（2026-10-21）
+- [lesson-rethink-from-user 從使用者怎麼想重做四個畫面的五條通則（2026-11-24）](lesson-rethink-from-user-2026-11-24.md) — # lesson-rethink-from-user 從使用者怎麼想重做四個畫面的五條通則（2026-11-24，v2.162–v2.165）
 - [lesson-rpe-and-ddl RPE 與 DDL 的三條通則（2026-10-21）](lesson-rpe-and-ddl-rpe-ddl-2026-10-21.md) — # lesson-rpe-and-ddl RPE 與 DDL 的三條通則（2026-10-21）
 - [lesson-rpe-expansion RPE 擴大用途與 push 前 review 的五條通則（2026-10-28）](lesson-rpe-expansion-rpe-push-review-2026-10-28.md) — # lesson-rpe-expansion RPE 擴大用途與 push 前 review 的五條通則（2026-10-28）
 - [lesson-spring-sheet 自製 spring sheet 的三條通則（2026-10-16）](lesson-spring-sheet-spring-sheet-2026-10-16.md) — # lesson-spring-sheet 自製 spring sheet 的三條通則（2026-10-16）
 - [lesson-state-text-to-visual 狀態文字換成插圖／骨架的兩條通則（2026-11-14）](lesson-state-text-to-visual-2026-11-14.md) — # lesson-state-text-to-visual 狀態文字換成插圖／骨架的兩條通則（2026-11-14）
-- [lesson-rethink-from-user 從使用者怎麼想重做四個畫面的五條通則（2026-11-24）](lesson-rethink-from-user-2026-11-24.md) — # lesson-rethink-from-user 從使用者怎麼想重做四個畫面的五條通則（2026-11-24）
 - [lesson-sync-sheet-review 同步 sheet 的三條通則（2026-10-15）](lesson-sync-sheet-review-sheet-2026-10-15.md) — # lesson-sync-sheet-review 同步 sheet 的三條通則（2026-10-15）
 - [lesson-training-reskin 時間軸套進可排序清單的三條通則（2026-11-16）](lesson-training-reskin-2026-11-16.md) — # lesson-training-reskin 時間軸套進可排序清單的三條通則（2026-11-16）
 - [lesson-weight-loss-loop 減重回饋圈與回推的四條通則（2026-11-13）](lesson-weight-loss-loop-2026-11-13.md) — # lesson-weight-loss-loop 減重回饋圈與回推的四條通則（2026-11-13）
@@ -56,6 +59,19 @@
 ## session-log
 
 - [phase2-round1-log 階段 2 訓練記錄第一輪施工紀錄（2026-10-13～14）](phase2-round1-log-2-2026-10-13-14.md) — # phase2-round1-log 階段 2 訓練記錄第一輪施工紀錄（2026-10-13～14）
-- [Session Log 2026-11-11](session-log-2026-11-11-b5c81c69.md) — # Session Log 2026-11-11
-- [Session Log 2026-11-20](session-log-2026-11-20-be19c4b2.md) — # Session Log 2026-11-20
-- [Session Log 2026-11-23](session-log-2026-11-23-d9369400.md) — # Session Log 2026-11-23
+- [Session Log 2026-10-14](session-log-2026-10-14-66cbedf6.md) — # Session Log 2026-10-14
+- [Session Log 2026-10-19](session-log-2026-10-19-d5690309.md) — # Session Log 2026-10-19
+- [Session Log 2026-10-20](session-log-2026-10-20-0854adfe.md) — # Session Log 2026-10-20
+- [Session Log 2026-10-20](session-log-2026-10-20-498d8f5d.md) — # Session Log 2026-10-20
+- [Session Log 2026-10-20](session-log-2026-10-20-7de39221.md) — # Session Log 2026-10-20
+- [Session Log 2026-10-20](session-log-2026-10-20-b467eaf1.md) — # Session Log 2026-10-20
+- [Session Log 2026-10-21](session-log-2026-10-21-537aa75a.md) — # Session Log 2026-10-21
+- [Session Log 2026-10-22](session-log-2026-10-22-418f2a9c.md) — # Session Log 2026-10-22
+- [Session Log 2026-10-22](session-log-2026-10-22-ab471733.md) — # Session Log 2026-10-22
+- [Session Log 2026-10-27](session-log-2026-10-27-747b4e11.md) — # Session Log 2026-10-27
+- [Session Log 2026-10-27](session-log-2026-10-27-a6571a6a.md) — # Session Log 2026-10-27
+- [Session Log 2026-10-27](session-log-2026-10-27-d85a8454.md) — # Session Log 2026-10-27
+- [Session Log 2026-10-28](session-log-2026-10-28-193d7204.md) — # Session Log 2026-10-28
+- [Session Log 2026-10-28](session-log-2026-10-28-802b4059.md) — # Session Log 2026-10-28
+- [Session Log 2026-11-23](session-log-2026-11-23-331e5faa.md) — # Session Log 2026-11-23
+- [Session Log 2026-11-23](session-log-2026-11-23-a77f3525.md) — # Session Log 2026-11-23

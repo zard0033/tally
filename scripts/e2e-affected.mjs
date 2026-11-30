@@ -23,7 +23,7 @@ const ANALYSIS = ['analysis', 'recovery-foreground']
 const FOOD = [
   'tally', 'interaction', 'quota-warning', 'food-library', 'vendor-autocomplete',
   'inline-edit', 'intake-detail', 'meal-exit-animation', 'form-macros-align', 'meal-suggest', 'portion-mods',
-  'log-sheet', 'estimate', 'meal-vendor',
+  'log-sheet', 'estimate', 'meal-vendor', 'help-pick',
 ]
 const SETTINGS = ['settings-nav', 'daily-goal', 'weight-trend', 'weekly-compare']
 const SHEETS = ['spring-sheet', 'sync-sheet']
@@ -42,6 +42,7 @@ const SCREENS = {
   ItemEditor: [...FOOD, ...SHEETS], LogSheet: [...FOOD, ...SHEETS], FoodLibrary: [...FOOD, 'settings-nav'],
   // 記一筆的三個子元件（v2.167）：這一餐的列、找東西的列、食品庫頁
   MealSection: [...FOOD, ...SHEETS], FindRow: [...FOOD, ...SHEETS], LogLibrary: [...FOOD, ...SHEETS],
+  HelpPick: [...FOOD, ...SHEETS], // 幫我想（第二段）
   // 動作庫、食品庫都從設定頁進（training.spec、food-library.spec 的 openSettingsTab）
   Settings: [...SETTINGS, 'training', 'food-library', 'tally', 'interaction', 'form-macros-align'], DailyGoal: SETTINGS, MaintenanceCard: SETTINGS, WeightTrend: SETTINGS, WeeklyCompare: SETTINGS,
   Login: ['interaction'],
@@ -71,6 +72,7 @@ const FILES = {
   // 記一筆的找與這一餐（v2.167）
   'src/lib/logFind.ts': FOOD,
   'src/lib/logMeal.ts': FOOD,
+  'src/lib/helpPick.ts': FOOD,
   'src/useRepeatHistory.ts': FOOD,
   // 份量微調：記一筆已選與今日頁就地編輯共用（v2.156）
   'src/lib/portionMods.ts': FOOD,

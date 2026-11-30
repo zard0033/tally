@@ -56,15 +56,18 @@ import {
   type MealItem,
   type RecordRow,
 } from '@/lib/logMeal'
+import { mealCombos, mealProteinTarget, rankBest, withoutFoods, rankTreat, rankVariety, TREAT_PROMPT_MIN, weekExtra, weekSlack, type Combo, type WeekRoom } from '@/lib/helpPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
 import { normalizeMods, summaryOf } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
+import { weekBudget } from '@/lib/weekBudget'
 import FindRow from './FindRow'
+import HelpPick from './HelpPick'
 import LogLibrary from './LogLibrary'
 import MealSection, { type FixState } from './MealSection'
 import type { LogSheetProps } from './types'
 
-type View = 'main' | 'library' | 'food-form'
+type View = 'main' | 'library' | 'food-form' | 'help'
 
 const FIX_IDLE: FixState = { open: false, text: '', status: 'idle' }
 /** 記一筆看的紀錄回看天數（spec：常吃、搭配卡都是「近 60 天」）。 */
@@ -73,7 +76,7 @@ const HISTORY_DAYS = 60
 const BOX_LABEL = '找食物'
 
 export default function LogSheet(props: LogSheetProps) {
-  const { open, meal: initialMeal, foods, dayData, targets, onClose, onCreateIntake, onCreateFood, onCreateEstimateFood, onUpdateFood } = props
+  const { open, meal: initialMeal, foods, dayData, targets, week, bmr, weightKg, onClose, onCreateIntake, onCreateFood, onCreateEstimateFood, onUpdateFood } = props
 
   const [meal, setMeal] = useState<MealKey | null>(initialMeal)
   const [view, setView] = useState<View>('main')
@@ -94,6 +97,8 @@ export default function LogSheet(props: LogSheetProps) {
   const [scanBusy, setScanBusy] = useState(false)
   /** 近 60 天的紀錄（由新到舊）：常吃、整組、你在那家記過的、搭配卡、同名挑最近記過的都看它。撈不到就是空的，那幾段不出、搜尋照常。 */
   const [hist, setHist] = useState<RecentIntakeRow[]>([])
+  /** 紀錄撈到了沒：幫我想要分得出「還在讀／讀不到」跟「真的沒有吃過的整餐」。 */
+  const [histState, setHistState] = useState<'loading' | 'done' | 'error'>('loading')
   const [fixes, setFixes] = useState<Record<string, FixState>>({})
   const fixBusy = Object.values(fixes).some((f) => f.status === 'busy')
   /** 剛估好回來的列：播浮現，播完清掉。 */
@@ -162,12 +167,15 @@ export default function LogSheet(props: LogSheetProps) {
     }
     if (histFetchedRef.current) return
     histFetchedRef.current = true
+    setHistState('loading')
     void (async () => {
       try {
         setHist(await listRecentIntake(shiftDate(dayData.date, -HISTORY_DAYS), dayData.date))
+        setHistState('done')
       } catch {
-        /* 常吃、整組、搭配卡是捷徑：撈不到那幾段就不出，搜尋、AI 估、食品庫照常能用，不打全域 Notice */
+        /* 常吃、整組、搭配卡是捷徑：撈不到那幾段就不出，搜尋、AI 估、食品庫照常能用，不打全域 Notice（幫我想那一頁自己講讀不到） */
         setHist([])
+        setHistState('error')
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -441,6 +449,25 @@ export default function LogSheet(props: LogSheetProps) {
     setView('main')
     focusLater('.log-tool[data-tool="library"]')
   }
+  /** 從哪裡進幫我想（工具列那格，或工具列下那一行）：返回時焦點回到那裡。 */
+  const helpFromRef = useRef<'tool' | 'line'>('tool')
+  function openHelp(from: 'tool' | 'line') {
+    helpFromRef.current = from
+    setKcalOpen(false)
+    setView('help')
+    focusLater('.libp-head .back-btn')
+  }
+  function backFromHelp() {
+    setView('main')
+    focusLater(helpFromRef.current === 'line' ? '.treat-line' : '.log-tool[data-tool="help"]')
+  }
+  /** 幫我想「就吃這個」：整組加進這一餐（候選已經拿掉這一餐有的食物，見 withoutFoods），回到記一筆，焦點接到剛加的第一列。 */
+  function pickCombo(c: Combo) {
+    const added = c.rows.filter((r) => !inMealFoods.has(r.food.id)).map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))
+    if (added.length) add(...added)
+    setView('main')
+    focusLater(added.length ? headOf(added[0].id) : `input[aria-label="${BOX_LABEL}"]`)
+  }
   function openFoodForm(prefill: string) {
     setFoodForm({ ...BLANK_FOOD_FORM, name: prefill })
     setErr(null)
@@ -686,6 +713,39 @@ export default function LogSheet(props: LogSheetProps) {
   const room = Math.round(targets.kcal - combined.kcal)
   const pairs = wantsPair(libFoods.map((f) => f.category)) ? pairCandidates(hist, new Set(libFoods.map((f) => f.id)), foodOf, { exclude: inMeal, room }) : []
 
+  /* 幫我想（spec 情境二，第二段）：候選是這一餐吃過的整餐，拿掉這一餐已經有的食物再算（只看真的會加進去的）；
+     這週的帳只在看今天時有（之後幾天怎麼攤要從今天算） */
+  const pastCombos = useMemo(() => (meal ? mealCombos(hist, meal, dayData.date, (id) => libById.get(id)) : []), [hist, libById, meal, dayData.date])
+  const combos = withoutFoods(pastCombos, inMealFoods)
+  const isToday = dayData.date === today
+  const weekRoom = useMemo((): WeekRoom | null => {
+    if (!isToday || week.state !== 'done') return null
+    const i = week.dates.indexOf(today)
+    const w = weekBudget(week.dates, today, targets.kcal, bmr, week.byDate)
+    return w && i >= 0 ? { slack: weekSlack(w.days, today, targets.kcal), daysAfter: week.dates.length - 1 - i } : null
+  }, [isToday, week, today, targets.kcal, bmr])
+  const helpLists =
+    view === 'help'
+      ? {
+          // 這一餐的蛋白質目標照今天還差的（不含這一餐）算，這一組要補的＝目標 − 這一餐已經加的
+          best: rankBest(combos, room, mealProteinTarget(Math.round(targets.protein) - eaten.protein, weightKg) - totals.protein),
+          variety: rankVariety(combos, dayData.date, room),
+          treat: rankTreat(combos, room, weekRoom),
+        }
+      : null
+  const helpEmpty =
+    histState === 'loading'
+      ? '讀取你吃過的…'
+      : histState === 'error'
+        ? '讀不到你的紀錄，推不出來；連上網路後重開一次'
+        : pastCombos.length === 0
+          ? '還沒有吃過的整餐可以推，先記幾天'
+          : combos.length === 0
+            ? `吃過的${label}都已經在這一餐了`
+            : null
+  /** 工具列下那一行「這週還能多吃 N 卡，開心一下？」：≥ 300 卡才出（spec 我定的）。 */
+  const treatExtra = weekRoom ? weekExtra(weekRoom, room) : 0
+
   /* ── 底部確認列 ── */
 
   const waitingN = unsettled(items)
@@ -743,7 +803,7 @@ export default function LogSheet(props: LogSheetProps) {
   }
 
   const libAdded = [...libKeys].filter((k) => inMeal.has(k)).length
-  const contentAriaLabel = view === 'main' ? (meal ? mealLabel(meal) : '記一筆') : view === 'library' ? '食品庫' : '新增食物'
+  const contentAriaLabel = view === 'main' ? (meal ? mealLabel(meal) : '記一筆') : view === 'library' ? '食品庫' : view === 'help' ? '幫我想' : '新增食物'
   const closeBtn = (
     <button className="icon-btn" type="button" aria-label="關閉" disabled={busy || scanBusy} onClick={onClose}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -827,8 +887,14 @@ export default function LogSheet(props: LogSheetProps) {
           {/* 讀屏播報一直掛著（這一餐空著時也在）——跟內容一起插進去的 live region 很多讀屏不會唸第一句（review N4） */}
           <p className="sr-only" role="status" aria-live="polite">{said}</p>
 
-          {/* 工具列（樣張第四版甲）：食品庫換一頁、只記熱量原地展開。幫我想在第二段 */}
+          {/* 工具列（樣張第四版甲）：幫我想、食品庫換一頁，只記熱量原地展開 */}
           <div className="log-tools" role="group" aria-label="其他記法">
+            <button className="log-tool" type="button" data-tool="help" onClick={() => openHelp('tool')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
+              </svg>
+              <span>幫我想</span>
+            </button>
             <button className="log-tool" type="button" data-tool="library" onClick={openLibrary}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 7h14M5 12h14M5 17h14" />
@@ -845,6 +911,18 @@ export default function LogSheet(props: LogSheetProps) {
               <span>只記熱量</span>
             </button>
           </div>
+
+          {/* 這週還能多吃 ≥ 300 卡（只在看今天時算）：一行黃底，點了進幫我想（spec 情境一版面第 4 條） */}
+          {treatExtra >= TREAT_PROMPT_MIN && (
+            <button className="treat-line" type="button" onClick={() => openHelp('line')}>
+              <span>
+                這週還能多吃 <b className="num">{treatExtra}</b> 卡，開心一下？
+              </span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </button>
+          )}
 
           <div className="food-scroll" key="main-scroll" ref={scrollRef}>
             {kcalOpen && (
@@ -963,6 +1041,18 @@ export default function LogSheet(props: LogSheetProps) {
             onBack={backToMain}
           />
         </>
+      )}
+
+      {view === 'help' && helpLists && (
+        <HelpPick
+          close={closeBtn}
+          mealLabel={label || '記一筆'}
+          room={room}
+          lists={helpLists}
+          emptyText={helpEmpty}
+          onPick={pickCombo}
+          onBack={backFromHelp}
+        />
       )}
 
       {view === 'food-form' && (

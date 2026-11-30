@@ -1,0 +1,201 @@
+/* 幫我想（spec「記一筆重做：兩個情境」情境二，第二段）：三組的排序、理由、這週的額度。 */
+import { describe, expect, it } from 'vitest'
+import type { Food } from './api'
+import {
+  comboLabel,
+  mealCombos,
+  mealProteinTarget,
+  nextPick,
+  NO_CHOICE,
+  rankBest,
+  rankTreat,
+  rankVariety,
+  resolvePicks,
+  weekExtra,
+  weekSlack,
+  withoutFoods,
+  type Combo,
+} from './helpPick'
+import type { LogRecord } from './logFind'
+import type { WeekDay } from './weekBudget'
+
+const food = (id: number, name: string, kcal: number, protein: number): Food => ({
+  id, name, vendor: null, kcal, protein, fat: 1, carb: 2, category: '便當', aliases: [], archived: false, category_manual: false, verified: true,
+})
+const ALL = [food(1, '雞胸餐盒', 400, 40), food(2, '茶葉蛋', 70, 7), food(3, '炸雞排', 900, 30), food(4, '珍奶', 500, 3), food(5, '牛肉麵', 700, 35)]
+const foodOf = (id: number) => ALL.find((f) => f.id === id)
+const rec = (eaten_on: string, meal: string, food_id: number, qty = 1): LogRecord => ({ eaten_on, meal, food_id, qty, mods: [], name: null, vendor: null })
+
+/** 直接造一組（排序的測試不需要走 mealCombos）。 */
+const combo = (key: string, kcal: number, protein: number, count = 1, date = '2026-11-20'): Combo => ({ key, date, count, rows: [], kcal, protein, fat: 0, carb: 0 })
+
+describe('吃過的整餐', () => {
+  // 由新到舊（listRecentIntake 的順序）
+  const records = [
+    rec('2026-11-29', 'dinner', 2),
+    rec('2026-11-29', 'dinner', 1),
+    rec('2026-11-29', 'lunch', 5),
+    rec('2026-11-27', 'dinner', 2, 2),
+    rec('2026-11-27', 'dinner', 1),
+    rec('2026-11-20', 'dinner', 3),
+    rec('2026-11-20', 'dinner', 99), // 食物不在食品庫（封存）：略過那一樣
+    rec('2026-11-30', 'dinner', 4), // 檢視日當天：不算
+  ]
+  it('一天這一餐一組；同一組（food_id 集合）只留最近那次的品項與份量，數幾次；新的在前；檢視日不算', () => {
+    const cs = mealCombos(records, 'dinner', '2026-11-30', foodOf)
+    expect(cs.map((c) => [c.key, c.date, c.count])).toEqual([
+      ['1,2', '2026-11-29', 2],
+      ['3', '2026-11-20', 1],
+    ])
+    // 最近那次：雞胸餐盒＋茶葉蛋 1 顆，照當天記的順序
+    expect(cs[0].rows.map((r) => [r.food.id, r.qty])).toEqual([[1, 1], [2, 1]])
+    expect(cs[0].kcal).toBe(470)
+    expect(comboLabel(cs[0])).toBe('雞胸餐盒、茶葉蛋')
+  })
+  it('份量乘進去；名字寫「×N」', () => {
+    const cs = mealCombos([rec('2026-11-27', 'dinner', 1), rec('2026-11-27', 'dinner', 2, 2)].reverse(), 'dinner', '2026-11-30', foodOf)
+    expect(cs[0].kcal).toBe(540)
+    expect(comboLabel(cs[0])).toBe('雞胸餐盒、茶葉蛋 ×2')
+  })
+  it('同一天記了兩次的同一樣：併成一列、份量相加（不會變成「茶葉蛋、茶葉蛋」）', () => {
+    const cs = mealCombos([rec('2026-11-27', 'dinner', 2), rec('2026-11-27', 'dinner', 1), rec('2026-11-27', 'dinner', 2)], 'dinner', '2026-11-30', foodOf)
+    expect(cs[0].rows.map((r) => [r.food.id, r.qty])).toEqual([[2, 2], [1, 1]])
+    expect(comboLabel(cs[0])).toBe('茶葉蛋 ×2、雞胸餐盒')
+    expect(cs[0].kcal).toBe(540)
+  })
+  it('拿掉這一餐已經有的食物：數字照剩下的重算；全部都有的組拿掉', () => {
+    const cs = mealCombos(records, 'dinner', '2026-11-30', foodOf)
+    const left = withoutFoods(cs, new Set([1]))
+    expect(left.map((c) => [c.key, c.kcal, c.protein])).toEqual([['1,2', 70, 7], ['3', 900, 30]])
+    expect(comboLabel(left[0])).toBe('茶葉蛋')
+    expect(withoutFoods(cs, new Set([1, 2, 3]))).toEqual([])
+  })
+  it('整組的食物都不在食品庫：那天不算', () => {
+    expect(mealCombos([rec('2026-11-20', 'dinner', 99)], 'dinner', '2026-11-30', foodOf)).toEqual([])
+  })
+})
+
+describe('這一餐的蛋白質目標', () => {
+  it('今天還差的，夾在 0.4～0.55 g/kg（70 kg＝28～38.5 g）', () => {
+    expect(mealProteinTarget(30, 70)).toBe(30)
+    expect(mealProteinTarget(10, 70)).toBeCloseTo(28)
+    expect(mealProteinTarget(80, 70)).toBeCloseTo(38.5)
+  })
+  it('體重不知道就照還差的，不小於 0', () => {
+    expect(mealProteinTarget(30, null)).toBe(30)
+    expect(mealProteinTarget(-5, null)).toBe(0)
+  })
+})
+
+describe('最剛好', () => {
+  it('① 蛋白質達標＋熱量不超的裡挑熱量最接近剩下的（不是挑最少的）', () => {
+    const r = rankBest([combo('a', 300, 35), combo('b', 650, 40), combo('c', 800, 50)], 700, 30)
+    expect(r[0].combo.key).toBe('b')
+    expect(r[0].reason).toBe('蛋白質夠，吃完還剩 50 卡')
+    expect(r[0].good).toBe(true)
+    expect(r[1].combo.key).toBe('a')
+  })
+  it('② 都做不到：先保蛋白質（超最少的在前），再來才是蛋白質不夠的', () => {
+    const r = rankBest([combo('low', 500, 10), combo('big', 1200, 60), combo('mid', 900, 40)], 700, 30)
+    expect(r.map((p) => p.combo.key)).toEqual(['mid', 'big', 'low'])
+    expect(r[0].reason).toBe('超 200 卡')
+    expect(r[2].reason).toBe('蛋白質差 20 g')
+  })
+  it('③ 蛋白質不夠的裡：先保蛋白質（差得少的在前），再看熱量超多少；兩個都差時兩個都寫', () => {
+    const r = rankBest([combo('x', 900, 10), combo('y', 600, 20), combo('z', 600, 5), combo('w', 800, 20)], 700, 30)
+    expect(r.map((p) => p.combo.key)).toEqual(['y', 'w', 'x', 'z'])
+    expect(r[2].reason).toBe('超 200 卡、蛋白質差 20 g')
+  })
+  it('④ 永遠不空：今天已經吃超過（剩的是負的）也照樣排出一組', () => {
+    const r = rankBest([combo('a', 400, 40)], -100, 30)
+    expect(r).toHaveLength(1)
+    expect(r[0].reason).toBe('超 500 卡')
+  })
+  it('同分：吃過次數多的在前、再來是最近的', () => {
+    const r = rankBest([combo('old', 500, 40, 1, '2026-11-01'), combo('often', 500, 40, 3, '2026-11-02'), combo('new', 500, 40, 1, '2026-11-10')], 700, 30)
+    expect(r.map((p) => p.combo.key)).toEqual(['often', 'new', 'old'])
+  })
+})
+
+describe('換換口味', () => {
+  it('吃過 ≥ 2 次、≥ 14 天沒吃，照多久沒吃排；超過今天剩的照列、寫「超 N 卡」', () => {
+    const r = rankVariety(
+      [combo('recent', 500, 30, 5, '2026-11-25'), combo('once', 500, 30, 1, '2026-10-01'), combo('a', 500, 30, 2, '2026-11-10'), combo('b', 900, 30, 3, '2026-10-20')],
+      '2026-11-30',
+      700,
+    )
+    expect(r.map((p) => p.combo.key)).toEqual(['b', 'a'])
+    expect(r[0].reason).toBe('5 週沒吃、超 200 卡')
+    expect(r[1].reason).toBe('2 週沒吃')
+  })
+  it('剛好 14 天算，13 天不算', () => {
+    expect(rankVariety([combo('a', 1, 1, 2, '2026-11-16')], '2026-11-30', 700)).toHaveLength(1)
+    expect(rankVariety([combo('a', 1, 1, 2, '2026-11-17')], '2026-11-30', 700)).toHaveLength(0)
+  })
+})
+
+describe('開心一下', () => {
+  it('吃過 ≥ 2 次、超過今天剩的，照次數排；這週蓋得過＝「這週吃得下 ✓」', () => {
+    const r = rankTreat([combo('fit', 600, 30, 5), combo('once', 1200, 30, 1), combo('two', 1100, 30, 2), combo('many', 1000, 30, 4)], 700, { slack: 500, daysAfter: 3 })
+    expect(r.map((p) => p.combo.key)).toEqual(['many', 'two'])
+    expect(r[0].reason).toBe('這週吃得下 ✓')
+    expect(r[0].good).toBe(true)
+  })
+  it('蓋不過＝之後 N 天每天少吃 M 卡（取整到 10 往上）', () => {
+    // 超 900，這週多出 500，剩 400 攤 3 天＝133.3 → 140
+    const r = rankTreat([combo('x', 1600, 30, 2)], 700, { slack: 500, daysAfter: 3 })
+    expect(r[0].reason).toBe('之後 3 天每天少吃 140 卡')
+    expect(r[0].good).toBe(false)
+  })
+  it('週日（之後沒有日子）寫「這週會多 M 卡」', () => {
+    expect(rankTreat([combo('x', 1600, 30, 2)], 700, { slack: 500, daysAfter: 0 })[0].reason).toBe('這週會多 400 卡')
+  })
+  it('前幾天吃多了（slack 是負的）：超出的要加上去', () => {
+    expect(rankTreat([combo('x', 800, 30, 2)], 700, { slack: -200, daysAfter: 2 })[0].reason).toBe('之後 2 天每天少吃 150 卡')
+  })
+  it('不是看今天（沒有這週的帳）：只寫「超 N 卡」', () => {
+    expect(rankTreat([combo('x', 1000, 30, 2)], 700, null)[0].reason).toBe('超 300 卡')
+  })
+})
+
+describe('這週的額度', () => {
+  const day = (date: string, kind: WeekDay['kind'], counted: number, prelogged = false): WeekDay => ({ date, kind, eaten: counted, counted, unlogged: false, prelogged, plan: null })
+  const days = [
+    day('2026-11-23', 'past', 1500),
+    day('2026-11-24', 'past', 2100),
+    day('2026-11-25', 'today', 1800),
+    day('2026-11-26', 'future', 1600, true),
+    day('2026-11-27', 'future', 0),
+  ]
+  it('今天以外、已經算進總帳的日子每天「目標 − 計入的」加總；打平的日子不算', () => {
+    // 目標 1800：+300 −300 （今天不算）+200 （打平那天不算）
+    expect(weekSlack(days, '2026-11-25', 1800)).toBe(200)
+  })
+  it('工具列下那一行：這週多出來的，今天已經超過目標的先扣掉', () => {
+    expect(weekExtra({ slack: 500, daysAfter: 3 }, 200)).toBe(500)
+    expect(weekExtra({ slack: 500, daysAfter: 3 }, -150)).toBe(350)
+  })
+})
+
+describe('三組不重複、換一組', () => {
+  const p = (key: string) => ({ combo: combo(key, 1, 1), reason: '', good: false })
+  it('後面的組跳過前面已經顯示的；沒有能顯示的是 null', () => {
+    const first = resolvePicks({ best: [p('a'), p('b')], variety: [p('a'), p('c')], treat: [p('a'), p('c')] })
+    expect(first).toEqual({ best: 0, variety: 1, treat: null })
+  })
+  it('記的是選中的那一組：清單重排、變短也照舊找得到；不見了或被前面的組佔走就退回預設', () => {
+    const lists = { best: [p('a'), p('b'), p('c')], variety: [p('d')], treat: [p('e'), p('f')] }
+    const chosen = { ...NO_CHOICE, best: 'c', treat: 'f' }
+    expect(resolvePicks(lists, chosen)).toEqual({ best: 2, variety: 0, treat: 1 })
+    // 重排：c 換到第一個、f 不見了（例如今天的紀錄重新載入、剩的熱量變了）
+    expect(resolvePicks({ best: [p('c'), p('a')], variety: [p('d')], treat: [p('e')] }, chosen)).toEqual({ best: 0, variety: 0, treat: 0 })
+    // 選的被前面的組顯示著：換成第一個沒被佔的
+    expect(resolvePicks({ best: [p('a')], variety: [p('a'), p('d')], treat: [] }, { ...NO_CHOICE, variety: 'a' })).toEqual({ best: 0, variety: 1, treat: null })
+  })
+  it('換一組：往下找第一個不是別組正在顯示的，繞回開頭；只剩自己就留在原地', () => {
+    const list = [p('a'), p('b'), p('c')]
+    expect(nextPick(list, 0, new Set(['b']))).toBe(2)
+    expect(nextPick(list, 2, new Set())).toBe(0)
+    expect(nextPick([p('a'), p('b')], 0, new Set(['b']))).toBe(0)
+  })
+})

@@ -1332,6 +1332,9 @@ export default function App() {
           dayData={{ date: currentDate, rows }}
           targets={targets}
           macroRatios={macroRatios}
+          week={week}
+          bmr={weekBmr}
+          weightKg={weight ? num(weight.weight_kg) : null}
           onClose={closeSheet}
           onCreateIntake={handleCreateIntake}
           onCreateFood={handleCreateFoodAndClassify}

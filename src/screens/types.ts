@@ -90,6 +90,12 @@ export interface LogSheetProps {
   /** 每一餐自己的三大營養素比例（近 28 天，餐建議那份回看算的；v2.142）。估一筆的檔位與自己打的熱量用它粗估三大；
    *  那一餐紀錄太少是 null，回看還沒載到時整份是空物件——都退回只估熱量。 */
   macroRatios: Partial<Record<MealKey, MacroRatio | null>>
+  /** 正在看的那天所在的週（同今日頁的這週卡）：幫我想的「開心一下」與工具列下那一行算這週還能多吃多少。 */
+  week: WeekData
+  /** 這週卡的打平下限（公式 BMR），跟今日頁傳給這週卡的同一個。 */
+  bmr: number
+  /** 最新一筆體重（kg）：幫我想「最剛好」的每餐蛋白質目標（0.4～0.55 g/kg）。沒有是 null。 */
+  weightKg: number | null
   onClose: () => void
   /**
    * 送出「加入」——rows 已經是組好的完整 NewIntake（含 eaten_on／meal／營養快照)，
