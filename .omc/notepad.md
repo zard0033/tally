@@ -3,8 +3,8 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-11-30）：v2.168、v2.169 已上線。v2.170（第三段兩個限制：倒推不出改歸 0、AI 回份數 qty）已 commit 待 push；**read-label 新提示詞（v4，含 qty）還沒部署——要等前端上線後才部署**（舊前端不認 qty）。
-下一步：①push→CI 綠→部署 read-label（--use-api --no-verify-jwt）②使用者真機看 v2.166–v2.170 ③食品庫合併＋AI 整理 spec 待核可 ④daily-goal CI 偶發紅待查 ⑤待討論：歸 0 讓「四季春加寒天」這類存成 0 卡基準，食品庫頁看起來怪。
+現況（2026-11-30）：v2.168「幫我想」、v2.169「AI 依類型給微調」、v2.170（倒推歸 0、AI 回份數）都已上線；read-label 是 prereg-v4 的提示詞（含 qty），thinking 測過不開。
+下一步：①使用者真機看 v2.166–v2.170 ②食品庫合併＋AI 整理 spec 待核可（spec.md「食品庫：合併兩筆」）③daily-goal CI 偶發紅待查（先看 trace）④待討論：歸 0 讓「四季春加寒天」這類存成 0 卡基準，食品庫頁看起來怪。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->

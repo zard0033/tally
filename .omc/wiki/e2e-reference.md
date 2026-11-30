@@ -180,3 +180,5 @@ schemaVersion: 1
 2026-11-30 v2.168 記一筆重做第二段「幫我想」CI（`6d5aee7`，run 46360683507）：**8 份 637 過＋1 flaky、burn-in 過、已部署**；flaky 是 shard 7 `training`「訓練中排序（指標拖曳）：拉過清單上緣只露出橡皮筋的一小段…」，重試過；本機 `--repeat-each 5` 全過；v2.168 沒動訓練頁→環境差（拖曳類，同 v2.71 的位置觀測非同步）。本機 push 前：vitest 1397、smoke 58、log-sheet＋help-pick 30。同一次 push 帶上前一 session 沒推的兩個交接 commit（`a7869f7`、`dd51f53`，只有文字）。
 
 2026-11-30 v2.169 記一筆重做第三段「AI 依類型給微調」CI（`6cd0d3b`，run 46372379644）：首跑 shard 1 紅 1 條（`daily-goal`「切分頁會收掉失敗的錯誤…」，重試也紅，**未部署**）→ re-run 失敗的那份過，**8 份全過＋1 flaky（同一條）、已部署**；那條沒動、加進偶發紅清單（原因未查明）。本機 push 前：vitest 1431、smoke 58、記一筆相關 5 檔 56。read-label 先部署（新回應對舊前端相容）。
+
+2026-11-30 v2.170 第三段兩個限制（倒推歸 0、AI 回份數 qty）CI（`88cdb75`，run 46381462474）：**8 份 680 全過、無重試、burn-in 過、已部署**；前端上線後才部署 read-label（v4 提示詞，舊前端不認 qty），沒帶 token 回 401。本機 push 前：vitest 1444、smoke 58、記一筆相關 5 檔 59。
