@@ -3,8 +3,8 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-11-30）：v2.168「幫我想」已上線。v2.169 第三段「AI 依類型給微調」：read-label 已部署（新提示詞，effort none；thinking 測過不開），前端已 commit 待 push 確認＋CI。
-下一步：①push 後 CI 全量待確認、真機估一杯手搖飲看「AI 當成：…」與改甜度 ②使用者真機看 v2.166–v2.169 ③食品庫合併＋AI 整理 spec 待核可（spec.md「食品庫：合併兩筆」）④第三段已知限制見 MANUAL [待辦 2026-11-30]。
+現況（2026-11-30）：v2.168「幫我想」、v2.169「AI 依類型給微調」都已上線（v2.169 CI 首跑 daily-goal 一條紅、re-run 過，已列偶發紅清單、原因未查明）。read-label 新提示詞已部署，thinking 測過不開。
+下一步：①使用者真機看 v2.166–v2.169（估一杯手搖飲看「AI 當成：…」、改甜度） ②食品庫合併＋AI 整理 spec 待核可（spec.md「食品庫：合併兩筆」）③第三段已知限制見 MANUAL [待辦 2026-11-30] ④daily-goal 那條 CI 偶發紅待查（先看 trace）。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
