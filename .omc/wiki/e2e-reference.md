@@ -184,3 +184,5 @@ schemaVersion: 1
 2026-11-30 v2.170 第三段兩個限制（倒推歸 0、AI 回份數 qty）CI（`88cdb75`，run 46381462474）：**8 份 680 全過、無重試、burn-in 過、已部署**；前端上線後才部署 read-label（v4 提示詞，舊前端不認 qty），沒帶 token 回 401。本機 push 前：vitest 1444、smoke 58、記一筆相關 5 檔 59。
 
 2026-12-01 v2.171 這一餐的列一句話＋幫我想晚餐三張卡 CI（`3b4f876`，run 46552467884）：**8 份 685 過、0 flaky、burn-in 過、已部署**（82／95／81／72／85／86／99／85）。本機：vitest 1451、smoke 58、log-sheet／estimate／portion-mods／meal-vendor／quota-warning／help-pick／inline-edit／tally.spec 90 條全過；`log-sheet --list` 35 條。
+
+2026-12-01 v2.172 分段控制白塊不攔點擊 CI（`3a5cf92`，run 46556616352）：**8 份 686 過（v2.171 的 685＋新增 1）、0 flaky、burn-in 5 過、已部署**。本機：daily-goal 79、白塊＋原偶發紅那條各 ×5 共 10、smoke 58 全過；新測試修前紅。

@@ -1,0 +1,1315 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>食品庫：合併兩筆、AI 整理</title>
+<link rel="stylesheet" href="../src/app.css" />
+<style>
+  /* 樣張自己的 class 一律 fm- 開頭：app.css 是全域的，短名字會撞（.note、.tag、.go 都有人用） */
+  html, body { background: var(--raised); height: auto; }
+  body { font-family: var(--font-body); color: var(--ink); padding: 32px; width: max-content; min-height: 0; }
+  .fm-h1 { font-size: var(--t-lg); font-weight: 800; margin: 0 0 6px; }
+  .fm-h2 { font-size: var(--t-md); font-weight: 800; margin: 56px 0 4px; }
+  .fm-h3 { font-size: var(--t-base); font-weight: 800; margin: 36px 0 4px; }
+  .fm-nt { font-size: var(--t-sm); color: var(--ink-muted); margin: 0 0 14px; max-width: 1235px; line-height: 1.7; }
+  .fm-nt b { color: var(--ink); }
+  .fm-nt ol, .fm-nt ul { margin: 4px 0 0; padding-left: 20px; }
+  .fm-trade { font-size: var(--t-sm); line-height: 1.7; margin: 0 0 16px; max-width: 1235px; padding: 10px 14px; border-radius: var(--r-tab); background: var(--card); }
+  .fm-trade b { color: var(--accent-dark); }
+  .fm-trade .bad { color: var(--over); font-weight: 700; }
+  .fm-grid { display: grid; grid-template-columns: repeat(3, 393px); column-gap: 28px; row-gap: 36px; align-items: start; }
+  .fm-gh { font-size: var(--t-base); font-weight: 800; margin-bottom: 4px; }
+  .fm-gd { font-size: var(--t-sm); color: var(--ink-muted); line-height: 1.6; min-height: 62px; margin-bottom: 10px; }
+  .fm-gd b { color: var(--ink); }
+  .fm-new { outline: 2px dashed var(--accent); outline-offset: 2px; border-radius: 12px; }
+
+  /* 手機框：393×745，頁面底是 --paper（食品庫是整頁，不是 sheet） */
+  .fm-ph { position: relative; width: 393px; height: 745px; background: var(--paper); border-radius: 22px; box-shadow: var(--shadow-1);
+    overflow: hidden; display: flex; flex-direction: column; }
+  :where(.fm-ph svg:not(.ci-art)) { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .fm-body { flex: 1; min-height: 0; overflow: hidden; padding: var(--s-2) var(--s-5) var(--s-4); }
+  .fm-ph .lib-topbar .icon-btn svg { width: 20px; height: 20px; stroke-width: 2; }
+  .fm-ph .search-box .fm-qt { font-size: var(--t-md); color: var(--ink); flex: 1; }
+  .fm-ph .search-box .fm-ph-txt { font-size: var(--t-md); color: var(--ink-muted); flex: 1; }
+  .fm-ph .search-box.is-focus { --line: var(--accent);
+    background: linear-gradient(var(--line), var(--line)) no-repeat center bottom / calc(100% - 2 * var(--s-3)) 2px, var(--card); }
+  .fm-ph .search-box svg { stroke-width: 2; }
+  .fm-sub2 { white-space: nowrap; }
+
+  /* 頂端右邊的動作 */
+  .fm-ai-btn { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 var(--s-3) 0 10px;
+    border: none; border-radius: var(--r-pill); background: var(--sun); color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 800;
+    white-space: nowrap; box-shadow: 0 6px 16px -8px var(--ai-shadow); }
+  .fm-ai-btn::before { content: ""; position: absolute; inset: -4px -2px; }
+  .fm-ai-btn svg { width: 16px; height: 16px; fill: var(--ink) !important; stroke: none !important; }
+  .fm-txt-btn { flex-shrink: 0; min-height: 44px; padding: 0 var(--s-2); border: none; background: none; font: inherit; font-size: var(--t-sm);
+    font-weight: 700; color: var(--accent); white-space: nowrap; }
+  .fm-spark { width: 14px; height: 14px; flex-shrink: 0; fill: var(--sun-deep) !important; stroke: none !important; }
+
+  /* 乙：搜尋時兩筆一起出現，問一句 */
+  .fm-ask { margin: 0 0 var(--s-3); padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); border-radius: var(--r-tab); background: var(--accent-soft);
+    display: flex; align-items: center; gap: var(--s-2); }
+  .fm-ask p { flex: 1; min-width: 0; margin: 0; font-size: var(--t-base); line-height: 1.45; }
+  .fm-ask p b { font-weight: 700; }
+  .fm-ask .fm-acts2 { display: flex; gap: var(--s-2); flex-shrink: 0; }
+  /* 名字長的問句：鈕換到下一行靠右，問句不被擠成三行 */
+  .fm-ask.col { flex-direction: column; align-items: stretch; }
+  .fm-ask.col .fm-acts2 { justify-content: flex-end; }
+  /* 乙-2：勾選框（方形，跟「以後照哪個算」的圓形單選分開） */
+  .fm-cb { width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; box-shadow: inset 0 0 0 2px var(--rule-field); display: grid; place-items: center; }
+  .fm-cb.on { background: var(--accent); box-shadow: none; }
+  .fm-cb.on svg { width: 14px; height: 14px; stroke: var(--on-accent) !important; stroke-width: 2.6; }
+  .fm-opt.off { box-shadow: inset 0 0 0 1.5px var(--rule-subtle); }
+  .fm-opt.off .fm-nm b, .fm-opt.off .fm-kc { color: var(--ink-muted); font-weight: 400; }
+  .fm-keep { color: var(--accent-dark) !important; font-weight: 700; }
+  .fm-say .fm-sep { color: var(--ink-muted); font-weight: 600; margin: 0 2px; }
+  /* 樣張標註：這裡有風險（不是產品畫面的一部分） */
+  .fm-risk { outline: 2px dashed var(--over); outline-offset: 2px; }
+  .fm-riskt { color: var(--over); font-weight: 700; }
+
+  /* 對照到的那兩列：左邊一條細線把它們連起來 */
+  .fm-paired { box-shadow: inset 3px 0 0 var(--accent); }
+
+  /* sheet（疊在頁面上） */
+  .fm-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--ink) 45%, transparent); z-index: 8; }
+  .fm-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 9; background: var(--card); border-radius: 22px 22px 0 0;
+    box-shadow: var(--shadow-3); padding: 0 var(--s-5) var(--s-5); }
+  .fm-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--rule); margin: 10px auto 14px; }
+  .fm-say { margin: 0 0 var(--s-4); font-size: var(--t-lg); font-weight: 800; letter-spacing: var(--track-lg); line-height: 1.8; }
+  .fm-tok { display: inline-block; padding: 0 10px; border-radius: 10px; line-height: 1.6; white-space: nowrap; }
+  .fm-tok.gone { background: var(--raised); color: var(--ink); }
+  .fm-tok.stay { background: var(--accent-soft); color: var(--accent-dark); }
+  .fm-tok small { font-size: var(--t-sm); font-weight: 600; color: var(--ink-muted); }
+  .fm-is { margin: 0 6px; color: var(--ink-muted); font-weight: 600; font-size: var(--t-md); }
+  .fm-lbl { margin: 0 0 var(--s-2); font-size: var(--t-xs); font-weight: 700; color: var(--ink-muted); letter-spacing: var(--track-xs); }
+  .fm-opts { display: grid; gap: var(--s-2); margin-bottom: var(--s-3); }
+  .fm-opt { display: flex; align-items: center; gap: var(--s-3); min-height: 60px; padding: 8px var(--s-3); border-radius: var(--r-tab);
+    background: var(--card); box-shadow: inset 0 0 0 1.5px var(--rule); }
+  .fm-opt.on { background: color-mix(in srgb, var(--accent-soft) 60%, var(--card)); box-shadow: inset 0 0 0 2px var(--accent); }
+  .fm-rd { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; box-shadow: inset 0 0 0 2px var(--rule-field); }
+  .fm-opt.on .fm-rd { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 6px var(--card); background: var(--accent); }
+  .fm-opt .fm-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .fm-opt .fm-nm b { font-size: var(--t-base); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fm-opt .fm-nm span { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); white-space: nowrap; }
+  .fm-kc { flex-shrink: 0; font-family: var(--font-num); font-weight: 700; font-size: var(--t-base); white-space: nowrap; }
+  .fm-kc small { font-family: var(--font-body); font-weight: 400; font-size: var(--t-xs); color: var(--ink-muted); }
+  .fm-also { margin: 0 0 var(--s-3); font-size: var(--t-sm); color: var(--ink-muted); line-height: 1.6; }
+  .fm-also b { color: var(--ink); font-weight: 600; }
+  .fm-also .nw { color: var(--accent-dark); font-weight: 700; }
+  .fm-fine { margin: 0 0 var(--s-4); font-size: var(--t-sm); color: var(--ink); line-height: 1.6; }
+  .fm-ph .sheet-actions .pick-bar-btn { min-height: 48px; font-size: var(--t-md); }
+
+  /* 甲：並排對照 */
+  .fm-pick-hint { margin: 0 0 var(--s-2); font-size: var(--t-sm); color: var(--ink-muted); }
+  .fm-cmp { display: grid; grid-template-columns: 52px 1fr 1fr; background: var(--card); border-radius: var(--r-tab); box-shadow: var(--shadow-1); overflow: clip; }
+  .fm-cmp > div { padding: 9px 10px; font-size: var(--t-sm); border-top: 1px solid var(--rule-subtle); min-width: 0; }
+  .fm-cmp > .fm-k { color: var(--ink-muted); font-size: var(--t-xs); padding-right: 0; display: flex; align-items: center; white-space: nowrap; }
+  .fm-cmp > .on { background: color-mix(in srgb, var(--accent-soft) 60%, var(--card)); }
+  .fm-cmp > .hd { border-top: none; display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; }
+  .fm-cmp > .hd.on { box-shadow: inset 0 3px 0 var(--accent); }
+  .fm-cmp > .hd .r { display: flex; align-items: center; gap: 6px; }
+  .fm-cmp > .hd .r .fm-rd { width: 20px; height: 20px; }
+  .fm-cmp > .hd.on .fm-rd { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 5px var(--card); background: var(--accent); }
+  .fm-cmp > .hd b { font-size: var(--t-base); line-height: 1.3; }
+  .fm-cmp > .hd span { font-size: var(--t-xs); font-weight: 700; color: var(--ink-muted); }
+  .fm-cmp > .hd.on span { color: var(--accent-dark); }
+  .fm-cmp .n { font-family: var(--font-num); font-weight: 400; color: var(--ink-muted); }
+  .fm-cmp .n.dif { font-weight: 800; color: var(--ink); }
+  .fm-cmp .mu { color: var(--ink-muted); }
+  .fm-after { margin: var(--s-3) 0 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-tab); background: var(--card); box-shadow: var(--shadow-1); font-size: var(--t-sm); line-height: 1.6; }
+  .fm-after b { font-weight: 700; }
+  .fm-bar { flex-shrink: 0; padding: var(--s-3) var(--s-5) var(--s-4); background: var(--card); border-top: 1px solid var(--rule-subtle); display: flex; align-items: center; gap: var(--s-3); }
+  .fm-bar .pick-bar-btn { width: auto; flex: 1; min-height: 50px; }
+  .fm-bar .fm-cnt { font-size: var(--t-base); font-weight: 700; white-space: nowrap; }
+  .fm-bar .fm-cnt small { display: block; font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); }
+  .fm-bar.sel .pick-bar-btn { flex: 0 0 auto; padding: 0 var(--s-6); margin-left: auto; }
+
+  /* 確認框（同 .tr-dialog，只是定位在框裡） */
+  .fm-ph .tr-dialog { position: absolute; z-index: 9; }
+  .fm-ph .tr-dialog .acts .ok { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+
+  /* 就地編輯區（示意，欄位照 FoodFormFields 的長相簡化） */
+  .fm-fld { min-height: 48px; padding: 5px 12px 7px; border-radius: var(--r-tab); display: flex; flex-direction: column; justify-content: center;
+    background: linear-gradient(var(--rule-field), var(--rule-field)) no-repeat center bottom / calc(100% - 24px) 2px, var(--fill); }
+  .fm-fld small { font-size: 11px; color: var(--ink-muted); line-height: 1.2; }
+  .fm-fld span { font-size: var(--t-base); line-height: 1.3; white-space: nowrap; }
+  .fm-fld span.n { font-family: var(--font-num); font-weight: 600; }
+  .fm-frow { display: flex; gap: var(--s-2); margin-bottom: var(--s-2); }
+  .fm-frow > * { flex: 1; min-width: 0; }
+  .fm-ph .form-more-btn { margin-bottom: var(--s-2); min-height: 44px; }
+  .fm-ph .lib-edit-more { flex-wrap: wrap; row-gap: 8px; margin-bottom: var(--s-2); }
+
+  /* 丙：選取 */
+  .fm-ck { width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0; box-shadow: inset 0 0 0 2px var(--rule-field); display: grid; place-items: center; margin-right: 4px; }
+  .fm-ck.on { background: var(--accent); box-shadow: none; }
+  .fm-ck.on svg { width: 14px; height: 14px; stroke: var(--on-accent) !important; stroke-width: 2.6; }
+  .lib-row.is-sel { background: color-mix(in srgb, var(--accent-soft) 60%, var(--card)); }
+
+  /* AI 整理 */
+  .fm-sect { margin: var(--s-1) var(--s-1) var(--s-2); font-size: var(--t-xs); font-weight: 600; color: var(--ink-muted); letter-spacing: var(--track-xs); }
+  .fm-pair { margin: 0 0 var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-tab); background: var(--card); box-shadow: var(--shadow-1); }
+  .fm-ab { position: relative; padding-left: 18px; display: grid; gap: 6px; }
+  .fm-ab::before { content: ""; position: absolute; left: 4px; top: 11px; bottom: 11px; width: 2px; border-radius: 1px; background: var(--rule-field); }
+  .fm-ab .r { position: relative; display: flex; align-items: center; gap: var(--s-2); }
+  .fm-ab .r::before { content: ""; position: absolute; left: -18px; top: 50%; margin-top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 2px var(--rule-field); }
+  .fm-ab .fm-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .fm-ab .fm-nm b { font-size: var(--t-base); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fm-ab .fm-nm span { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); white-space: nowrap; }
+  .fm-ab .fm-nm .shop { color: var(--ink-muted); font-weight: 400; }
+  .fm-why { display: flex; gap: 6px; align-items: flex-start; margin: var(--s-3) 0 var(--s-3); padding: 7px 10px; border-radius: 10px; background: var(--sun-pale); font-size: var(--t-sm); line-height: 1.5; }
+  .fm-why .fm-spark { margin-top: 3px; }
+  .fm-pacts { display: flex; justify-content: flex-end; gap: var(--s-2); }
+  .fm-q { margin: 0 0 4px; font-size: var(--t-md); font-weight: 700; letter-spacing: var(--track-md); line-height: 1.5; }
+  .fm-q .shop { font-weight: 400; color: var(--ink-muted); font-size: var(--t-sm); }
+  .fm-q-sub { margin: 0; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+  .fm-q-sub .n { font-family: var(--font-num); font-weight: 700; color: var(--ink); }
+  .fm-wait { margin: var(--s-6) 0 0; }
+  .fm-ph .ai-ring { margin: 0; }
+  .fm-wait .ai-inner { padding: var(--s-5) var(--s-4); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+  .fm-wait .ai-inner b { font-size: var(--t-md); font-weight: 700; }
+  .fm-wait .ai-inner span { font-size: var(--t-sm); color: var(--ink-muted); }
+  .fm-wait .ai-inner .sec { font-family: var(--font-num); font-weight: 700; color: var(--ink); }
+  .fm-err { margin: var(--s-6) 0 0; padding: var(--s-5) var(--s-4); border-radius: var(--r-tab); background: var(--card); box-shadow: var(--shadow-1);
+    display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; }
+  .fm-err p { margin: 0; font-size: var(--t-base); color: var(--over); font-weight: 600; }
+  .fm-err .est-go { min-height: 44px; font-size: var(--t-base); }
+  .fm-done { margin: var(--s-4) 0 0; }
+  .fm-ph .empty-ico svg { width: 100%; height: 100%; display: block; }
+  .fm-ph .empty-note p { font-size: var(--t-base); }
+
+  /* 選取模式：一列三行——名字＋熱量／來源、次數＋主筆鈕／三大營養素 */
+  .fm-sel-hint { margin: var(--s-1) var(--s-1) var(--s-2); font-size: var(--t-sm); color: var(--ink-muted); }
+  .fm-sr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "cb n k" "cb s p" "cb m m";
+    column-gap: var(--s-3); row-gap: 2px; align-items: center; padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3); border-top: 1px solid var(--rule-subtle); }
+  .lib-card > .fm-sr:first-child { border-top: none; }
+  .fm-sr > .fm-cb { grid-area: cb; align-self: start; margin-top: 1px; }
+  .fm-sr-n { grid-area: n; min-width: 0; font-size: var(--t-base); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fm-sr-n .shop { font-weight: 400; font-size: var(--t-sm); color: var(--ink-muted); }
+  .fm-sr > .fm-kc { grid-area: k; }
+  .fm-sr-s { grid-area: s; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); white-space: nowrap; }
+  .fm-sr-p { grid-area: p; justify-self: end; }
+  .fm-sr-m { grid-area: m; margin-top: 4px; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); white-space: nowrap; }
+  .fm-sr-m b { font-family: var(--font-num); font-weight: 700; color: var(--ink); margin: 0 1px 0 3px; }
+  .fm-sr.main { background: color-mix(in srgb, var(--accent-soft) 60%, var(--card)); box-shadow: inset 3px 0 0 var(--accent); }
+  .fm-sr.off .fm-sr-n, .fm-sr.off .fm-kc, .fm-sr.off .fm-sr-m b { color: var(--ink-muted); font-weight: 400; }
+  .fm-sr .row-pill { min-height: 28px; font-size: var(--t-xs); }
+  .fm-bar.col { flex-direction: column; align-items: stretch; gap: var(--s-2); }
+  .fm-bar.col .fm-bl { font-size: var(--t-sm); line-height: 1.5; }
+  .fm-bar.col .fm-bl b { font-weight: 700; }
+  .fm-bar.col .fm-bl small { display: block; font-size: var(--t-xs); color: var(--ink-muted); }
+  .fm-bar .pick-bar-btn:disabled { opacity: .45; cursor: default; }
+  .lib-topbar .fm-sel-title { padding-left: var(--s-2); }
+  .fm-tbd { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--sun-pale); color: var(--ink); font-size: var(--t-xs); font-weight: 700; vertical-align: 2px; }
+  /* 之前比過的方案：整塊縮成一半，字另外放大才讀得到標題 */
+  .fm-old { zoom: .5; }
+  .fm-old .fm-grid { grid-template-columns: repeat(6, 393px); }
+  .fm-old .fm-gh { font-size: 26px; margin-bottom: 8px; }
+  .fm-old .fm-gd { display: none; }
+
+  /* 「其實就是…」：點開的那筆釘在上面 */
+  .fm-pin { margin-bottom: var(--s-1); }
+  .fm-pin .lib-group-title { margin-top: var(--s-1); }
+  .fm-body > .fm-pin-search { padding: var(--s-2) 0 var(--s-1); }
+  /* AI 卡片裡的兩列：沒有三大、有沒有勾選框兩種 */
+  .fm-pair-rows { box-shadow: inset 0 0 0 1px var(--rule); }
+  .fm-sr.nocb { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "n k p" "s k p"; padding: 8px var(--s-3); cursor: pointer; }
+  .fm-sr.nom { grid-template-columns: 22px minmax(0, 1fr) auto auto; grid-template-areas: "cb n k p" "cb s k p"; padding: 8px var(--s-3) 8px 10px; cursor: pointer; }
+  .fm-sr.nocb > .fm-cb, .fm-sr.nom > .fm-cb { align-self: center; margin-top: 0; }
+  .fm-sr.nocb .fm-sr-p:empty, .fm-sr.nom .fm-sr-p:empty { width: 0; }
+  .fm-ai-note { margin: 0 var(--s-1) var(--s-3); font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+</style>
+</head>
+<body>
+
+<!-- 類型圖示（取自 src/components/CategoryIcon.tsx，只放這張用到的四個） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="c-fast" viewBox="0 0 48 48">
+      <path d="M9.5 22.5C9.5 12.2 38.5 12.2 38.5 22.5z" fill="var(--clay)" />
+      <g fill="var(--snow)"><ellipse cx="18" cy="17" rx="1.4" ry=".85" /><ellipse cx="24" cy="15.2" rx="1.4" ry=".85" /><ellipse cx="30" cy="17.2" rx="1.4" ry=".85" /></g>
+      <rect x="8.5" y="25" width="31" height="5.8" rx="2.9" fill="var(--ink)" />
+      <path d="M9 22.2h30v3H31l-2.2 3.2-2.2-3.2H9z" fill="var(--sun)" />
+      <path d="M10 31.8h28v2a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="var(--clay)" />
+      <path d="M10 35.4c.6 1.4 2.2 2.4 4 2.4h20c1.8 0 3.4-1 4-2.4z" fill="var(--clay-deep)" />
+    </symbol>
+    <symbol id="c-box" viewBox="0 0 48 48">
+      <circle cx="24" cy="24.5" r="15.5" fill="var(--accent)" />
+      <circle cx="24" cy="24.5" r="12.3" fill="var(--snow)" />
+      <path d="M24 12.2a12.3 12.3 0 0 0 0 24.6z" fill="var(--hill-far)" />
+      <path d="M14.6 19.4c3.4-1.4 6.6.6 6.8 3.8-3.4 1.2-6.4-.6-6.8-3.8zM14.2 27.6c3.4-1.6 6.8.4 7.1 3.6-3.4 1.4-6.6-.4-7.1-3.6z" fill="var(--accent)" />
+      <circle cx="30" cy="19.3" r="3.9" fill="var(--snow)" stroke="var(--hill-far)" stroke-width="1.2" />
+      <circle cx="30" cy="19.3" r="2.2" fill="var(--sun)" />
+      <rect x="25.8" y="25.8" width="9.6" height="2.9" rx="1.45" fill="var(--clay)" />
+      <rect x="25.8" y="30.1" width="8" height="2.9" rx="1.45" fill="var(--clay)" />
+    </symbol>
+    <symbol id="c-side" viewBox="0 0 48 48">
+      <path d="M19 29.5l-.6 8.6a2 2 0 0 0 2 2.1h7.2a2 2 0 0 0 2-2.1l-.6-8.6z" fill="var(--hill-mid)" />
+      <path d="M24 31v-5M24 30l-5-4.4M24 30l5-4.4" stroke="var(--hill-mid)" stroke-width="2.6" stroke-linecap="round" fill="none" />
+      <g fill="var(--accent)"><circle cx="13.6" cy="23.2" r="5.6" /><circle cx="19.6" cy="17.6" r="6.4" /><circle cx="28.4" cy="17.6" r="6.4" /><circle cx="34.4" cy="23.2" r="5.6" /><circle cx="24" cy="22" r="6" /><circle cx="18.4" cy="25.4" r="4" /><circle cx="29.6" cy="25.4" r="4" /></g>
+      <path d="M8.6 25.4c2 2.4 6.6 4.2 15.4 4.2s13.4-1.8 15.4-4.2c-3 1.2-8 1.8-15.4 1.8s-12.4-.6-15.4-1.8z" fill="var(--ink)" opacity=".25" />
+    </symbol>
+    <symbol id="c-drink" viewBox="0 0 48 48">
+      <path d="M31 4.6L26.8 17" stroke="var(--ink)" stroke-width="2.8" stroke-linecap="round" />
+      <path d="M13.8 17.4C13.8 12.2 34.2 12.2 34.2 17.4z" fill="var(--snow)" stroke="var(--hill-far)" stroke-width="1.2" />
+      <path d="M12.8 17.4h22.4l-2.4 20.1a2.6 2.6 0 0 1-2.6 2.3H17.8a2.6 2.6 0 0 1-2.6-2.3z" fill="var(--snow)" stroke="var(--hill-far)" stroke-width="1.2" stroke-linejoin="round" />
+      <path d="M13.9 25.4h20.2l-1.4 12.1a2.6 2.6 0 0 1-2.6 2.3H17.9a2.6 2.6 0 0 1-2.6-2.3z" fill="var(--accent)" />
+      <rect x="11.8" y="16.2" width="24.4" height="2.8" rx="1.4" fill="var(--hill-mid)" />
+    </symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4-4" /></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></symbol>
+    <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.5l2.1 6.4 6.4 2.1-6.4 2.1L12 19.5l-2.1-6.4L3.5 11l6.4-2.1z" /><path d="M19 15.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" /></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><path d="M6 4v5a5 5 0 0 0 5 5h7" /><path d="M18 4v16" /><path d="M14 10l4 4-4 4" /></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></symbol>
+    <symbol id="i-arch" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" /></symbol>
+    <symbol id="e-book" viewBox="0 0 48 48">
+      <rect x="11" y="8.5" width="25" height="31" rx="4" fill="var(--accent)" />
+      <rect x="11" y="8.5" width="5.2" height="31" rx="2.6" fill="var(--ink)" opacity=".3" />
+      <rect x="20" y="16" width="12" height="2.6" rx="1.3" fill="var(--snow)" />
+      <rect x="20" y="21.6" width="12" height="2.6" rx="1.3" fill="var(--snow)" />
+      <rect x="20" y="27.2" width="7.4" height="2.6" rx="1.3" fill="var(--snow)" />
+      <path d="M29.4 8.5h5.2v11.6l-2.6-2.2-2.6 2.2z" fill="var(--clay)" />
+    </symbol>
+  </defs>
+</svg>
+
+<h1 class="fm-h1">食品庫：合併重複的食物（定案版）</h1>
+<p class="fm-nt">品名與數字是示意。<b>虛線框＝新加的東西</b>，其他照現在的食品庫。你在食品庫搜尋時，結果裡有<b>名字像的</b>才問——一個名字包含另一個，或寫法很接近；按過「不是／沒有」的那一組之後不再問。<b>剛好兩筆</b>問「是同一樣？」，用一句話確認；<b>三筆以上</b>問「有同一樣的嗎？」，進選取模式自己勾。別名不設上限。</p>
+
+<!-- ═══════════════════════════ 一、兩筆 ═══════════════════════════ -->
+<h2 class="fm-h2">一、搜尋時剛好兩筆名字像</h2>
+<p class="fm-nt">問一句 → 一句話確認（以後照哪個算、也叫什麼）→ 5 秒復原。確認框就是這一張，不另外跳。</p>
+<div class="fm-grid">
+
+  <!-- 二筆 ① -->
+  <div>
+    <div class="fm-gh">① 搜「豆漿」：兩筆名字像，問一句</div>
+    <div class="fm-gd">一個名字包含另一個（無糖豆漿在全家無糖豆漿裡），所以問。按「不是」這一組之後不再問。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">豆漿</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="fm-ask col fm-new">
+          <p><b>全家無糖豆漿</b>跟<b>無糖豆漿 全家</b>是同一樣？</p>
+          <div class="fm-acts2"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">全家</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-drink" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">無糖豆漿</span><span class="sub"><span class="lib-cat-name">飲料</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">90<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-drink" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">全家無糖豆漿</span><span class="sub"><span class="lib-cat-name">飲料</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">95<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 二筆 ② -->
+  <div>
+    <div class="fm-gh">② 一句話確認</div>
+    <div class="fm-gd">預設留記過比較多次的（一樣多留官方的）；點另一列＝反過來，句子跟著變。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">豆漿</span></div></div>
+      <div class="fm-scrim"></div>
+      <div class="fm-sheet fm-new">
+        <div class="fm-grab"></div>
+        <p class="fm-say"><span class="fm-tok gone">全家無糖豆漿</span><span class="fm-is">就是</span><span class="fm-tok stay">無糖豆漿 <small>全家</small></span></p>
+        <p class="fm-lbl">以後照哪個算</p>
+        <div class="fm-opts">
+          <div class="fm-opt on"><span class="fm-rd"></span><span class="fm-nm"><b>無糖豆漿 · 全家</b><span>官方標示 · 記過 15 次</span></span><span class="fm-kc">90<small> 卡</small></span></div>
+          <div class="fm-opt"><span class="fm-rd"></span><span class="fm-nm"><b>全家無糖豆漿</b><span>粗估 · 記過 2 次</span></span><span class="fm-kc">95<small> 卡</small></span></div>
+        </div>
+        <p class="fm-also">也叫：<b>全家豆漿</b>、<span class="nw">全家無糖豆漿</span></p>
+        <p class="fm-fine">之前記的數字都不變；合併後拆不回來。</p>
+        <div class="sheet-actions"><button class="cancel-btn" type="button">取消</button><button class="pick-bar-btn" type="button">是同一樣</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 二筆 ③ -->
+  <div>
+    <div class="fm-gh">③ 合併後：5 秒復原</div>
+    <div class="fm-gd">結果剩一筆，提示用剛剛那句話。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">豆漿</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">全家</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-drink" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">無糖豆漿</span><span class="sub"><span class="lib-cat-name">飲料</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">90<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+      <div class="undo-pill-wrap fm-new" role="status"><button class="undo-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-undo" /></svg><span class="nm">全家無糖豆漿就是無糖豆漿・復原</span></button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ 二、三筆以上 ═══════════════════════════ -->
+<h2 class="fm-h2">二、搜尋時三筆以上名字像</h2>
+<p class="fm-nt">問「這 3 筆有同一樣的嗎？」→ 按「有」進選取模式：只列那幾筆，每列有熱量、三大、來源、記過幾次；勾出同一樣的、挑一筆為主，其他勾的併進主筆、名字變成它的別名 → 5 秒復原。</p>
+<div class="fm-grid">
+
+  <!-- 三筆 ① -->
+  <div>
+    <div class="fm-gh">① 搜「茶葉蛋」：三筆名字像，換一句問法</div>
+    <div class="fm-gd">三筆以上不一對一對問。按「沒有」＝這一組之後不再問。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">茶葉蛋</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="fm-ask fm-new">
+          <p>這 <b>3</b> 筆有同一樣的嗎？</p>
+          <div class="fm-acts2"><button class="row-pill" type="button">沒有</button><button class="row-pill solid" type="button">有</button></div>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">7-ELEVEN</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">7-11 茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">70<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 三筆 ② -->
+  <div>
+    <div class="fm-gh">② 選取模式：剛進來，一筆都沒勾</div>
+    <div class="fm-gd">只列名字像的那幾筆，每列多三大、來源、記過幾次。沒勾到 2 筆，合併鈕是灰的。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><h1 class="fm-sel-title">哪幾筆是同一樣？</h1><button class="fm-txt-btn" type="button">取消</button></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">茶葉蛋</span></div></div>
+      <div class="fm-body">
+        <p class="fm-sel-hint">勾出同一樣的，挑一筆為主</p>
+        <ul class="lib-card fm-new">
+          <li class="fm-sr off"><span class="fm-cb"></span><span class="fm-sr-n">茶葉蛋 <span class="shop">7-ELEVEN</span></span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">官方標示 · 記過 9 次</span><span class="fm-sr-p"></span><span class="fm-sr-m">蛋白<b>7</b>g · 脂肪<b>5</b>g · 碳水<b>1</b>g</span></li>
+          <li class="fm-sr off"><span class="fm-cb"></span><span class="fm-sr-n">7-11 茶葉蛋</span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 2 次</span><span class="fm-sr-p"></span><span class="fm-sr-m">蛋白<b>7</b>g · 脂肪<b>5</b>g · 碳水<b>1</b>g</span></li>
+          <li class="fm-sr off"><span class="fm-cb"></span><span class="fm-sr-n">茶葉蛋</span><span class="fm-kc">70<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 1 次</span><span class="fm-sr-p"></span><span class="fm-sr-m">蛋白<b>6</b>g · 脂肪<b>5</b>g · 碳水<b>1</b>g</span></li>
+        </ul>
+      </div>
+      <div class="fm-bar col fm-new"><div class="fm-bl"><span style="color:var(--ink-muted)">勾 2 筆以上才能合併</span></div><button class="pick-bar-btn" type="button" disabled>合併</button></div>
+    </div>
+  </div>
+
+  <!-- 三筆 ③ -->
+  <div>
+    <div class="fm-gh">③ 勾了三筆：自動挑一筆為主</div>
+    <div class="fm-gd">主筆預設＝勾的裡面記過最多次的（一樣多看官方）；點別列的「設為主」換。底部講結果和兩件要知道的事。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><h1 class="fm-sel-title">哪幾筆是同一樣？</h1><button class="fm-txt-btn" type="button">取消</button></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">茶葉蛋</span></div></div>
+      <div class="fm-body">
+        <p class="fm-sel-hint">勾出同一樣的，挑一筆為主</p>
+        <ul class="lib-card fm-new">
+          <li class="fm-sr main"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">茶葉蛋 <span class="shop">7-ELEVEN</span></span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">官方標示 · 記過 9 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span><span class="fm-sr-m">蛋白<b>7</b>g · 脂肪<b>5</b>g · 碳水<b>1</b>g</span></li>
+          <li class="fm-sr"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">7-11 茶葉蛋</span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 2 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span><span class="fm-sr-m">蛋白<b>7</b>g · 脂肪<b>5</b>g · 碳水<b>1</b>g</span></li>
+          <li class="fm-sr"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">茶葉蛋</span><span class="fm-kc">70<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 1 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span><span class="fm-sr-m">蛋白<b>6</b>g · 脂肪<b>5</b>g · 碳水<b>1</b>g</span></li>
+        </ul>
+      </div>
+      <div class="fm-bar col fm-new"><div class="fm-bl">以<b>茶葉蛋 7-ELEVEN</b> 為主，另外 2 個名字也搜得到<small>之前記的數字都不變；合併後拆不回來。</small></div><button class="pick-bar-btn" type="button">合併 3 筆</button></div>
+    </div>
+  </div>
+</div>
+<div style="height:36px"></div>
+<div class="fm-grid">
+
+  <!-- 三筆 ④ -->
+  <div>
+    <div class="fm-gh">④ 合併後：5 秒復原</div>
+    <div class="fm-gd">回到搜尋結果，剩主筆一筆。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">茶葉蛋</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">7-ELEVEN</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+      <div class="undo-pill-wrap fm-new" role="status"><button class="undo-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-undo" /></svg><span class="nm">已併成茶葉蛋 7-ELEVEN・復原</span></button></div>
+    </div>
+  </div>
+
+  <!-- 三筆 ⑤ -->
+  <div>
+    <div class="fm-gh">⑤ 搜「雞排」：只勾兩筆，雞排便當不勾</div>
+    <div class="fm-gd">名字像不代表同一樣：便當沒勾就不會動到它。看三大（碳水 110 vs 34）就分得出來。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><h1 class="fm-sel-title">哪幾筆是同一樣？</h1><button class="fm-txt-btn" type="button">取消</button></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">雞排</span></div></div>
+      <div class="fm-body">
+        <p class="fm-sel-hint">勾出同一樣的，挑一筆為主</p>
+        <ul class="lib-card fm-new">
+          <li class="fm-sr main"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">雞排 <span class="shop">壯壯</span></span><span class="fm-kc">520<small> 卡</small></span><span class="fm-sr-s">官方標示 · 記過 12 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span><span class="fm-sr-m">蛋白<b>32</b>g · 脂肪<b>28</b>g · 碳水<b>34</b>g</span></li>
+          <li class="fm-sr"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">炸雞排</span><span class="fm-kc">610<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 3 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span><span class="fm-sr-m">蛋白<b>30</b>g · 脂肪<b>36</b>g · 碳水<b>40</b>g</span></li>
+          <li class="fm-sr off"><span class="fm-cb"></span><span class="fm-sr-n">雞排便當 <span class="shop">池上</span></span><span class="fm-kc">880<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 2 次</span><span class="fm-sr-p"></span><span class="fm-sr-m">蛋白<b>35</b>g · 脂肪<b>30</b>g · 碳水<b>110</b>g</span></li>
+        </ul>
+      </div>
+      <div class="fm-bar col fm-new"><div class="fm-bl">以<b>雞排 壯壯</b> 為主，炸雞排也搜得到<small>之前記的數字都不變；合併後拆不回來。</small></div><button class="pick-bar-btn" type="button">合併 2 筆</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ 三、沒一起出現 ═══════════════════════════ -->
+<h2 class="fm-h2">三、沒一起出現時：從那一筆點進去</h2>
+<p class="fm-nt">點開一筆，膠囊「其實就是…」→ 選取模式（跟二、同一套）：那一筆<b>釘在最上面、一直勾著</b>；下面搜別筆來勾（可以不只一筆），挑一筆為主 → 合併 → 5 秒復原。</p>
+<div class="fm-grid">
+
+  <!-- 退路 ① -->
+  <div>
+    <div class="fm-gh">① 點開炸雞排：「其實就是…」</div>
+    <div class="fm-gd">搜「炸雞排」只會出它自己，問句不會出現；從這裡進選取模式。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-ph-txt">搜尋品名或店家</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row" data-open>
+              <div class="lib-row-main">
+                <label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+                <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">炸雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">610<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button>
+              </div>
+              <div class="lib-edit">
+                <div class="fm-frow"><div class="fm-fld"><small>品名</small><span>炸雞排</span></div><div class="fm-fld"><small>店家</small><span style="color:var(--ink-muted)">選填</span></div></div>
+                <div class="fm-frow"><div class="fm-fld"><small>熱量（卡）</small><span class="n">610</span></div></div>
+                <div class="fm-frow"><div class="fm-fld"><small>蛋白質 g</small><span class="n">30</span></div><div class="fm-fld"><small>脂肪 g</small><span class="n">36</span></div><div class="fm-fld"><small>碳水 g</small><span class="n">40</span></div></div>
+                <button class="form-more-btn" type="button"><span class="form-more-title">來源、別名</span><span class="form-more-sum">粗估・沒有別名</span><svg viewBox="0 0 24 24"><use href="#i-chev" /></svg></button>
+                <div class="lib-edit-more">
+                  <button class="row-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-copy" /></svg>以此為範本新增</button>
+                  <button class="row-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-arch" /></svg>封存</button>
+                  <button class="row-pill fm-new" type="button"><svg viewBox="0 0 24 24"><use href="#i-merge" /></svg>其實就是…</button>
+                </div>
+                <div class="lib-edit-actions"><button class="cancel-btn" type="button">取消</button><button class="pick-bar-btn" type="button">儲存</button></div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 退路 ② -->
+  <div>
+    <div class="fm-gh">② 選取模式：炸雞排釘在最上面</div>
+    <div class="fm-gd">剛剛點開的那筆一直勾著。下面先列名字像的，也能搜；還沒勾別筆，合併鈕是灰的。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><h1 class="fm-sel-title">炸雞排 其實就是…</h1><button class="fm-txt-btn" type="button">取消</button></div>
+      <div class="fm-body">
+        <div class="fm-pin fm-new">
+          <div class="lib-group-title">剛剛點開的</div>
+          <ul class="lib-card">
+            <li class="fm-sr"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">炸雞排</span><span class="fm-kc">610<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 3 次</span><span class="fm-sr-p"></span><span class="fm-sr-m">蛋白<b>30</b>g · 脂肪<b>36</b>g · 碳水<b>40</b>g</span></li>
+          </ul>
+        </div>
+        <div class="search-wrap fm-pin-search"><div class="search-box"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-ph-txt">搜別的來勾</span></div></div>
+        <div class="lib-group">
+          <div class="lib-group-title">名字像的</div>
+          <ul class="lib-card">
+            <li class="fm-sr off"><span class="fm-cb"></span><span class="fm-sr-n">雞排 <span class="shop">壯壯</span></span><span class="fm-kc">520<small> 卡</small></span><span class="fm-sr-s">官方標示 · 記過 12 次</span><span class="fm-sr-p"></span><span class="fm-sr-m">蛋白<b>32</b>g · 脂肪<b>28</b>g · 碳水<b>34</b>g</span></li>
+            <li class="fm-sr off"><span class="fm-cb"></span><span class="fm-sr-n">雞排便當 <span class="shop">池上</span></span><span class="fm-kc">880<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 2 次</span><span class="fm-sr-p"></span><span class="fm-sr-m">蛋白<b>35</b>g · 脂肪<b>30</b>g · 碳水<b>110</b>g</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="fm-bar col fm-new"><div class="fm-bl"><span style="color:var(--ink-muted)">再勾 1 筆才能合併</span></div><button class="pick-bar-btn" type="button" disabled>合併</button></div>
+    </div>
+  </div>
+
+  <!-- 退路 ③ -->
+  <div>
+    <div class="fm-gh">③ 搜「雞排」、勾了雞排：自動為主</div>
+    <div class="fm-gd">雞排記過比較多次，自動為主；炸雞排那列出現「設為主」可換。可以再勾別筆，不只一筆。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><h1 class="fm-sel-title">炸雞排 其實就是…</h1><button class="fm-txt-btn" type="button">取消</button></div>
+      <div class="fm-body">
+        <div class="fm-pin fm-new">
+          <div class="lib-group-title">剛剛點開的</div>
+          <ul class="lib-card">
+            <li class="fm-sr"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">炸雞排</span><span class="fm-kc">610<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 3 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span><span class="fm-sr-m">蛋白<b>30</b>g · 脂肪<b>36</b>g · 碳水<b>40</b>g</span></li>
+          </ul>
+        </div>
+        <div class="search-wrap fm-pin-search"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">雞排</span></div></div>
+        <div class="lib-group">
+          <div class="lib-group-title">搜尋結果</div>
+          <ul class="lib-card">
+            <li class="fm-sr main"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">雞排 <span class="shop">壯壯</span></span><span class="fm-kc">520<small> 卡</small></span><span class="fm-sr-s">官方標示 · 記過 12 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span><span class="fm-sr-m">蛋白<b>32</b>g · 脂肪<b>28</b>g · 碳水<b>34</b>g</span></li>
+            <li class="fm-sr off"><span class="fm-cb"></span><span class="fm-sr-n">雞排便當 <span class="shop">池上</span></span><span class="fm-kc">880<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 2 次</span><span class="fm-sr-p"></span><span class="fm-sr-m">蛋白<b>35</b>g · 脂肪<b>30</b>g · 碳水<b>110</b>g</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="fm-bar col fm-new"><div class="fm-bl">以<b>雞排 壯壯</b> 為主，炸雞排也搜得到<small>之前記的數字都不變；合併後拆不回來。</small></div><button class="pick-bar-btn" type="button">合併 2 筆</button></div>
+    </div>
+  </div>
+</div>
+<div style="height:36px"></div>
+<div class="fm-grid">
+
+  <!-- 退路 ④ -->
+  <div>
+    <div class="fm-gh">④ 合併後：5 秒復原</div>
+    <div class="fm-gd">回到食品庫，炸雞排那列不見了。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-ph-txt">搜尋品名或店家</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">壯壯</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">520<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-box" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞胸餐盒</span><span class="sub"><span class="lib-cat-name">健康餐盒</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">420<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">7-11 茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+      <div class="undo-pill-wrap fm-new" role="status"><button class="undo-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-undo" /></svg><span class="nm">已併成雞排 壯壯・復原</span></button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ 四、AI 整理 ═══════════════════════════ -->
+<h2 class="fm-h2">四、AI 整理</h2>
+<p class="fm-nt">食品庫頂端一顆「AI 整理」（太陽色＝這是 AI）。按了才送，送的只有使用中的食物。掃完一頁配對，<b>每一對都要你按才合</b>：每對兩列，點哪列哪列為主，按「是同一樣」直接合 → 5 秒復原。「不是」跟搜尋時的「不是」記在同一份。</p>
+<div class="fm-grid">
+
+  <!-- AI ① -->
+  <div>
+    <div class="fm-gh">① 入口：頂端右邊</div>
+    <div class="fm-gd">在頂列的「右側一顆動作」位置（SubPageTop 本來就有這個位置）。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1><button class="fm-ai-btn fm-new" type="button"><svg viewBox="0 0 24 24"><use href="#i-spark" /></svg>AI 整理</button></div>
+      <div class="search-wrap"><div class="search-box"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-ph-txt">搜尋品名或店家</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">7-ELEVEN</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">全家</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-drink" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">拿鐵</span><span class="sub"><span class="lib-cat-name">飲料</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">150<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">壯壯</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">520<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-box" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞胸餐盒</span><span class="sub"><span class="lib-cat-name">健康餐盒</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">420<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI ② -->
+  <div>
+    <div class="fm-gh">② 整理中</div>
+    <div class="fm-gd">換一頁，跟拍標示辨識中同一圈繞光、同一種秒數。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回食品庫"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>AI 整理</h1></div>
+      <div class="fm-body">
+        <div class="fm-wait">
+          <div class="ai-ring busy"><div class="ai-inner">
+            <b>在找重複的</b>
+            <span>你的 <span class="sec">162</span> 樣食物 · <span class="sec">8</span> 秒</span>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI ③ -->
+  <div>
+    <div class="fm-gh">③ 配對清單：每對兩列，原地選主筆</div>
+    <div class="fm-gd">預設記過比較多次的那列「為主」。按「是同一樣」就合，不再開卡片。不同店家的雞胸餐盒萬一配了，按「不是」就消失、之後不再出。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回食品庫"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>AI 整理</h1></div>
+      <div class="fm-body">
+        <p class="fm-sect">3 對可能是同一樣</p>
+        <p class="fm-ai-note">點一列＝以它為主。之前記的數字都不變；合併後拆不回來。</p>
+        <div class="fm-pair fm-new">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">雞排 <span class="shop">壯壯</span></span><span class="fm-kc">520<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 12 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">炸雞排</span><span class="fm-kc">610<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 3 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是炸過的雞排，一筆是 AI 估計的</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="fm-pair">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">茶葉蛋 <span class="shop">7-ELEVEN</span></span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 9 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">7-11 茶葉蛋</span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 2 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是 7-11 的茶葉蛋，寫法不同</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="fm-pair">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">雞胸餐盒 <span class="shop">壯壯</span></span><span class="fm-kc">420<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 6 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">雞胸餐盒 <span class="shop">減醣廚房</span></span><span class="fm-kc">380<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 4 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>名字一樣，但店家不同</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div style="height:36px"></div>
+<div class="fm-grid">
+
+  <!-- AI ④ -->
+  <div>
+    <div class="fm-gh">④ 點另一列：換它為主</div>
+    <div class="fm-gd">點炸雞排那列（或它的「設為主」），主筆換過去；再按「是同一樣」，以後照炸雞排的 610 算。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回食品庫"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>AI 整理</h1></div>
+      <div class="fm-body">
+        <p class="fm-sect">3 對可能是同一樣</p>
+        <p class="fm-ai-note">點一列＝以它為主。之前記的數字都不變；合併後拆不回來。</p>
+        <div class="fm-pair fm-new">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">雞排 <span class="shop">壯壯</span></span><span class="fm-kc">520<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 12 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">炸雞排</span><span class="fm-kc">610<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 3 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是炸過的雞排，一筆是 AI 估計的</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="fm-pair">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">茶葉蛋 <span class="shop">7-ELEVEN</span></span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 9 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">7-11 茶葉蛋</span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 2 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是 7-11 的茶葉蛋，寫法不同</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="fm-pair">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">雞胸餐盒 <span class="shop">壯壯</span></span><span class="fm-kc">420<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 6 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">雞胸餐盒 <span class="shop">減醣廚房</span></span><span class="fm-kc">380<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 4 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>名字一樣，但店家不同</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI ⑤ -->
+  <div>
+    <div class="fm-gh">⑤ 按「是同一樣」：直接合，5 秒復原</div>
+    <div class="fm-gd">茶葉蛋那對合掉、從清單消失；底部同一顆復原。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回食品庫"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>AI 整理</h1></div>
+      <div class="fm-body">
+        <p class="fm-sect">2 對可能是同一樣</p>
+        <p class="fm-ai-note">點一列＝以它為主。之前記的數字都不變；合併後拆不回來。</p>
+        <div class="fm-pair fm-new">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">雞排 <span class="shop">壯壯</span></span><span class="fm-kc">520<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 12 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">炸雞排</span><span class="fm-kc">610<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 3 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是炸過的雞排，一筆是 AI 估計的</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="fm-pair">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">雞胸餐盒 <span class="shop">壯壯</span></span><span class="fm-kc">420<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 6 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">雞胸餐盒 <span class="shop">減醣廚房</span></span><span class="fm-kc">380<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 4 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>名字一樣，但店家不同</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+      </div>
+      <div class="undo-pill-wrap fm-new" role="status"><button class="undo-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-undo" /></svg><span class="nm">已併成茶葉蛋 7-ELEVEN・復原</span></button></div>
+    </div>
+  </div>
+
+  <!-- AI ⑥ -->
+  <div>
+    <div class="fm-gh">⑥ AI 回一組三筆<span class="fm-tbd">待確認</span></div>
+    <div class="fm-gd">同樣原地選：每列多一個勾，勾出同一樣的、點一列為主（同選取模式，預設不勾；這裡畫的是勾了三筆）。spec 現在只回兩兩配對。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回食品庫"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>AI 整理</h1></div>
+      <div class="fm-body">
+        <p class="fm-sect">2 組可能是同一樣</p>
+        <p class="fm-ai-note">勾出同一樣的，點一列＝以它為主。</p>
+        <div class="fm-pair fm-new">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nom main" role="button"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">茶葉蛋 <span class="shop">7-ELEVEN</span></span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 9 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nom" role="button"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">7-11 茶葉蛋</span><span class="fm-kc">75<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 2 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+            <li class="fm-sr nom" role="button"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-sr-n">茶葉蛋</span><span class="fm-kc">70<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 1 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是 7-11 賣的那種茶葉蛋，寫法不同</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">沒有</button><button class="row-pill solid" type="button">合併 3 筆</button></div>
+        </div>
+        <div class="fm-pair fm-new">
+          <ul class="lib-card fm-pair-rows">
+            <li class="fm-sr nocb main" role="button"><span class="fm-sr-n">雞排 <span class="shop">壯壯</span></span><span class="fm-kc">520<small> 卡</small></span><span class="fm-sr-s">官方 · 記過 12 次</span><span class="fm-sr-p"><button class="row-pill solid" type="button">為主</button></span></li>
+            <li class="fm-sr nocb" role="button"><span class="fm-sr-n">炸雞排</span><span class="fm-kc">610<small> 卡</small></span><span class="fm-sr-s">粗估 · 記過 3 次</span><span class="fm-sr-p"><button class="row-pill" type="button">設為主</button></span></li>
+          </ul>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是炸過的雞排，一筆是 AI 估計的</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div style="height:36px"></div>
+<div class="fm-grid">
+
+  <!-- AI ⑦ -->
+  <div>
+    <div class="fm-gh">⑦ 沒找到</div>
+    <div class="fm-gd">清單裡每一對都處理完，也回到這一句。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回食品庫"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>AI 整理</h1></div>
+      <div class="fm-body">
+        <div class="empty-note fm-done fm-new">
+          <span class="empty-ico"><svg class="ci-art" viewBox="0 0 48 48"><use href="#e-book" /></svg></span>
+          <p>沒有看起來重複的</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI ⑧ -->
+  <div>
+    <div class="fm-gh">⑧ 整理不了</div>
+    <div class="fm-gd">同 AI 估的兩種原因：沒網路寫「沒有網路，整理不了」；AI 沒回應寫「AI 沒回應，整理不了」。重試用太陽色（又要叫一次 AI）。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回食品庫"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>AI 整理</h1></div>
+      <div class="fm-body">
+        <div class="fm-err fm-new" role="alert">
+          <p>沒有網路，整理不了</p>
+          <button class="est-go" type="button">重試</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ 五、我定的 ═══════════════════════════ -->
+<h2 class="fm-h2">五、畫的時候我先定的（可改）</h2>
+<div class="fm-trade" style="max-width:1235px">
+  <ul style="margin:0;padding-left:20px">
+    <li><b>選取模式預設一筆都不勾。</b>名字像的不一定是同一樣（雞排便當），預設全勾的話漏看一筆就併錯、拆不回來；茶葉蛋多點兩下換這個安全。</li>
+    <li><b>主筆</b>：勾到 2 筆才出現；預設＝勾的裡面記過最多次的（一樣多看官方），點別列的「設為主」換；把主筆取消勾，自動換下一個。</li>
+    <li><b>勾不到 2 筆</b>：底部寫「勾 2 筆以上才能合併」，合併鈕灰的。鈕上寫筆數（「合併 3 筆」），按下去就送、5 秒復原，不另開確認框——底部一直寫著「之前記的數字都不變；合併後拆不回來」。</li>
+    <li>選取模式只列名字像的那幾筆，其他搜尋結果先收起；頂端「取消」回到搜尋結果。三筆以上不用一句話（句子會太長），兩筆才用。</li>
+    <li>問句只在<b>食品庫</b>的搜尋出現，記一筆的搜尋不問（記一筆時你在記東西，不該被打斷）。</li>
+    <li>畫面上的詞：兩筆那張說「也叫」；表單裡照舊叫「別名」。來源用現有的「官方標示／粗估」。</li>
+    <li><b>「其實就是…」</b>：點開的那筆釘在最上面、一直勾著、不能取消勾（不要就按「取消」）；搜尋框空著時先列名字像的。它也能被選為主。</li>
+    <li><b>AI 配對</b>：每對兩列，整列可點＝設為主，跟選取模式同一顆「為主／設為主」；不開卡片、不另確認，「之前記的數字都不變；合併後拆不回來」寫在清單頂端一次。不放三大（三對要在一屏看完）。</li>
+    <li>AI 整理在新的一頁；入口用頂列右邊那格。AI 回一組三筆以上：同樣原地選、每列加勾——<b>待確認</b>（spec 現在只回兩兩配對）。</li>
+  </ul>
+</div>
+
+<!-- ═══════════════════════════ 六、之前比過的 ═══════════════════════════ -->
+<h2 class="fm-h2">六、之前比過的方案（沒採用，縮小留著對照）</h2>
+<div class="fm-trade" style="max-width:1235px">
+  <ul style="margin:0;padding-left:20px">
+    <li><b>甲　照現在的畫面加</b>：點開一筆 → 跟別筆合併 → 選另一筆 → 並排對照九列 → 確認框 → 復原。五步，而且發現重複的當下（搜尋）不在這條路上。</li>
+    <li><b>乙-1　三筆以上一次問一對</b>：三樣都一樣時要答兩輪。</li>
+    <li><b>乙-2　三筆以上一次問一群、預設全勾</b>：名字像但不一樣的（雞排便當）預設勾著，漏看就併錯。定案版改成選取模式＋預設不勾。</li>
+    <li><b>丙　頂端「選取」勾兩筆</b>：多一個常駐的模式，跟 AI 整理擠在頂端。定案版的選取模式只在問句之後出現。</li>
+    <li><b>AI 清單的「A ↔ B」寫法</b>：定案用問句寫法，跟搜尋時的問句同一種說法。</li>
+  </ul>
+</div>
+<div class="fm-old">
+<h3 class="fm-h3" style="font-size:28px">甲</h3>
+<div class="fm-grid">
+
+  <!-- 甲 ① -->
+  <div>
+    <div class="fm-gh">① 點開炸雞排，最下面多一顆</div>
+    <div class="fm-gd">跟「以此為範本新增」「封存」同一排、同一種膠囊。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-ph-txt">搜尋品名或店家</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row" data-open>
+              <div class="lib-row-main">
+                <label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+                <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">炸雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">610<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button>
+              </div>
+              <div class="lib-edit">
+                <div class="fm-frow"><div class="fm-fld"><small>品名</small><span>炸雞排</span></div><div class="fm-fld"><small>店家</small><span style="color:var(--ink-muted)">選填</span></div></div>
+                <div class="fm-frow"><div class="fm-fld"><small>熱量（卡）</small><span class="n">610</span></div></div>
+                <div class="fm-frow"><div class="fm-fld"><small>蛋白質 g</small><span class="n">30</span></div><div class="fm-fld"><small>脂肪 g</small><span class="n">36</span></div><div class="fm-fld"><small>碳水 g</small><span class="n">40</span></div></div>
+                <button class="form-more-btn" type="button"><span class="form-more-title">來源、別名</span><span class="form-more-sum">粗估・沒有別名</span><svg viewBox="0 0 24 24"><use href="#i-chev" /></svg></button>
+                <div class="lib-edit-more">
+                  <button class="row-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-copy" /></svg>以此為範本新增</button>
+                  <button class="row-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-arch" /></svg>封存</button>
+                  <button class="row-pill fm-new" type="button"><svg viewBox="0 0 24 24"><use href="#i-merge" /></svg>跟別筆合併</button>
+                </div>
+                <div class="lib-edit-actions"><button class="cancel-btn" type="button">取消</button><button class="pick-bar-btn" type="button">儲存</button></div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 甲 ② -->
+  <div>
+    <div class="fm-gh">② 選另一筆</div>
+    <div class="fm-gd">名字像的先列（名字相近、別名重疊；假設一個名字包含另一個也算，待確認），下面是全部，也能搜。點一筆就進對照。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>炸雞排 跟哪一筆合併？</h1></div>
+      <div class="search-wrap"><div class="search-box"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-ph-txt">搜尋品名或店家</span></div></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">名字像的</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排 <span style="font-weight:400;color:var(--ink-muted);font-size:var(--t-sm)">壯壯</span></span><span class="sub fm-sub2">速食<span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span> · 記過 12 次</span></span><span class="lib-kcal">520<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排便當 <span style="font-weight:400;color:var(--ink-muted);font-size:var(--t-sm)">池上</span></span><span class="sub fm-sub2">便當<span class="src-tag">粗估</span> · 記過 2 次</span></span><span class="lib-kcal">880<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">全部</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">7-11 茶葉蛋</span><span class="sub fm-sub2">配菜<span class="src-tag">粗估</span> · 記過 2 次</span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-drink" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">拿鐵 <span style="font-weight:400;color:var(--ink-muted);font-size:var(--t-sm)">全家</span></span><span class="sub fm-sub2">飲料<span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span> · 記過 21 次</span></span><span class="lib-kcal">150<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-box" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞胸餐盒 <span style="font-weight:400;color:var(--ink-muted);font-size:var(--t-sm)">壯壯</span></span><span class="sub fm-sub2">健康餐盒<span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span> · 記過 6 次</span></span><span class="lib-kcal">420<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-box" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞胸餐盒 <span style="font-weight:400;color:var(--ink-muted);font-size:var(--t-sm)">減醣廚房</span></span><span class="sub fm-sub2">健康餐盒<span class="src-tag">粗估</span> · 記過 4 次</span></span><span class="lib-kcal">380<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 甲 ③ -->
+  <div>
+    <div class="fm-gh">③ 並排對照，選留哪一筆</div>
+    <div class="fm-gd">預設留記過比較多次的（一樣多留官方的）。不一樣的數字加粗。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>合併</h1></div>
+      <div class="fm-body">
+        <p class="fm-pick-hint">留哪一筆？點上面的名字</p>
+        <div class="fm-cmp fm-new">
+          <div class="hd"></div>
+          <div class="hd"><span class="r"><span class="fm-rd"></span><b>炸雞排</b></span><span>併進去</span></div>
+          <div class="hd on"><span class="r"><span class="fm-rd"></span><b>雞排</b></span><span>留這筆</span></div>
+          <div class="fm-k">店家</div><div class="mu">—</div><div class="on">壯壯</div>
+          <div class="fm-k">熱量</div><div class="n dif">610</div><div class="on n dif">520</div>
+          <div class="fm-k">蛋白質</div><div class="n">30</div><div class="on n">32</div>
+          <div class="fm-k">脂肪</div><div class="n dif">36</div><div class="on n dif">28</div>
+          <div class="fm-k">碳水</div><div class="n">40</div><div class="on n">34</div>
+          <div class="fm-k">來源</div><div>粗估</div><div class="on">官方標示</div>
+          <div class="fm-k">記過</div><div><span class="n dif">3</span> 次</div><div class="on"><span class="n dif">12</span> 次</div>
+          <div class="fm-k">別名</div><div class="mu">—</div><div class="on">大雞排、壯壯雞排</div>
+        </div>
+        <div class="fm-after fm-new">合併後只剩<b>雞排 · 壯壯</b>，搜炸雞排也找得到。</div>
+      </div>
+      <div class="fm-bar"><button class="pick-bar-btn" type="button">合併</button></div>
+    </div>
+  </div>
+
+  <!-- 甲 ④ -->
+  <div>
+    <div class="fm-gh">④ 確認</div>
+    <div class="fm-gd">一句話講完兩件事：紀錄的數字不變、之後拆不回來。預設焦點在取消。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>合併</h1></div>
+      <div class="fm-body">
+        <p class="fm-pick-hint">留哪一筆？點上面的名字</p>
+        <div class="fm-cmp">
+          <div class="hd"></div>
+          <div class="hd"><span class="r"><span class="fm-rd"></span><b>炸雞排</b></span><span>併進去</span></div>
+          <div class="hd on"><span class="r"><span class="fm-rd"></span><b>雞排</b></span><span>留這筆</span></div>
+          <div class="fm-k">店家</div><div class="mu">—</div><div class="on">壯壯</div>
+          <div class="fm-k">熱量</div><div class="n dif">610</div><div class="on n dif">520</div>
+          <div class="fm-k">蛋白質</div><div class="n">30</div><div class="on n">32</div>
+          <div class="fm-k">脂肪</div><div class="n dif">36</div><div class="on n dif">28</div>
+          <div class="fm-k">碳水</div><div class="n">40</div><div class="on n">34</div>
+          <div class="fm-k">來源</div><div>粗估</div><div class="on">官方標示</div>
+          <div class="fm-k">記過</div><div><span class="n dif">3</span> 次</div><div class="on"><span class="n dif">12</span> 次</div>
+        </div>
+      </div>
+      <div class="fm-bar"><button class="pick-bar-btn" type="button">合併</button></div>
+      <div class="fm-scrim" style="background:color-mix(in srgb, var(--ink) 30%, transparent)"></div>
+      <div class="tr-dialog fm-new" role="alertdialog">
+        <h2 class="tr-dialog-title">把炸雞排併進雞排？</h2>
+        <div class="tr-dialog-body"><p>記過的 3 次數字不變，但之後拆不回來。</p></div>
+        <div class="acts"><button type="button">取消</button><button type="button" class="ok">合併</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 甲 ⑤ -->
+  <div>
+    <div class="fm-gh">⑤ 合併後：5 秒復原</div>
+    <div class="fm-gd">回到食品庫，炸雞排那列不見了。底部的提示跟封存的復原同一顆。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-ph-txt">搜尋品名或店家</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">壯壯</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">520<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-box" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞胸餐盒</span><span class="sub"><span class="lib-cat-name">健康餐盒</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">420<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">減醣廚房</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-box" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞胸餐盒</span><span class="sub"><span class="lib-cat-name">健康餐盒</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">380<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">7-11 茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+      <div class="undo-pill-wrap fm-new" role="status"><button class="undo-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-undo" /></svg><span class="nm">已把炸雞排併進雞排・復原</span></button></div>
+    </div>
+  </div>
+</div>
+<h3 class="fm-h3" style="font-size:28px">乙-1 一次問一對</h3>
+<div class="fm-grid">
+
+  <!-- 乙-1 ① -->
+  <div>
+    <div class="fm-gh">① 搜「雞排」：三筆，只問一對</div>
+    <div class="fm-gd">先問炸雞排↔雞排。答完下一輪會問雞排便當↔雞排，按「不是」之後就不再問。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">雞排</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="fm-ask fm-new">
+          <p><b>炸雞排</b>跟<b>雞排</b>是同一樣？</p>
+          <div class="fm-acts2"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">壯壯</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">520<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">池上</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排便當</span><span class="sub"><span class="lib-cat-name">便當</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">880<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">炸雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">610<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 乙-1 ② -->
+  <div>
+    <div class="fm-gh">② 搜「茶葉蛋」：三筆都一樣，第一輪</div>
+    <div class="fm-gd">先問名字完全一樣的那對。問句上不標「還有幾對」：合了一對，剩下的對數會跟著變（三對變一對），數字會說錯。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">茶葉蛋</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="fm-ask col fm-new">
+          <p><b>茶葉蛋</b>跟<b>茶葉蛋 7-ELEVEN</b>是同一樣？</p>
+          <div class="fm-acts2"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">7-ELEVEN</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">7-11 茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">70<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 乙-1 ③ -->
+  <div>
+    <div class="fm-gh">③ 第二輪：問句原地換成剩下那對</div>
+    <div class="fm-gd">按「是同一樣」、表上確認後回到這裡：剩兩筆，問句換成下一對，同時底部有上一輪的 5 秒復原。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">茶葉蛋</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="fm-ask col fm-new">
+          <p><b>7-11 茶葉蛋</b>跟<b>茶葉蛋 7-ELEVEN</b>是同一樣？</p>
+          <div class="fm-acts2"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">是同一樣</button></div>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">7-ELEVEN</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-side" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">7-11 茶葉蛋</span><span class="sub"><span class="lib-cat-name">配菜</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">75<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+      <div class="undo-pill-wrap" role="status"><button class="undo-pill" type="button"><svg viewBox="0 0 24 24"><use href="#i-undo" /></svg><span class="nm">茶葉蛋就是茶葉蛋 7-ELEVEN・復原</span></button></div>
+    </div>
+  </div>
+</div>
+<h3 class="fm-h3" style="font-size:28px">乙-2 一次問一群、預設全勾</h3>
+<div class="fm-grid">
+
+  <!-- 乙-2 ① -->
+  <div>
+    <div class="fm-gh">① 搜「雞排」：問一整群</div>
+    <div class="fm-gd">三筆都標起來；「不是」＝這三個兩兩都記成不是。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">雞排</span></div></div>
+      <div class="tabrow"><button class="chip" aria-pressed="true">使用中</button><button class="chip">已封存</button><button class="chip lib-unverified">粗估</button></div>
+      <div class="fm-body">
+        <div class="fm-ask fm-new">
+          <p>這 <b>3</b> 個是同一樣？</p>
+          <div class="fm-acts2"><button class="row-pill" type="button">不是</button><button class="row-pill solid" type="button">看看</button></div>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">壯壯</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">520<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">池上</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排便當</span><span class="sub"><span class="lib-cat-name">便當</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">880<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row fm-paired"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">炸雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">610<small> 卡</small></span><svg class="lib-chev" viewBox="0 0 24 24"><use href="#i-chev" /></svg></button></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 乙-2 ② -->
+  <div>
+    <div class="fm-gh">② 勾哪幾個、照哪個算（預設全勾）</div>
+    <div class="fm-gd"><span class="fm-riskt">紅虛線＝風險</span>：雞排便當預設也勾著，沒拿掉就按「是同一樣」，便當的 2 次紀錄會算到雞排名下、拆不回來。句子會寫出「雞排便當…就是雞排」，是唯一的提醒。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>食品庫管理</h1></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">雞排</span></div></div>
+      <div class="fm-scrim"></div>
+      <div class="fm-sheet fm-new">
+        <div class="fm-grab"></div>
+        <p class="fm-say"><span class="fm-tok gone">炸雞排</span><span class="fm-sep">、</span><span class="fm-tok gone fm-risk">雞排便當 <small>池上</small></span><span class="fm-is">就是</span><span class="fm-tok stay">雞排 <small>壯壯</small></span></p>
+        <p class="fm-lbl">勾同一樣的</p>
+        <div class="fm-opts">
+          <div class="fm-opt on"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-nm"><b>雞排 · 壯壯</b><span><span class="fm-keep">以後照這個</span> · 記過 12 次</span></span><span class="fm-kc">520<small> 卡</small></span></div>
+          <div class="fm-opt"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-nm"><b>炸雞排</b><span>粗估 · 記過 3 次</span></span><span class="fm-kc">610<small> 卡</small></span><button class="row-pill" type="button">照這個</button></div>
+          <div class="fm-opt fm-risk"><span class="fm-cb on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span><span class="fm-nm"><b>雞排便當 · 池上</b><span>粗估 · 記過 2 次</span></span><span class="fm-kc">880<small> 卡</small></span><button class="row-pill" type="button">照這個</button></div>
+        </div>
+        <p class="fm-fine">之前記的數字都不變；合併後拆不回來。</p>
+        <div class="sheet-actions"><button class="cancel-btn" type="button">取消</button><button class="pick-bar-btn" type="button">是同一樣</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<h3 class="fm-h3" style="font-size:28px">丙 頂端選取</h3>
+<div class="fm-grid">
+
+  <!-- 丙 ① -->
+  <div>
+    <div class="fm-gh">① 選取：勾兩筆</div>
+    <div class="fm-gd">進選取後點列＝勾，不展開編輯。剛好兩筆時「合併」才能按。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>選了 2 樣</h1><button class="fm-txt-btn fm-new" type="button">完成</button></div>
+      <div class="search-wrap"><div class="search-box is-focus"><svg viewBox="0 0 24 24"><use href="#i-search" /></svg><span class="fm-qt">雞排</span></div></div>
+      <div class="fm-body">
+        <div class="lib-group">
+          <div class="lib-group-title">壯壯</div>
+          <ul class="lib-card">
+            <li class="lib-row is-sel"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag is-official"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg>官方</span></span></span><span class="lib-kcal">520<small> 卡</small></span><span class="fm-ck on fm-new"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">池上</div>
+          <ul class="lib-card">
+            <li class="lib-row"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">雞排便當</span><span class="sub"><span class="lib-cat-name">便當</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">880<small> 卡</small></span><span class="fm-ck"></span></button></div></li>
+          </ul>
+        </div>
+        <div class="lib-group">
+          <div class="lib-group-title">通用（不分店家）</div>
+          <ul class="lib-card">
+            <li class="lib-row is-sel"><div class="lib-row-main"><label class="lib-cat"><span class="ci"><svg class="ci-art" viewBox="0 0 48 48"><use href="#c-fast" /></svg></span></label>
+              <button class="lib-row-hit" type="button"><span class="nm-wrap"><span class="nm">炸雞排</span><span class="sub"><span class="lib-cat-name">速食</span><span class="src-tag">粗估</span></span></span><span class="lib-kcal">610<small> 卡</small></span><span class="fm-ck on"><svg viewBox="0 0 24 24"><use href="#i-ok" /></svg></span></button></div></li>
+          </ul>
+        </div>
+      </div>
+      <div class="fm-bar sel fm-new"><span class="fm-cnt">雞排、炸雞排</span><button class="pick-bar-btn" type="button">合併</button></div>
+    </div>
+  </div>
+
+  <!-- 丙 ② -->
+  <div>
+    <div class="fm-gh">② 留哪一筆</div>
+    <div class="fm-gd">兩張上下疊，比左右並排好讀長名字；不一樣的數字加粗。按合併→甲的 ④ 確認。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回設定"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>選了 2 樣</h1><button class="fm-txt-btn" type="button">完成</button></div>
+      <div class="fm-scrim"></div>
+      <div class="fm-sheet fm-new">
+        <div class="fm-grab"></div>
+        <p class="fm-say" style="font-size:var(--t-md);margin-bottom:var(--s-3)">留哪一筆？</p>
+        <div class="fm-opts">
+          <div class="fm-opt on" style="align-items:flex-start;padding:12px">
+            <span class="fm-rd" style="margin-top:2px"></span>
+            <span class="fm-nm"><b>雞排 · 壯壯</b><span>官方標示 · 記過 12 次</span><span>蛋白 32 · 脂肪 <b style="font-size:inherit;color:var(--ink)">28</b> · 碳水 34</span><span>別名：大雞排、壯壯雞排</span></span>
+            <span class="fm-kc">520<small> 卡</small></span>
+          </div>
+          <div class="fm-opt" style="align-items:flex-start;padding:12px">
+            <span class="fm-rd" style="margin-top:2px"></span>
+            <span class="fm-nm"><b>炸雞排</b><span>粗估 · 記過 3 次</span><span>蛋白 30 · 脂肪 <b style="font-size:inherit;color:var(--ink)">36</b> · 碳水 40</span><span>沒有別名</span></span>
+            <span class="fm-kc">610<small> 卡</small></span>
+          </div>
+        </div>
+        <p class="fm-also">沒留的那筆，名字會變成別名，搜得到。</p>
+        <div class="sheet-actions"><button class="cancel-btn" type="button">取消</button><button class="pick-bar-btn" type="button">合併</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<h3 class="fm-h3" style="font-size:28px">AI 清單「A ↔ B」寫法</h3>
+<div class="fm-grid">
+
+  <!-- AI ③ -->
+  <div>
+    <div class="fm-gh">③ 配對清單（甲、丙的寫法）</div>
+    <div class="fm-gd">一對一張：A、B、AI 的一句理由、兩顆鈕。不同店家的雞胸餐盒照理不會配；萬一配了，按「不一樣」那張消失、之後不再出。</div>
+    <div class="fm-ph">
+      <div class="lib-topbar"><button class="icon-btn" type="button" aria-label="返回食品庫"><svg viewBox="0 0 24 24"><use href="#i-back" /></svg></button><h1>AI 整理</h1></div>
+      <div class="fm-body">
+        <p class="fm-sect">3 對可能重複</p>
+        <div class="fm-pair">
+          <div class="fm-ab">
+            <div class="r"><span class="fm-nm"><b>炸雞排</b><span>粗估 · 記過 3 次</span></span><span class="fm-kc">610<small> 卡</small></span></div>
+            <div class="r"><span class="fm-nm"><b>雞排 <span class="shop">壯壯</span></b><span>官方 · 記過 12 次</span></span><span class="fm-kc">520<small> 卡</small></span></div>
+          </div>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是炸過的雞排，一筆是 AI 估計的</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不一樣</button><button class="row-pill solid" type="button">合併</button></div>
+        </div>
+        <div class="fm-pair">
+          <div class="fm-ab">
+            <div class="r"><span class="fm-nm"><b>7-11 茶葉蛋</b><span>粗估 · 記過 2 次</span></span><span class="fm-kc">75<small> 卡</small></span></div>
+            <div class="r"><span class="fm-nm"><b>茶葉蛋 <span class="shop">7-ELEVEN</span></b><span>官方 · 記過 9 次</span></span><span class="fm-kc">75<small> 卡</small></span></div>
+          </div>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>都是 7-11 的茶葉蛋，寫法不同</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不一樣</button><button class="row-pill solid" type="button">合併</button></div>
+        </div>
+        <div class="fm-pair">
+          <div class="fm-ab">
+            <div class="r"><span class="fm-nm"><b>雞胸餐盒 <span class="shop">壯壯</span></b><span>官方 · 記過 6 次</span></span><span class="fm-kc">420<small> 卡</small></span></div>
+            <div class="r"><span class="fm-nm"><b>雞胸餐盒 <span class="shop">減醣廚房</span></b><span>粗估 · 記過 4 次</span></span><span class="fm-kc">380<small> 卡</small></span></div>
+          </div>
+          <p class="fm-why"><svg class="fm-spark" viewBox="0 0 24 24"><use href="#i-spark" /></svg>名字一樣，但店家不同</p>
+          <div class="fm-pacts"><button class="row-pill" type="button">不一樣</button><button class="row-pill solid" type="button">合併</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+</body>
+</html>

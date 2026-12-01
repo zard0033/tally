@@ -1,21 +1,20 @@
 /* 餐建議第二版：候選一律是自己吃過的整餐（某一天某一餐的全部品項），差別只在怎麼挑——
-   晚餐在能算缺口時依缺口挑（gap），其他時候挑同類日最常吃的（frequent），沒有重複過才退回上一次（last）。
-   同類日＝平日對平日、假日對假日。純函式、不碰 DOM。規則與 AC 見 spec.md「C. 餐建議」的「第二版」。
+   晚餐在今天或明天、早午餐都記了時用幫我想的「最剛好」第一名（best，v2.173 起取代依缺口挑），其他時候挑同類日最常吃的（frequent），
+   沒有重複過才退回上一次（last）。同類日＝平日對平日、假日對假日。純函式、不碰 DOM。規則與 AC 見 spec.md「C. 餐建議」的「第二版」。
    第三版（午餐、晚餐）：跟「檢視日已記的其他餐＋前一天」重複的組往後排，當天其他餐出現過的店家整組拿掉。 */
 import type { IntakeRow, NewIntake } from './api'
 import { categoryOf, isMealType, type FoodCategory } from './categories'
 import { isWeekend, shiftDate } from './dates'
-import { num, sumIntake, type Goal } from './formulas'
+import { num, sumIntake } from './formulas'
+import { bestNeed, helpCandidates, mealCombos, otherMealAnchors, rankBest, type HelpPick } from './helpPick'
+import type { LogRecord } from './logFind'
+import { perServing, type MealFood } from './logMeal'
 import { MEALS, type MealKey } from './meals'
 import { suffixOf } from './portionMods'
 import { rowVendor } from './mealVendor'
 
 /** 回看天數，含第 28 天（D-28 是同一個星期幾）。 */
 export const REPEAT_LOOKBACK_DAYS = 28
-/** 蛋白質差這麼多以內算「達標」（spec 第二版第 3 步；設計決定，沒有文獻給容差數字）。 */
-export const PROTEIN_SLACK_G = 5
-/** 維持與增肌的熱量上限＝缺口 × 這個倍數；減重＝缺口本身。 */
-export const KCAL_CAP_RATIO = 1.1
 
 /** 回看查詢的一列。營養值是單份快照；foods 是 null＝食物已不存在。 */
 export interface RepeatSourceRow {
@@ -59,8 +58,8 @@ export interface RepeatItem {
   category: FoodCategory | null
 }
 
-/** gap＝依缺口挑（標「建議」）；frequent＝同類日出現 ≥ 2 次中最多次的（「常吃」）；last＝最近一個同類日（「上次」）。 */
-export type SuggestSource = 'gap' | 'frequent' | 'last'
+/** best＝幫我想「最剛好」的第一名（標「建議」，v2.173）；frequent＝同類日出現 ≥ 2 次中最多次的（「常吃」）；last＝最近一個同類日（「上次」）。 */
+export type SuggestSource = 'best' | 'frequent' | 'last'
 
 export interface RepeatSuggestion {
   sourceDate: string
@@ -69,22 +68,12 @@ export interface RepeatSuggestion {
   /** Σ kcal×qty，不捨入。 */
   kcal: number
   source: SuggestSource
-  /** 依缺口挑時超過熱量上限的卡數（已捨入、> 0）；沒超或不是 gap 是 null。 */
-  overKcal: number | null
-  /** 這一餐可以輪流換的候選數（gap 是排序後的全部，其他是 1）。 */
-  total: number
+  /** 最剛好超過今天剩的：熱量那格換成幫我想那張卡的理由（「超 N 卡」「超 N 卡、蛋白質差 N g」）；沒超或不是 best 是 null。 */
+  over: string | null
 }
 
-/** 今日頁與 sheet 吃的：每餐目前顯示的那一組。 */
+/** 今日頁吃的：每餐顯示的那一組。 */
 export type RepeatByMeal = Partial<Record<MealKey, RepeatSuggestion>>
-/** 每餐排好序的候選；frequent／last 只有一組。 */
-export type SuggestionsByMeal = Partial<Record<MealKey, RepeatSuggestion[]>>
-
-/** 依缺口挑需要的東西；App 在檢視日不是今天或明天、或目標還沒算出來時傳 null。 */
-export interface GapContext {
-  targets: { kcal: number; protein: number; fat: number; carb: number }
-  goal: Goal
-}
 
 /* 同批寫入的 created_at 相同，所以要靠 id。created_at 用字串比較，缺值排最前。 */
 function bySourceOrder(a: RepeatSourceRow, b: RepeatSourceRow): number {
@@ -106,13 +95,13 @@ interface DayCombo {
 }
 
 /* 回看窗內、檢視日之前、該餐別的每一天各成一組（新的在前）。食物已不存在的列略過，整天都略過就不算那天。 */
-function combosOf(rows: RepeatSourceRow[], viewDate: string, meal: MealKey, sameDayType: boolean): DayCombo[] {
+function combosOf(rows: RepeatSourceRow[], viewDate: string, meal: MealKey): DayCombo[] {
   const earliest = shiftDate(viewDate, -REPEAT_LOOKBACK_DAYS)
   const weekend = isWeekend(viewDate)
   const byDate = new Map<string, RepeatSourceRow[]>()
   for (const r of rows) {
     if (r.meal !== meal || r.eaten_on < earliest || r.eaten_on >= viewDate) continue
-    if (sameDayType && isWeekend(r.eaten_on) !== weekend) continue
+    if (isWeekend(r.eaten_on) !== weekend) continue
     byDate.set(r.eaten_on, [...(byDate.get(r.eaten_on) ?? []), r])
   }
   const combos: DayCombo[] = []
@@ -155,8 +144,8 @@ function dedupe(combos: DayCombo[]): { combo: DayCombo; count: number }[] {
   return [...seen.values()]
 }
 
-function toSuggestion(c: DayCombo, meal: MealKey, source: SuggestSource, overKcal: number | null, total: number): RepeatSuggestion {
-  return { sourceDate: c.date, meal, items: c.items, kcal: c.kcal, source, overKcal, total }
+function toSuggestion(c: DayCombo, meal: MealKey, source: SuggestSource): RepeatSuggestion {
+  return { sourceDate: c.date, meal, items: c.items, kcal: c.kcal, source, over: null }
 }
 
 /** 第三版的「最近吃過」：只套用午餐與晚餐（早餐固定是使用者要的，點心不套用）。 */
@@ -209,7 +198,7 @@ export function suggestRepeat(
   meal: MealKey,
   recent: RecentMeals | null = null,
 ): RepeatSuggestion | null {
-  let combos = combosOf(rows, viewDate, meal, true)
+  let combos = combosOf(rows, viewDate, meal)
   if (recent) combos = combos.filter((c) => !sameVendor(c, recent))
   if (combos.length === 0) return null
   const fresh = recent ? combos.filter((c) => !isRepeat(c, recent)) : combos
@@ -217,82 +206,72 @@ export function suggestRepeat(
   const pool = fresh.length > 0 ? fresh : combos
   // dedupe 保留第一次出現（＝最近）的順序，所以 reduce 取「嚴格更多」就是同次數取較近
   const best = dedupe(pool).reduce((a, b) => (b.count > a.count ? b : a))
-  return best.count >= 2 ? toSuggestion(best.combo, meal, 'frequent', null, 1) : toSuggestion(pool[0], meal, 'last', null, 1)
+  return best.count >= 2 ? toSuggestion(best.combo, meal, 'frequent') : toSuggestion(pool[0], meal, 'last')
 }
 
-/* 克數比較先捨到 0.1 g：已吃與份量相乘是浮點數，剛好補滿缺口的那組會差 1e-15 被當成超出。 */
-const round1 = (v: number) => Math.round(v * 10) / 10
-const overG = (value: number, gap: number) => Math.max(0, round1(value - gap))
+/** 晚餐交給幫我想「最剛好」的條件（v2.173；出現條件同舊的依缺口挑）：今天或明天、早餐與午餐都有記、晚餐還沒記。
+ *  這時晚餐不出常吃／上次，挑不到（缺口 ≤ 0、沒有吃過的整餐）就整格不出。 */
+export function dinnerByBest(dayRows: readonly { meal: MealKey }[], plannable: boolean): boolean {
+  const has = (m: MealKey) => dayRows.some((r) => r.meal === m)
+  return plannable && has('breakfast') && has('lunch') && !has('dinner')
+}
 
-/** 依缺口挑的排序（spec 第二版六步）。回傳排好的全部候選；熱量缺口 ≤ 0 或沒有候選回空陣列。
- *  有 recent（第三版）時：同店家的組拿掉；第 1 步之後插一步「熱量在上限內的組，沒重複的排前面」。 */
-export function suggestByGap(
-  rows: RepeatSourceRow[],
+/**
+ * 今日頁晚餐那條（v2.173）：幫我想「最剛好」的第一名，輸入跟記一筆的幫我想一樣——records 是記一筆撈的同一份近 60 天紀錄（listRecentIntake）、
+ * foodOf 是食品庫（數字照現在那筆算）、候選照 helpPick.helpCandidates（這一餐還是空的；當天別餐是 dayRows）、門檻是 helpPick.bestNeed。
+ * 還能吃的（bestNeed.room）≤ 0 不出。
+ * 超過今天剩的：熱量那格照幫我想的理由寫。
+ */
+export function bestDinner(
+  records: readonly LogRecord[],
   viewDate: string,
-  meal: MealKey,
-  eaten: { kcal: number; protein: number; fat: number; carb: number },
-  ctx: GapContext,
-  recent: RecentMeals | null = null,
-): RepeatSuggestion[] {
-  // 缺口＝round(目標) − 已吃，與營養素條的「差 N」同一算法；這裡不捨入結果，比較時才不會兩組同分
-  const gap = {
-    kcal: Math.round(ctx.targets.kcal) - eaten.kcal,
-    protein: Math.round(ctx.targets.protein) - eaten.protein,
-    fat: Math.round(ctx.targets.fat) - eaten.fat,
-    carb: Math.round(ctx.targets.carb) - eaten.carb,
+  dayRows: IntakeRow[],
+  foodOf: (id: number) => MealFood | undefined,
+  targets: { kcal: number; protein: number },
+  weightKg: number | null,
+): RepeatSuggestion | null {
+  const need = bestNeed(targets, sumIntake(dayRows), { kcal: 0, protein: 0 }, weightKg)
+  if (!(need.room > 0)) return null
+  const { combos } = helpCandidates(mealCombos(records, 'dinner', viewDate, foodOf), new Set(), [], otherMealAnchors(dayRows, 'dinner'))
+  const top = rankBest(combos, need.room, need.protein)[0]
+  return top ? bestSuggestion(top, 'dinner', need.room) : null
+}
+
+/** 幫我想的一組 → 今日頁那條：數字照食品庫現在那筆（同「就吃這個」加進記一筆再加入寫的），品名、店家、份量、微調照最近那次。 */
+function bestSuggestion(p: HelpPick, meal: MealKey, room: number): RepeatSuggestion {
+  const c = p.combo
+  return {
+    sourceDate: c.date,
+    meal,
+    items: c.rows.map((r) => ({
+      food_id: r.food.id,
+      qty: r.qty,
+      ...perServing(r.food, r.mods),
+      name: r.name,
+      label: (r.name ?? r.food.name) + suffixOf(r.mods, r.food),
+      mods: r.mods,
+      vendor: r.vendor ?? r.food.vendor,
+      intakeVendor: r.vendor,
+      archived: false,
+      category: categoryOf(r.food.category),
+    })),
+    kcal: c.kcal,
+    source: 'best',
+    over: Math.round(c.kcal - room) > 0 ? p.reason : null,
   }
-  if (!(gap.kcal > 0)) return []
-  const cap = ctx.goal === 'cut' ? gap.kcal : gap.kcal * KCAL_CAP_RATIO
-  const candidates = dedupe(combosOf(rows, viewDate, meal, false)).filter(({ combo }) => !recent || !sameVendor(combo, recent))
-  const scored = candidates.map(({ combo, count }) => {
-    const over = Math.round(combo.kcal - cap)
-    return {
-      combo,
-      count,
-      repeat: recent !== null && isRepeat(combo, recent),
-      kcalOver: over > 0 ? over : 0,
-      // 脂肪、碳水超出的部分換算成熱量相加（9／4），超一點點總比超很多好
-      macroOver: overG(combo.fat, gap.fat) * 9 + overG(combo.carb, gap.carb) * 4,
-      proteinOk: round1(combo.protein - gap.protein + PROTEIN_SLACK_G) >= 0,
-    }
-  })
-  scored.sort(
-    (a, b) =>
-      a.kcalOver - b.kcalOver ||
-      // 只在上限內比：全部都超過上限時排序與第二版相同（spec 第三版）
-      (a.kcalOver === 0 && b.kcalOver === 0 ? Number(a.repeat) - Number(b.repeat) : 0) ||
-      a.macroOver - b.macroOver ||
-      Number(b.proteinOk) - Number(a.proteinOk) ||
-      (a.proteinOk ? 0 : b.combo.protein - a.combo.protein) ||
-      b.count - a.count ||
-      Math.abs(gap.carb - a.combo.carb) - Math.abs(gap.carb - b.combo.carb) ||
-      a.combo.fat - b.combo.fat ||
-      (a.combo.date < b.combo.date ? 1 : a.combo.date > b.combo.date ? -1 : 0),
-  )
-  return scored.map((s) => toSuggestion(s.combo, meal, 'gap', s.kcalOver > 0 ? s.kcalOver : null, scored.length))
 }
 
-/** 每餐的候選：該餐已有紀錄就不給；資料還沒到（任一 null）回空物件。
- *  晚餐在 ctx 有值、早餐與午餐都有紀錄時依缺口挑，此時挑不到就整格不出，不退回常吃（常吃會超過缺口）。 */
-export function suggestMeals(
-  rows: RepeatSourceRow[] | null,
-  viewDate: string,
-  dayRows: IntakeRow[] | null,
-  ctx: GapContext | null,
-): SuggestionsByMeal {
+/** 每餐的建議：該餐已有紀錄就不給；資料還沒到（任一 null）回空物件。
+ *  晚餐在 dinnerByBest 時不在這裡挑（App 用 bestDinner），也不退回常吃。 */
+export function suggestMeals(rows: RepeatSourceRow[] | null, viewDate: string, dayRows: IntakeRow[] | null, plannable: boolean): RepeatByMeal {
   if (rows === null || dayRows === null) return {}
   const has = (m: MealKey) => dayRows.some((r) => r.meal === m)
-  const byMeal: SuggestionsByMeal = {}
+  const byMeal: RepeatByMeal = {}
   for (const { key } of MEALS) {
-    if (has(key)) continue
+    if (has(key) || (key === 'dinner' && dinnerByBest(dayRows, plannable))) continue
     const recent = AVOID_REPEAT_MEALS.includes(key) ? recentMeals(rows, viewDate, dayRows, key) : null
-    if (key === 'dinner' && ctx && has('breakfast') && has('lunch')) {
-      const ranked = suggestByGap(rows, viewDate, key, sumIntake(dayRows), ctx, recent)
-      if (ranked.length > 0) byMeal[key] = ranked
-      continue
-    }
     const suggestion = suggestRepeat(rows, viewDate, key, recent)
-    if (suggestion) byMeal[key] = [suggestion]
+    if (suggestion) byMeal[key] = suggestion
   }
   return byMeal
 }

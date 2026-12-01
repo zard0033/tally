@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import type { IntakeRow } from './api'
+import type { Food, IntakeRow } from './api'
 import { isWeekend } from './dates'
 import { macroGap } from './formulas'
+import { bestNeed, mealCombos, rankBest } from './helpPick'
+import type { LogRecord } from './logFind'
 import {
+  bestDinner,
+  dinnerByBest,
   recentMeals,
   repeatToIntake,
-  suggestByGap,
   suggestLabel,
   suggestMeals,
   suggestRepeat,
-  type GapContext,
   type RepeatSourceRow,
   type RepeatSuggestion,
 } from './mealSuggest'
@@ -82,7 +84,7 @@ describe('suggestRepeat 常吃與上次（2026-11-04 週三）', () => {
       row('2026-10-28', OATS),
     ]
     const s = suggestRepeat(rows, '2026-11-04', 'breakfast')!
-    expect(s).toMatchObject({ source: 'frequent', sourceDate: '2026-11-02', overKcal: null, total: 1 })
+    expect(s).toMatchObject({ source: 'frequent', sourceDate: '2026-11-02', over: null })
     expect(s.items[0]).toMatchObject({ food_id: 31, qty: 2 })
   })
 
@@ -113,130 +115,73 @@ describe('suggestRepeat 常吃與上次（2026-11-04 週三）', () => {
   })
 })
 
-/* 依缺口挑：一組＝一天的晚餐，預期值手算。目標 1778／137／65／163（DESIGN 樣張的數字）。 */
-describe('suggestByGap', () => {
-  const VIEW = '2026-11-04'
-  const TARGETS = { kcal: 1778, protein: 137, fat: 65, carb: 163 }
-  const cut: GapContext = { targets: TARGETS, goal: 'cut' }
-  let fid = 100
-  /** 一種晚餐（單一食物），在指定日子各吃一次。 */
-  function meal(dates: string[], n: { kcal: number; protein: number; fat: number; carb: number }, name = `餐${fid}`) {
-    const food_id = fid++
-    return dates.map((d) => row(d, { meal: 'dinner', food_id, ...n, foods: { name, vendor: null, archived: false, category: null } }))
-  }
-  const names = (s: RepeatSuggestion[]) => s.map((x) => x.items[0].label)
-  // 已吃 1258／97／47／118 ⇒ 缺口 520／40／18／45
-  const EATEN = { kcal: 1258, protein: 97, fat: 47, carb: 118 }
+/* 晚餐依缺口（v2.173 起）：幫我想「最剛好」的第一名。輸入跟記一筆的幫我想一樣（近 60 天紀錄、食品庫現在的數字、bestNeed）。
+   目標 1850／120、體重 65 kg（每餐蛋白質 26～35.75）；今天早午餐 480＋720＝1200、蛋白質 20 → 晚餐還能吃 650、要補 35.75 g。 */
+describe('bestDinner', () => {
+  const VIEW = '2026-11-26'
+  const TARGETS = { kcal: 1850, protein: 120 }
+  const f = (id: number, name: string, kcal: number, protein: number, extra: Partial<Food> = {}): Food => ({
+    id, name, vendor: null, kcal, protein, fat: 5, carb: 30, category: null, aliases: [], archived: false, category_manual: false, verified: true, ...extra,
+  })
+  const LIB = [f(11, '雞胸餐盒', 380, 40, { vendor: '壯壯', category: '健康餐盒' }), f(25, '茶葉蛋', 70, 7), f(24, '炸排骨便當', 820, 30), f(31, '鹹酥雞', 900, 40), f(40, '拿鐵', 150, 8, { category: '飲料' })]
+  const foodOf = (id: number) => LIB.find((x) => x.id === id)
+  const rec = (eaten_on: string, food_id: number, over: Partial<LogRecord> = {}): LogRecord => ({ eaten_on, meal: 'dinner', food_id, qty: 1, mods: [], name: null, vendor: null, ...over })
+  // 由新到舊（listRecentIntake 的順序）：雞胸餐盒＋茶葉蛋 ×2 吃過兩次、炸排骨便當一次、鹹酥雞一次
+  const HIST = [rec('2026-11-25', 25, { qty: 2 }), rec('2026-11-25', 11), rec('2026-11-24', 25), rec('2026-11-24', 11), rec('2026-11-22', 24), rec('2026-11-20', 31)]
+  const day = (kcal: number[], protein = 10): IntakeRow[] =>
+    kcal.map((k, i) => ({ id: i + 1, meal: i === 0 ? 'breakfast' : 'lunch', qty: 1, kcal: k, protein, fat: 5, carb: 20, name: null, mods: [], vendor: null, food_id: 900 + i, foods: null }))
 
-  it('使用者的例子：雞腿便當勝過蛋白質更高但脂肪超標的麥當勞', () => {
-    const rows = [
-      ...meal(['2026-11-03', '2026-10-27', '2026-10-20'], { kcal: 470, protein: 50, fat: 13, carb: 33 }, '雞胸餐盒'),
-      ...meal(['2026-11-02', '2026-10-26'], { kcal: 510, protein: 38, fat: 17, carb: 44 }, '雞腿便當'),
-      ...meal(['2026-11-01', '2026-10-31', '2026-10-25', '2026-10-24'], { kcal: 500, protein: 42, fat: 24, carb: 40 }, '麥當勞'),
-    ]
-    const ranked = suggestByGap(rows, VIEW, 'dinner', EATEN, cut)
-    expect(names(ranked)).toEqual(['雞胸餐盒', '雞腿便當', '麥當勞'])
-    expect(ranked.map((s) => s.total)).toEqual([3, 3, 3])
-    expect(ranked.every((s) => s.source === 'gap' && s.overKcal === null)).toBe(true)
-    // 只有麥當勞與雞腿便當時，麥當勞脂肪超 6 g 排後面
-    expect(names(suggestByGap(rows.filter((r) => r.foods?.name !== '雞胸餐盒'), VIEW, 'dinner', EATEN, cut))).toEqual(['雞腿便當', '麥當勞'])
+  it('＝幫我想最剛好的第一名：同一份紀錄、同一個門檻算出來的同一組', () => {
+    const rows = day([480, 720])
+    const s = bestDinner(HIST, VIEW, rows, foodOf, TARGETS, 65)!
+    const need = bestNeed(TARGETS, { kcal: 1200, protein: 20 }, { kcal: 0, protein: 0 }, 65)
+    const top = rankBest(mealCombos(HIST, 'dinner', VIEW, foodOf), need.room, need.protein)[0]
+    expect(need).toEqual({ room: 650, protein: 35.75 })
+    expect(s.items.map((i) => i.food_id)).toEqual(top.combo.rows.map((r) => r.food.id))
+    expect(s).toMatchObject({ source: 'best', meal: 'dinner', sourceDate: '2026-11-25', kcal: 520, over: null })
+    expect(suggestLabel(s)).toBe('雞胸餐盒・茶葉蛋 ×2')
   })
 
-  it('熱量全都超過上限：超最少的排前面，回傳超出卡數', () => {
-    // 已吃 1458 ⇒ 缺口 320
-    const eaten = { kcal: 1458, protein: 107, fat: 55, carb: 135 }
-    const rows = [
-      ...meal(['2026-11-03'], { kcal: 510, protein: 38, fat: 17, carb: 44 }, '510'),
-      ...meal(['2026-11-02'], { kcal: 470, protein: 50, fat: 13, carb: 33 }, '470'),
-      ...meal(['2026-11-01'], { kcal: 500, protein: 42, fat: 24, carb: 40 }, '500'),
-    ]
-    const ranked = suggestByGap(rows, VIEW, 'dinner', eaten, cut)
-    expect(names(ranked)).toEqual(['470', '500', '510'])
-    expect(ranked.map((s) => s.overKcal)).toEqual([150, 180, 190])
+  it('寫入照食品庫現在的數字（同「就吃這個」）：份量、微調、紀錄記的品名與店家照最近那次', () => {
+    const hist = [rec('2026-11-25', 11, { qty: 2, mods: ['main:egg'], name: '雞胸餐盒加蛋', vendor: '健身餐' })]
+    const s = bestDinner(hist, VIEW, day([480, 300]), foodOf, TARGETS, 65)!
+    // 食品庫 380／40／5／30 加一顆蛋 79／7.7／5.1／0.9
+    expect(repeatToIntake(s, VIEW)).toEqual([
+      { eaten_on: VIEW, meal: 'dinner', food_id: 11, qty: 2, kcal: 459, protein: 47.7, fat: 10.1, carb: 30.9, name: '雞胸餐盒加蛋', mods: ['main:egg'], vendor: '健身餐' },
+    ])
+    expect(s.items[0]).toMatchObject({ vendor: '健身餐', category: '健康餐盒' })
+    expect(suggestLabel(s)).toBe('雞胸餐盒加蛋（＋蛋） ×2')
   })
 
-  it('上限內的永遠排在超過的前面，即使超過的蛋白質高很多', () => {
-    const rows = [
-      ...meal(['2026-11-03'], { kcal: 530, protein: 90, fat: 5, carb: 20 }, '超'),
-      ...meal(['2026-11-02'], { kcal: 300, protein: 10, fat: 5, carb: 20 }, '內'),
-    ]
-    expect(names(suggestByGap(rows, VIEW, 'dinner', EATEN, cut))).toEqual(['內', '超'])
+  it('超過今天剩的：熱量那格照幫我想的理由寫（超 N 卡、蛋白質差 N g）', () => {
+    // 早午餐 1600：還能吃 250。雞胸餐盒組 520 超 270；其他也都超，蛋白質都不夠的只有炸排骨
+    const s = bestDinner(HIST, VIEW, day([800, 800]), foodOf, TARGETS, 65)!
+    expect(s.over).toBe('超 270 卡')
+    const onlyPork = bestDinner([rec('2026-11-22', 24)], VIEW, day([800, 800]), foodOf, TARGETS, 65)!
+    expect(onlyPork.over).toBe('超 570 卡、蛋白質差 6 g')
+    // 沒超、只有蛋白質差：照寫熱量
+    expect(bestDinner([rec('2026-11-22', 24)], VIEW, day([480, 300]), foodOf, TARGETS, 65)!.over).toBeNull()
   })
 
-  it('熱量上限：減重＝缺口，維持與增肌＝缺口 × 1.1', () => {
-    const rows = meal(['2026-11-03'], { kcal: 560, protein: 40, fat: 10, carb: 30 })
-    expect(suggestByGap(rows, VIEW, 'dinner', EATEN, cut)[0].overKcal).toBe(40)
-    // 520 × 1.1 = 572
-    expect(suggestByGap(rows, VIEW, 'dinner', EATEN, { targets: TARGETS, goal: 'maintain' })[0].overKcal).toBeNull()
-    expect(suggestByGap(rows, VIEW, 'dinner', EATEN, { targets: TARGETS, goal: 'bulk' })[0].overKcal).toBeNull()
-    const big = meal(['2026-11-03'], { kcal: 600, protein: 40, fat: 10, carb: 30 })
-    expect(suggestByGap(big, VIEW, 'dinner', EATEN, { targets: TARGETS, goal: 'bulk' })[0].overKcal).toBe(28)
+  it('跟幫我想同一套候選：午餐在壯壯吃了正餐，晚餐不推壯壯的雞胸餐盒組（避開當天別餐吃過的店）', () => {
+    const rows = day([480, 720])
+    rows[1] = { ...rows[1], foods: { name: '牛肉餐盒', vendor: '壯壯', category: '健康餐盒' } }
+    expect(bestDinner(HIST, VIEW, rows, foodOf, TARGETS, 65)!.items.map((i) => i.food_id)).not.toContain(11)
+    // 對照：午餐記成別家就照推
+    rows[1] = { ...rows[1], vendor: '別家' }
+    expect(bestDinner(HIST, VIEW, rows, foodOf, TARGETS, 65)!.items.map((i) => i.food_id)).toEqual([11, 25])
   })
 
-  it('脂肪碳水都超：換算熱量超出最少的排前面（脂 ×9、碳 ×4）', () => {
-    const rows = [
-      ...meal(['2026-11-03'], { kcal: 400, protein: 40, fat: 20, carb: 40 }, '脂超2'), // 2×9 = 18
-      ...meal(['2026-11-02'], { kcal: 400, protein: 40, fat: 10, carb: 49 }, '碳超4'), // 4×4 = 16
-    ]
-    expect(names(suggestByGap(rows, VIEW, 'dinner', EATEN, cut))).toEqual(['碳超4', '脂超2'])
+  it('還能吃的照 bestNeed 取整（同幫我想頂端那個數）：取整後是 0 就不出', () => {
+    // 目標 1849.6、已吃 1849.4：round(目標) − 已吃 ＝ 0.6，但還能吃 round(0.2) ＝ 0
+    expect(bestDinner(HIST, VIEW, day([900, 949.4]), foodOf, { kcal: 1849.6, protein: 120 }, 65)).toBeNull()
+    expect(bestDinner(HIST, VIEW, day([900, 948.9]), foodOf, { kcal: 1849.6, protein: 120 }, 65)).not.toBeNull()
   })
 
-  it('蛋白質差 5 g 內算達標、彼此同分；都沒達標時蛋白質多的優先', () => {
-    const okLow = meal(['2026-11-03', '2026-11-02'], { kcal: 400, protein: 35, fat: 10, carb: 30 }, '35g兩次')
-    const okHigh = meal(['2026-11-01'], { kcal: 400, protein: 60, fat: 10, carb: 30 }, '60g一次')
-    const short = meal(['2026-10-31', '2026-10-30', '2026-10-29'], { kcal: 400, protein: 34, fat: 10, carb: 30 }, '34g三次')
-    // 35 與 60 都達標 ⇒ 同分，比次數；34 沒達標，次數再多也排後面
-    expect(names(suggestByGap([...okHigh, ...okLow, ...short], VIEW, 'dinner', EATEN, cut))).toEqual(['35g兩次', '60g一次', '34g三次'])
-    const a = meal(['2026-11-03', '2026-11-02'], { kcal: 400, protein: 20, fat: 10, carb: 30 }, '20g')
-    const b = meal(['2026-11-01'], { kcal: 400, protein: 30, fat: 10, carb: 30 }, '30g')
-    expect(names(suggestByGap([...a, ...b], VIEW, 'dinner', EATEN, cut))).toEqual(['30g', '20g'])
-  })
-
-  it('再同分：碳水越接近補滿越好，再來脂肪低的，最後比較近的', () => {
-    const carb = [
-      ...meal(['2026-11-03'], { kcal: 400, protein: 40, fat: 10, carb: 30 }, '碳30'),
-      ...meal(['2026-11-02'], { kcal: 400, protein: 40, fat: 10, carb: 44 }, '碳44'),
-    ]
-    expect(names(suggestByGap(carb, VIEW, 'dinner', EATEN, cut))).toEqual(['碳44', '碳30'])
-    const fat = [
-      ...meal(['2026-11-03'], { kcal: 400, protein: 40, fat: 15, carb: 40 }, '脂15'),
-      ...meal(['2026-11-02'], { kcal: 400, protein: 40, fat: 9, carb: 40 }, '脂9'),
-    ]
-    expect(names(suggestByGap(fat, VIEW, 'dinner', EATEN, cut))).toEqual(['脂9', '脂15'])
-    const tie = [
-      ...meal(['2026-11-01'], { kcal: 400, protein: 40, fat: 10, carb: 40 }, '舊'),
-      ...meal(['2026-11-03'], { kcal: 400, protein: 40, fat: 10, carb: 40 }, '新'),
-    ]
-    expect(names(suggestByGap(tie, VIEW, 'dinner', EATEN, cut))).toEqual(['新', '舊'])
-  })
-
-  it('不分平日假日、同一組只算一個候選、份量照最近那次', () => {
-    const food = { food_id: 99, foods: { name: '週末便當', vendor: null, archived: false, category: null }, kcal: 200, protein: 40, fat: 5, carb: 20 }
-    const rows = [row('2026-11-01', { ...food, meal: 'dinner', qty: 2 }), row('2026-10-25', { ...food, meal: 'dinner', qty: 1 })]
-    const ranked = suggestByGap(rows, VIEW, 'dinner', EATEN, cut)
-    expect(ranked).toHaveLength(1)
-    expect(ranked[0]).toMatchObject({ sourceDate: '2026-11-01', kcal: 400, total: 1 })
-  })
-
-  it('剛好補滿脂肪缺口不算超出：浮點誤差不能讓它輸', () => {
-    // 已吃脂肪 64.7 ⇒ 缺口 65−64.7＝0.29999999999999716；那組兩樣各 0.1、0.2 g 加起來是 0.30000000000000004，
-    // 直接相減會「超出」2.9e-15 g（node 實算）。捨到 0.1 g 後是 0
-    const eaten = { kcal: 1258, protein: 97, fat: 64.7, carb: 118 }
-    const food = (food_id: number, name: string, fat: number, carb: number) =>
-      row('2026-11-03', { meal: 'dinner', food_id, kcal: 250, protein: 20, fat, carb, foods: { name, vendor: null, archived: false, category: null } })
-    const rows = [
-      food(901, '剛好補滿', 0.1, 20),
-      food(902, '剛好補滿二', 0.2, 20),
-      ...meal(['2026-11-02'], { kcal: 500, protein: 40, fat: 0.1, carb: 10 }, '碳水少'),
-    ]
-    // 兩組都沒超 ⇒ 比到碳水，剛好補滿那組碳水 40 比較接近缺口 45
-    expect(names(suggestByGap(rows, VIEW, 'dinner', eaten, cut))).toEqual(['剛好補滿', '碳水少'])
-  })
-
-  it('熱量缺口 ≤ 0：沒有候選', () => {
-    const rows = meal(['2026-11-03'], { kcal: 100, protein: 10, fat: 1, carb: 1 })
-    expect(suggestByGap(rows, VIEW, 'dinner', { ...EATEN, kcal: 1778 }, cut)).toEqual([])
-    expect(suggestByGap(rows, VIEW, 'dinner', { ...EATEN, kcal: 1900 }, cut)).toEqual([])
+  it('熱量缺口 ≤ 0、沒有吃過的整餐：不出', () => {
+    expect(bestDinner(HIST, VIEW, day([925, 925]), foodOf, TARGETS, 65)).toBeNull()
+    expect(bestDinner(HIST, VIEW, day([925, 924]), foodOf, TARGETS, 65)).not.toBeNull()
+    expect(bestDinner([], VIEW, day([480, 720]), foodOf, TARGETS, 65)).toBeNull()
   })
 })
 
@@ -323,33 +268,29 @@ describe('suggestLabel', () => {
 describe('suggestMeals', () => {
   const rows = [row('2026-11-03'), row('2026-11-03', { meal: 'dinner', kcal: 400, protein: 40, fat: 5, carb: 20 })]
   const dayRow = (meal: IntakeRow['meal'], kcal = 120): IntakeRow => ({ id: nextId++, meal, qty: 1, kcal, protein: 24, fat: 1.5, carb: 2, name: null, mods: [], vendor: null, food_id: 13, foods: null })
-  const ctx: GapContext = { targets: { kcal: 1778, protein: 137, fat: 65, carb: 163 }, goal: 'cut' }
 
   it('該餐已有紀錄就不給，其他餐照給', () => {
-    const byMeal = suggestMeals(rows, '2026-11-04', [dayRow('breakfast')], ctx)
+    const byMeal = suggestMeals(rows, '2026-11-04', [dayRow('breakfast')], true)
     expect(byMeal.breakfast).toBeUndefined()
-    expect(byMeal.dinner?.[0]).toMatchObject({ sourceDate: '2026-11-03', source: 'last' })
+    expect(byMeal.dinner).toMatchObject({ sourceDate: '2026-11-03', source: 'last' })
     expect(byMeal.lunch).toBeUndefined()
   })
 
-  it('晚餐依缺口挑要三個條件：有 ctx、早餐與午餐都有紀錄', () => {
+  it('晚餐交給最剛好（v2.173）要三個條件：今天或明天、早餐與午餐都有紀錄；這時晚餐不出常吃／上次', () => {
     const both = [dayRow('breakfast'), dayRow('lunch')]
-    expect(suggestMeals(rows, '2026-11-04', both, ctx).dinner?.[0].source).toBe('gap')
-    expect(suggestMeals(rows, '2026-11-04', both, null).dinner?.[0].source).toBe('last')
-    expect(suggestMeals(rows, '2026-11-04', [dayRow('breakfast')], ctx).dinner?.[0].source).toBe('last')
-    expect(suggestMeals(rows, '2026-11-04', [dayRow('lunch')], ctx).dinner?.[0].source).toBe('last')
+    expect(suggestMeals(rows, '2026-11-04', both, true).dinner).toBeUndefined()
+    expect(suggestMeals(rows, '2026-11-04', both, false).dinner?.source).toBe('last')
+    expect(suggestMeals(rows, '2026-11-04', [dayRow('breakfast')], true).dinner?.source).toBe('last')
+    expect(suggestMeals(rows, '2026-11-04', [dayRow('lunch')], true).dinner?.source).toBe('last')
     // 點心不算條件，有了也不影響
-    expect(suggestMeals(rows, '2026-11-04', [...both, dayRow('snack')], ctx).dinner?.[0].source).toBe('gap')
-  })
-
-  it('依缺口挑但熱量缺口 ≤ 0：晚餐整格不出，不退回常吃', () => {
-    const full = [dayRow('breakfast', 900), dayRow('lunch', 900)]
-    expect(suggestMeals(rows, '2026-11-04', full, ctx).dinner).toBeUndefined()
+    expect(dinnerByBest([...both, dayRow('snack')], true)).toBe(true)
+    expect(dinnerByBest([...both, dayRow('dinner')], true)).toBe(false)
+    expect(dinnerByBest(both, false)).toBe(false)
   })
 
   it('任一資料還沒到回空物件', () => {
-    expect(suggestMeals(null, '2026-11-04', [], ctx)).toEqual({})
-    expect(suggestMeals(rows, '2026-11-04', null, ctx)).toEqual({})
+    expect(suggestMeals(null, '2026-11-04', [], true)).toEqual({})
+    expect(suggestMeals(rows, '2026-11-04', null, true)).toEqual({})
   })
 })
 
@@ -457,17 +398,17 @@ describe('第三版：避開重複', () => {
       const FRIED = food(231, '炸雞', '日光食堂', '速食')
       const at = (v: string | null) => ate('2026-10-30', 'dinner', [GEN]).map((r) => ({ ...r, vendor: v }))
       const lunch = [today('lunch', FRIED)]
-      expect(suggestMeals(at('日光食堂'), VIEW, lunch, null).dinner).toBeUndefined()
-      const s = suggestMeals(at('楓之味'), VIEW, lunch, null).dinner![0]
+      expect(suggestMeals(at('日光食堂'), VIEW, lunch, false).dinner).toBeUndefined()
+      const s = suggestMeals(at('楓之味'), VIEW, lunch, false).dinner!
       expect(s.items[0]).toMatchObject({ vendor: '楓之味', intakeVendor: '楓之味' })
       expect(repeatToIntake(s, VIEW)[0].vendor).toBe('楓之味')
     })
 
     it('食物本身有店家、紀錄記了別家（v2.167：打「全家 茶葉蛋」）：顯示與寫回都照紀錄的；沒記就不帶', () => {
-      const s = suggestMeals(ate('2026-10-30', 'dinner', [CHICKEN]).map((r) => ({ ...r, vendor: '全家' })), VIEW, [], null).dinner![0]
+      const s = suggestMeals(ate('2026-10-30', 'dinner', [CHICKEN]).map((r) => ({ ...r, vendor: '全家' })), VIEW, [], false).dinner!
       expect(s.items[0]).toMatchObject({ vendor: '全家', intakeVendor: '全家' })
       expect(repeatToIntake(s, VIEW)[0].vendor).toBe('全家')
-      const plain = suggestMeals(ate('2026-10-30', 'dinner', [CHICKEN]), VIEW, [], null).dinner![0]
+      const plain = suggestMeals(ate('2026-10-30', 'dinner', [CHICKEN]), VIEW, [], false).dinner!
       expect(plain.items[0]).toMatchObject({ vendor: '便當店', intakeVendor: null })
       expect(repeatToIntake(plain, VIEW)[0]).not.toHaveProperty('vendor')
     })
@@ -477,20 +418,20 @@ describe('第三版：避開重複', () => {
     it('中午燒臘：最常吃的燒臘便當跟午餐同類型，改出下一個沒重複的雞腿便當', () => {
       const rows = [...days(['2026-10-28', '2026-10-27', '2026-10-26'], 'dinner', [ROAST_B]), ...days(['2026-10-30', '2026-10-29'], 'dinner', [CHICKEN])]
       expect(label(suggestRepeat(rows, VIEW, 'dinner')), '對照：沒有避開時是燒臘便當').toBe('燒臘便當')
-      const s = suggestMeals(rows, VIEW, [today('lunch', ROAST_A)], null).dinner![0]
+      const s = suggestMeals(rows, VIEW, [today('lunch', ROAST_A)], false).dinner!
       expect(s).toMatchObject({ source: 'frequent', sourceDate: '2026-10-30' })
       expect(label(s)).toBe('雞腿便當')
     })
 
     it('沒重複的組都沒出現 2 次：最近一個沒重複的同類日，標「上次」', () => {
       const rows = [...days(['2026-10-28', '2026-10-27'], 'dinner', [ROAST_B]), ...ate('2026-10-26', 'dinner', [CHICKEN]), ...ate('2026-10-22', 'dinner', [BEEF])]
-      const s = suggestMeals(rows, VIEW, [today('lunch', ROAST_A)], null).dinner![0]
+      const s = suggestMeals(rows, VIEW, [today('lunch', ROAST_A)], false).dinner!
       expect(s).toMatchObject({ source: 'last', sourceDate: '2026-10-26' })
     })
 
     it('全部都重複：照第二版（允許重複），不會整格空白', () => {
       const rows = [...days(['2026-10-28', '2026-10-27'], 'dinner', [ROAST_B]), ...ate('2026-10-29', 'dinner', [food(213, '燒肉飯', '燒臘店乙', '丼飯類')])]
-      const s = suggestMeals(rows, VIEW, [today('lunch', ROAST_A)], null).dinner![0]
+      const s = suggestMeals(rows, VIEW, [today('lunch', ROAST_A)], false).dinner!
       expect(s).toMatchObject({ source: 'frequent', sourceDate: '2026-10-28' })
       expect(label(s)).toBe('燒臘便當')
     })
@@ -501,14 +442,14 @@ describe('第三版：避開重複', () => {
         ...days(['2026-10-23', '2026-10-22'], 'dinner', [CHICKEN, NUGGET]),
         ...ate('2026-10-30', 'dinner', [BEEF]),
       ]
-      const s = suggestMeals(rows, VIEW, [today('lunch', BURGER)], null).dinner![0]
+      const s = suggestMeals(rows, VIEW, [today('lunch', BURGER)], false).dinner!
       expect(s).toMatchObject({ source: 'last', sourceDate: '2026-10-30' })
       expect(label(s)).toBe('牛肉麵')
     })
 
     it('拿掉同店家後沒有候選：不出建議', () => {
       const rows = days(['2026-10-28', '2026-10-27'], 'dinner', [NUGGET])
-      expect(suggestMeals(rows, VIEW, [today('lunch', BURGER)], null).dinner).toBeUndefined()
+      expect(suggestMeals(rows, VIEW, [today('lunch', BURGER)], false).dinner).toBeUndefined()
     })
 
     it('前一天同店同品項算重複、同店不同品項（不同類型）可以', () => {
@@ -517,7 +458,7 @@ describe('第三版：避開重複', () => {
         ...days(['2026-10-28', '2026-10-27', '2026-10-26'], 'dinner', [BEEF]),
         ...days(['2026-10-30', '2026-10-29'], 'dinner', [DUMPLING]),
       ]
-      const s = suggestMeals(rows, VIEW, [], null).dinner![0]
+      const s = suggestMeals(rows, VIEW, [], false).dinner!
       expect(label(s)).toBe('水餃')
       expect(s.source).toBe('frequent')
     })
@@ -528,7 +469,7 @@ describe('第三版：避開重複', () => {
         ...days(['2026-10-28', '2026-10-27', '2026-10-26'], 'dinner', [CHICKEN, TEA]),
         ...days(['2026-10-30', '2026-10-29'], 'dinner', [BEEF]),
       ]
-      expect(label(suggestMeals(rows, VIEW, [], null).dinner![0])).toBe('雞腿便當・無糖綠茶')
+      expect(label(suggestMeals(rows, VIEW, [], false).dinner!)).toBe('雞腿便當・無糖綠茶')
     })
 
     it('沒填店家的品項同 food_id 不算重複', () => {
@@ -537,7 +478,7 @@ describe('第三版：避開重複', () => {
         ...days(['2026-10-28', '2026-10-27', '2026-10-26'], 'dinner', [WHEY2, EGG]),
         ...days(['2026-10-30', '2026-10-29'], 'dinner', [CHICKEN]),
       ]
-      expect(label(suggestMeals(rows, VIEW, [], null).dinner![0])).toBe('乳清・茶葉蛋')
+      expect(label(suggestMeals(rows, VIEW, [], false).dinner!)).toBe('乳清・茶葉蛋')
     })
 
     it('還沒分類（null）的食物不參與類型判斷', () => {
@@ -547,7 +488,7 @@ describe('第三版：避開重複', () => {
         ...days(['2026-10-28', '2026-10-27'], 'dinner', [plain]),
         ...ate('2026-10-30', 'dinner', [CHICKEN]),
       ]
-      expect(label(suggestMeals(rows, VIEW, [], null).dinner![0])).toBe('某便當')
+      expect(label(suggestMeals(rows, VIEW, [], false).dinner!)).toBe('某便當')
     })
 
     it('早餐與點心不套用：同類型、同店家照樣建議', () => {
@@ -556,14 +497,14 @@ describe('第三版：避開重複', () => {
         ...days(['2026-10-28', '2026-10-27'], 'breakfast', [OMELET]),
         ...days(['2026-10-28', '2026-10-27'], 'snack', [NUGGET]),
       ]
-      const byMeal = suggestMeals(rows, VIEW, [today('lunch', BURGER)], null)
-      expect(label(byMeal.breakfast![0])).toBe('蛋餅')
-      expect(label(byMeal.snack![0])).toBe('雞塊')
+      const byMeal = suggestMeals(rows, VIEW, [today('lunch', BURGER)], false)
+      expect(label(byMeal.breakfast!)).toBe('蛋餅')
+      expect(label(byMeal.snack!)).toBe('雞塊')
     })
 
     it('午餐也套用：早餐吃了漢堡店，午餐的漢堡店組拿掉', () => {
       const rows = [...days(['2026-10-28', '2026-10-27'], 'lunch', [NUGGET]), ...ate('2026-10-29', 'lunch', [CHICKEN])]
-      expect(label(suggestMeals(rows, VIEW, [today('breakfast', BURGER)], null).lunch![0])).toBe('雞腿便當')
+      expect(label(suggestMeals(rows, VIEW, [today('breakfast', BURGER)], false).lunch!)).toBe('雞腿便當')
     })
 
     it('明天（AC 4）：前一天就是今天，今天的紀錄在回看資料裡', () => {
@@ -573,67 +514,9 @@ describe('第三版：避開重複', () => {
         ...days(['2026-10-28', '2026-10-27', '2026-10-26'], 'dinner', [ROAST_B]),
         ...days(['2026-10-30', '2026-10-29'], 'dinner', [CHICKEN]),
       ]
-      expect(label(suggestMeals(rows, TOMORROW, [], null).dinner![0])).toBe('雞腿便當')
+      expect(label(suggestMeals(rows, TOMORROW, [], false).dinner!)).toBe('雞腿便當')
       // 對照：今天那筆拿掉就回到燒臘便當
-      expect(label(suggestMeals(rows.slice(1), TOMORROW, [], null).dinner![0])).toBe('燒臘便當')
-    })
-  })
-
-  describe('依缺口挑（AC 2）', () => {
-    const ctx: GapContext = { targets: { kcal: 1778, protein: 137, fat: 65, carb: 163 }, goal: 'cut' }
-    // 早餐乳清 120／24／1.5／2 ＋ 午餐叉燒飯 700／30／25／90 ⇒ 已吃 820／54／26.5／92 ⇒ 缺口 958／83／38.5／71，上限（減重）958
-    const DAY = [today('breakfast', WHEY2, { kcal: 120, protein: 24, fat: 1.5, carb: 2 }), today('lunch', ROAST_A, { kcal: 700, protein: 30, fat: 25, carb: 90 })]
-    const RB = { kcal: 750, protein: 45, fat: 20, carb: 70 }
-    const CK = { kcal: 650, protein: 35, fat: 18, carb: 60 }
-    const names = (s: RepeatSuggestion[] | undefined) => (s ?? []).map((x) => label(x))
-
-    it('使用者的例子：中午燒臘，晚餐燒臘便當與雞腿便當都在上限內 ⇒ 雞腿便當', () => {
-      const rows = [...ate('2026-10-30', 'dinner', [ROAST_B], RB), ...ate('2026-10-29', 'dinner', [CHICKEN], CK)]
-      // 對照（第二版）：兩組脂碳都沒超、蛋白質都沒達標（45、35 < 83−5）⇒ 蛋白質多的燒臘便當在前
-      expect(names(suggestByGap(rows, VIEW, 'dinner', { kcal: 820, protein: 54, fat: 26.5, carb: 92 }, ctx))).toEqual(['燒臘便當', '雞腿便當'])
-      const ranked = suggestMeals(rows, VIEW, DAY, ctx).dinner
-      expect(names(ranked)).toEqual(['雞腿便當', '燒臘便當'])
-      expect(ranked!.every((s) => s.source === 'gap' && s.overKcal === null && s.total === 2)).toBe(true)
-    })
-
-    it('全部超過上限：排序與第二版相同（超出一樣多的兩組不因重複換位）', () => {
-      // 午餐改 1100 卡 ⇒ 已吃 1220 ⇒ 缺口 558；兩組都 750 ⇒ 都超 192，接著比蛋白質 ⇒ 燒臘便當在前
-      const day = [DAY[0], today('lunch', ROAST_A, { kcal: 1100, protein: 30, fat: 25, carb: 90 })]
-      const rows = [...ate('2026-10-30', 'dinner', [ROAST_B], RB), ...ate('2026-10-29', 'dinner', [CHICKEN], { ...CK, kcal: 750 })]
-      const ranked = suggestMeals(rows, VIEW, day, ctx).dinner!
-      expect(names(ranked)).toEqual(['燒臘便當', '雞腿便當'])
-      expect(ranked.map((s) => s.overKcal)).toEqual([192, 192])
-      expect(names(ranked)).toEqual(names(suggestByGap(rows, VIEW, 'dinner', { kcal: 1220, protein: 54, fat: 26.5, carb: 92 }, ctx)))
-    })
-
-    it('熱量優先於重複：上限內但重複的，排在超過上限但沒重複的前面', () => {
-      const rows = [...ate('2026-10-30', 'dinner', [ROAST_B], RB), ...ate('2026-10-29', 'dinner', [BEEF], { kcal: 1000, protein: 40, fat: 20, carb: 60 })]
-      expect(names(suggestMeals(rows, VIEW, DAY, ctx).dinner)).toEqual(['燒臘便當', '牛肉麵'])
-    })
-
-    it('全部都重複：仍出建議', () => {
-      const rows = ate('2026-10-30', 'dinner', [ROAST_B], RB)
-      expect(names(suggestMeals(rows, VIEW, DAY, ctx).dinner)).toEqual(['燒臘便當'])
-    })
-
-    it('當天其他餐的店家：整組拿掉、不算進換一個的總數；拿掉完沒有候選就不出', () => {
-      const sameShop = food(216, '燒鴨飯', '燒臘店甲', '丼飯類')
-      const rows = [...ate('2026-10-30', 'dinner', [sameShop], CK), ...ate('2026-10-29', 'dinner', [CHICKEN], CK)]
-      const ranked = suggestMeals(rows, VIEW, DAY, ctx).dinner!
-      expect(names(ranked)).toEqual(['雞腿便當'])
-      expect(ranked[0].total).toBe(1)
-      expect(suggestMeals(ate('2026-10-30', 'dinner', [sameShop], CK), VIEW, DAY, ctx).dinner).toBeUndefined()
-    })
-
-    it('前一天吃過的品項（有店家）也算重複', () => {
-      const rows = [
-        ...ate('2026-11-03', 'lunch', [CHICKEN], CK),
-        ...ate('2026-10-30', 'dinner', [CHICKEN], CK),
-        ...ate('2026-10-29', 'dinner', [food(217, '排骨便當', '另一家便當', '便當')], { kcal: 600, protein: 30, fat: 18, carb: 60 }),
-        ...ate('2026-10-28', 'dinner', [BEEF], { kcal: 600, protein: 25, fat: 18, carb: 60 }),
-      ]
-      // 午餐叉燒飯（燒臘）＋ 前一天雞腿便當（便當、有店家）⇒ 雞腿便當與排骨便當都重複，牛肉麵沒有
-      expect(names(suggestMeals(rows, VIEW, DAY, ctx).dinner)).toEqual(['牛肉麵', '雞腿便當', '排骨便當'])
+      expect(label(suggestMeals(rows.slice(1), TOMORROW, [], false).dinner!)).toBe('燒臘便當')
     })
   })
 })

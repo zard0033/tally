@@ -6,7 +6,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type CompositionEvent } from 'react'
 import FoodFormFields from '@/components/FoodFormFields'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
-import { estimateFix, estimateMeal, listRecentIntake, scanLabel, type Food, type NewIntake, type RecentIntakeRow } from '@/lib/api'
+import { estimateFix, estimateMeal, listRecentIntake, RECENT_INTAKE_DAYS, scanLabel, type Food, type NewIntake, type RecentIntakeRow } from '@/lib/api'
 import { isPlannable, localDate, shiftDate, weekdayDate } from '@/lib/dates'
 import {
   applyFix,
@@ -58,7 +58,7 @@ import {
   type MealItem,
   type RecordRow,
 } from '@/lib/logMeal'
-import { mealCombos, mealProteinTarget, rankBest, withoutFoods, rankTreat, rankVariety, TREAT_PROMPT_MIN, weekExtra, weekSlack, type Combo, type WeekRoom } from '@/lib/helpPick'
+import { bestNeed, helpCandidates, mealCombos, otherMealAnchors, rankBest, rankTreat, rankVariety, TREAT_PROMPT_MIN, weekExtra, weekSlack, type Combo, type MealAnchor, type WeekRoom } from '@/lib/helpPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
 import { normalizeMods, summaryOf } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
@@ -72,13 +72,11 @@ import type { LogSheetProps } from './types'
 type View = 'main' | 'library' | 'food-form' | 'help'
 
 const FIX_IDLE: FixState = { open: false, text: '', status: 'idle' }
-/** 記一筆看的紀錄回看天數（spec：常吃、搭配卡都是「近 60 天」）。 */
-const HISTORY_DAYS = 60
 
 const BOX_LABEL = '找食物'
 
 export default function LogSheet(props: LogSheetProps) {
-  const { open, meal: initialMeal, foods, dayData, targets, week, bmr, weightKg, onClose, onCreateIntake, onCreateFood, onCreateEstimateFood, onUpdateFood } = props
+  const { open, meal: initialMeal, help: initialHelp, foods, dayData, targets, week, bmr, weightKg, onClose, onCreateIntake, onCreateFood, onCreateEstimateFood, onUpdateFood } = props
 
   const [meal, setMeal] = useState<MealKey | null>(initialMeal)
   const [view, setView] = useState<View>('main')
@@ -131,12 +129,16 @@ export default function LogSheet(props: LogSheetProps) {
   }
   const headOf = (id: string) => `.meal-rows [data-key="${CSS.escape(id)}"] .mr-head`
   const histFetchedRef = useRef(false)
+  /** 從哪裡進幫我想（工具列那格，或工具列下那一行）：返回時焦點回到那裡。 */
+  const helpFromRef = useRef<'tool' | 'line'>('tool')
 
   /* 開啟時重置整個 sheet 的本地狀態：每次打開都是一份新的 */
   useEffect(() => {
     if (!open) return
     setMeal(initialMeal)
-    setView('main')
+    // 今日頁晚餐建議的燈泡直接開在幫我想（v2.173）：返回時同從工具列那格進去的，回主畫面、焦點在那一格
+    helpFromRef.current = 'tool'
+    setView(initialHelp ? 'help' : 'main')
     setQuery('')
     setFilterQuery('')
     setItems([])
@@ -170,7 +172,7 @@ export default function LogSheet(props: LogSheetProps) {
     setHistState('loading')
     void (async () => {
       try {
-        setHist(await listRecentIntake(shiftDate(dayData.date, -HISTORY_DAYS), dayData.date))
+        setHist(await listRecentIntake(shiftDate(dayData.date, -RECENT_INTAKE_DAYS), dayData.date))
         setHistState('done')
       } catch {
         /* 常吃、整組、搭配卡是捷徑：撈不到那幾段就不出，搜尋、AI 估、食品庫照常能用，不打全域 Notice（幫我想那一頁自己講讀不到） */
@@ -455,8 +457,6 @@ export default function LogSheet(props: LogSheetProps) {
     setView('main')
     focusLater('.log-tool[data-tool="library"]')
   }
-  /** 從哪裡進幫我想（工具列那格，或工具列下那一行）：返回時焦點回到那裡。 */
-  const helpFromRef = useRef<'tool' | 'line'>('tool')
   function openHelp(from: 'tool' | 'line') {
     helpFromRef.current = from
     setKcalOpen(false)
@@ -716,13 +716,23 @@ export default function LogSheet(props: LogSheetProps) {
 
   /* 搭配卡（spec 情境一）：這一餐有正餐類、還沒有飲料時，跟這一餐一起吃過、放得進今天剩下額度的飲料點心 */
   const libFoods = items.flatMap((i) => (i.kind === 'lib' ? [libById.get(i.foodId)] : [])).filter((f): f is Food => !!f)
-  const room = Math.round(targets.kcal - combined.kcal)
+  /* 最剛好的兩個門檻：跟今日頁晚餐建議同一支（helpPick.bestNeed），兩邊的第一名才會是同一組 */
+  const need = bestNeed(targets, eaten, totals, weightKg)
+  const room = need.room
   const pairs = wantsPair(libFoods.map((f) => f.category)) ? pairCandidates(hist, new Set(libFoods.map((f) => f.id)), foodOf, { exclude: inMeal, room }) : []
 
   /* 幫我想（spec 情境二，第二段）：候選是這一餐吃過的整餐，拿掉這一餐已經有的食物再算（只看真的會加進去的）；
      這週的帳只在看今天時有（之後幾天怎麼攤要從今天算） */
   const pastCombos = useMemo(() => (meal ? mealCombos(hist, meal, dayData.date, (id) => libById.get(id)) : []), [hist, libById, meal, dayData.date])
-  const combos = withoutFoods(pastCombos, inMealFoods)
+  /* 候選跟今日頁晚餐建議同一支（helpPick.helpCandidates）：拿掉這一餐已有的 → 這一餐已經有正餐時只推同一家 → 避開當天別餐吃過的店（v2.173）。
+     這一餐每一樣看類型與店家（紀錄記的店家優先）；AI 還在估的那一列還沒有類型，不算 */
+  const anchors = items.flatMap((i): MealAnchor[] => {
+    if (i.kind === 'draft') return [{ category: i.draft.category, vendor: i.vendor }]
+    if (i.kind !== 'lib') return []
+    const f = libById.get(i.foodId)
+    return f ? [{ category: f.category, vendor: i.vendor ?? f.vendor }] : []
+  })
+  const { notInMeal, sameShop, combos } = helpCandidates(pastCombos, inMealFoods, anchors, meal ? otherMealAnchors(dayData.rows ?? [], meal) : [])
   const isToday = dayData.date === today
   const weekRoom = useMemo((): WeekRoom | null => {
     if (!isToday || week.state !== 'done') return null
@@ -734,7 +744,7 @@ export default function LogSheet(props: LogSheetProps) {
     view === 'help'
       ? {
           // 這一餐的蛋白質目標照今天還差的（不含這一餐）算，這一組要補的＝目標 − 這一餐已經加的
-          best: rankBest(combos, room, mealProteinTarget(Math.round(targets.protein) - eaten.protein, weightKg) - totals.protein),
+          best: rankBest(combos, need.room, need.protein),
           variety: rankVariety(combos, dayData.date, room),
           treat: rankTreat(combos, room, weekRoom),
         }
@@ -746,9 +756,13 @@ export default function LogSheet(props: LogSheetProps) {
         ? '讀不到你的紀錄，推不出來；連上網路後重開一次'
         : pastCombos.length === 0
           ? '還沒有吃過的整餐可以推，先記幾天'
-          : combos.length === 0
+          : notInMeal.length === 0
             ? `吃過的${label}都已經在這一餐了`
-            : null
+            : sameShop.length === 0
+              ? `吃過的${label}沒有同一家的`
+              : combos.length === 0
+                ? `吃過的${label}都是今天別餐吃過的店`
+                : null
   /** 工具列下那一行「這週還能多吃 N 卡，開心一下？」：≥ 300 卡才出（spec 我定的）。 */
   const treatExtra = weekRoom ? weekExtra(weekRoom, room) : 0
 
@@ -809,6 +823,9 @@ export default function LogSheet(props: LogSheetProps) {
   }
 
   const libAdded = [...libKeys].filter((k) => inMeal.has(k)).length
+  /* 開啟時焦點落在 sheet 容器上；從今日頁燈泡直接開在幫我想時落在「‹ 晚餐」（同從工具列進去的，review L4）。
+     開啟那一刻才找：用 focusLater 會被 Base UI 之後把焦點放到 initialFocus 蓋掉 */
+  const initialFocus = () => (initialHelp ? sheetRef.current?.querySelector<HTMLElement>('.libp-head .back-btn') : null) ?? sheetRef.current
   const contentAriaLabel = view === 'main' ? (meal ? mealLabel(meal) : '記一筆') : view === 'library' ? '食品庫' : view === 'help' ? '幫我想' : '新增食物'
   const closeBtn = (
     <button className="icon-btn" type="button" aria-label="關閉" disabled={busy || scanBusy} onClick={onClose}>
@@ -820,7 +837,7 @@ export default function LogSheet(props: LogSheetProps) {
 
   /* 辨識中、寫入中鎖住關閉（關閉鈕、下滑、Escape、點 scrim）：誤關的代價是那張照片白拍，或關掉再從今日頁加一次變兩份。 */
   return (
-    <SpringSheet open={open} onClose={onClose} label={contentAriaLabel} screen="log-sheet" initialFocus={sheetRef} popupRef={sheetRef} locked={scanBusy || busy}>
+    <SpringSheet open={open} onClose={onClose} label={contentAriaLabel} screen="log-sheet" initialFocus={initialFocus} popupRef={sheetRef} locked={scanBusy || busy}>
       {view === 'main' && (
         <>
           <SheetGrabZone className="chip-bar">

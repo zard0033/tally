@@ -1133,134 +1133,121 @@ test('差 N：今天明天顯示、歷史日不顯示、N≤0 不顯示、393 �
   await expect(macro(page, 0).locator('.val')).toHaveAttribute('aria-label', '蛋白質 10.0 克，目標 100 克')
 })
 
-/* ── 餐建議第二版：晚餐依缺口挑、換一個、超 N 卡（spec.md C 節「第二版」）──
-   目標釘死（自訂目標，profile 的 goal 是 cut ⇒ 熱量上限＝缺口）。今天 MON 已吃：
-   早餐乳清 ×1（120／24／1.5／2）＋午餐雞胸餐盒（健康盒）×2（840／90／24／60）＝ 960／114／25.5／62。
-   晚餐候選（都是平日）：A＝雞胸餐盒（減醣廚房）380／42／9／28，吃過兩次；B＝拿鐵 150／8／6／15，吃過一次。
-   點心來源：香蕉，換一個之後拿它來改動當天紀錄。預期值手算。 */
-const dinnerFix = (kcalTarget: number, intake = [srcRow(101, MON, 'breakfast', 13), srcRow(102, MON, 'lunch', 11, 2)]) =>
+/* ── 晚餐依缺口：幫我想「最剛好」的第一名（v2.173 起取代第二版的依缺口挑與換一個；spec「今日頁建議與幫我想合成一套…」）──
+   目標釘死（自訂 kcal／蛋白 130）。今天 MON 已吃：早餐乳清 ×1（120／24）＋午餐雞胸餐盒（健康盒）×2（840／90）＝ 960／114。
+   體重 75.95 kg ⇒ 每餐蛋白質 30.38～41.77 g；還差 16 ⇒ 這一餐要補 30.38 g。
+   晚餐吃過的（記一筆那份近 60 天紀錄＝fix.history，數字照食品庫）：B＝拿鐵 150／8 兩次（較近）、A＝雞胸餐盒（減醣廚房）380／42 一次
+   ⇒ 常吃是拿鐵，最剛好是雞胸餐盒（蛋白質夠）。fix.repeatWindow 是常吃／上次的回看（刪掉午餐之後用），放同樣三天。 */
+const hist = (eaten_on: string, food_id: number) => ({ eaten_on, meal: 'dinner', food_id, qty: 1, mods: [], name: null, vendor: null })
+const dinnerFix = (kcalTarget: number, history = [hist('2026-10-30', 18), hist('2026-10-29', 18), hist('2026-10-27', 12)]) =>
   ({
     ...fixWith(
-      [
-        srcRow(401, '2026-10-30', 'dinner', 12),
-        srcRow(402, '2026-10-29', 'dinner', 18),
-        srcRow(403, '2026-10-28', 'dinner', 12),
-        srcRow(404, '2026-10-30', 'snack', 17),
-      ],
-      intake,
+      [srcRow(401, '2026-10-30', 'dinner', 18), srcRow(402, '2026-10-29', 'dinner', 18), srcRow(403, '2026-10-27', 'dinner', 12)],
+      [srcRow(101, MON, 'breakfast', 13), srcRow(102, MON, 'lunch', 11, 2)],
     ),
+    history,
     profile: [{ ...FIX.profile[0], use_custom_targets: true, custom_kcal: kcalTarget, custom_protein_g: 130, custom_fat_g: 50, custom_carb_g: 200 }],
   }) as unknown as typeof FIX
-const swapOf = (page: Page, label: string) => cardOf(page, label).locator('.sg-swap')
+const helpOf = (page: Page, label: string) => cardOf(page, label).locator('.sg-help')
 
-test('第二版：早午餐都記了，晚餐依缺口挑出「建議」；刪掉午餐換回「常吃」', async ({ page }) => {
-  // 缺口 1800−960＝840／130−114＝16／50−25.5＝24.5／200−62＝138：A 蛋白 42 達標，B 8 沒達標 ⇒ A 第一
+test('晚餐依缺口：「建議」＝幫我想最剛好的第一名（不是常吃的拿鐵），加入寫的是那一組、數字照食品庫', async ({ page }) => {
   await openAppAt(page, MON, {}, dinnerFix(1800))
   const card = cardOf(page, '晚餐')
   await expect(card.locator('.sg-src')).toHaveText('建議')
   await expect(card.locator('.sg-items')).toHaveText('雞胸餐盒')
   await expect(card.locator('.sg-kc')).toHaveText('380')
+  await expect(card.locator('.sg-kc')).not.toHaveClass(/is-over/)
   await expect(addOf(page, '晚餐')).toHaveAttribute('aria-label', '加入建議的晚餐：雞胸餐盒，380 卡')
+  await expect(helpOf(page, '晚餐')).toHaveAttribute('aria-label', '幫我想晚餐')
+  await expect(card.locator('.sg-swap'), '換一個拿掉了').toHaveCount(0)
 
-  // 刪掉午餐（第 2 筆品項）：條件不滿足 ⇒ 平日晚餐 A 吃過兩次 ⇒「常吃」，沒有換一個
-  await deleteViaTap(page, 1)
-  await expect(card.locator('.sg-src')).toHaveText('常吃')
-  await expect(card.locator('.sg-items')).toHaveText('雞胸餐盒')
-  await expect(swapOf(page, '晚餐')).toHaveCount(0)
-  await expect(addOf(page, '晚餐')).toHaveAttribute('aria-label', '加入常吃的晚餐：雞胸餐盒，380 卡')
-})
-
-test('第二版：換一個輪流換、最後回第一名，sheet 與加入跟著目前那組，當天紀錄有變回第一名', async ({ page }) => {
-  await openAppAt(page, MON, { intakePersist: true }, dinnerFix(1800))
-  const card = cardOf(page, '晚餐')
-  await expect(card.locator('.sg-items')).toHaveText('雞胸餐盒')
-  await expect(swapOf(page, '晚餐')).toHaveAttribute('aria-label', '換一個晚餐建議')
-
-  await swapOf(page, '晚餐').click()
-  await expect(card.locator('.sg-items')).toHaveText('拿鐵')
-  await expect(card.locator('.sg-kc')).toHaveText('150')
-  await expect(card.locator('.sg-flash'), '換了要閃一下').toHaveCount(1)
-  // 每換一次都要重閃：閃的那層要換成新的元素（重掛才會重播動畫），不能一直是同一個
-  const firstFlash = await card.locator('.sg-flash').elementHandle()
-  await swapOf(page, '晚餐').click()
-  await expect(card.locator('.sg-items'), '最後一名之後回第一名').toHaveText('雞胸餐盒')
-  expect(await firstFlash!.evaluate((n) => n.isConnected), '第二次換一個沒有重閃').toBe(false)
-  await expect(card.locator('.sg-flash')).toHaveCount(1)
-  expect(
-    await card.locator('.sg-flash').evaluate((n) => n.getAnimations().map((a) => (a as CSSAnimation).animationName)),
-  ).toContain('flash')
-  await swapOf(page, '晚餐').click()
-  await expect(card.locator('.sg-items')).toHaveText('拿鐵')
-
-  // 開關 sheet 不會洗掉換到的那組
-  await openMealSheet(page, '晚餐')
-  await page.keyboard.press('Escape')
-  await expect(sheetOf(page)).toHaveCount(0)
-  await expect(card.locator('.sg-items'), '開關 sheet 不會洗掉換到的那組').toHaveText('拿鐵')
-
-  // 換日期再切回（紀錄沒變）⇒ 回第一名
-  await gotoDate(page, TUE)
-  await gotoDate(page, MON)
-  await expect(card.locator('.sg-items'), '切走再切回同一天要回第一名').toHaveText('雞胸餐盒')
-  await swapOf(page, '晚餐').click()
-  await expect(card.locator('.sg-items')).toHaveText('拿鐵')
-
-  // 當天紀錄有變（加入點心）⇒ 晚餐回第一名
-  await addOf(page, '點心').click()
-  await expect(nodeOf(page, '點心').locator('.item')).toHaveCount(1)
-  await expect(card.locator('.sg-items')).toHaveText('雞胸餐盒')
-
-  // 換到拿鐵再加入：寫入的是拿鐵
-  await swapOf(page, '晚餐').click()
-  await expect(card.locator('.sg-items')).toHaveText('拿鐵')
   await addOf(page, '晚餐').click()
-  await expect.poll(async () => (await intakeWrites(page, 'POST')).map((w) => w.body)).toContainEqual([
-    { eaten_on: MON, meal: 'dinner', food_id: 18, qty: 1, kcal: 150, protein: 8, fat: 6, carb: 15, name: null },
+  await expect.poll(async () => (await intakeWrites(page, 'POST')).map((w) => w.body)).toEqual([
+    [{ eaten_on: MON, meal: 'dinner', food_id: 12, qty: 1, kcal: 380, protein: 42, fat: 9, carb: 28, name: null }],
   ])
 })
 
-test('第二版：全都超過熱量上限，給超最少的並標「超 N 卡」、命中區與列高', async ({ page }) => {
-  // 目標 1100 ⇒ 缺口 140：B 150 超 10、A 380 超 240 ⇒ B 第一
+test('晚餐依缺口：一鍵加入送出中燈泡跟「加入」一起鎖，按了不開記一筆（review L3）', async ({ page }) => {
+  await openAppAt(page, MON, {}, dinnerFix(1800))
+  const help = helpOf(page, '晚餐')
+  await expect(help).toHaveCount(1)
+  expect(await help.getAttribute('aria-disabled'), '平常可以按').toBeNull()
+  await setWriteDelay(page, 3000)
+  await addOf(page, '晚餐').click()
+  await expect(addOf(page, '晚餐')).toHaveText('加入中…')
+  expect(await help.getAttribute('aria-disabled'), '送出中當下就鎖').toBe('true')
+  // force：Playwright 會等 aria-disabled 的鈕解鎖才點，那就量不到「鎖著時按」
+  await help.click({ force: true })
+  expect(await sheetOf(page).count(), '鎖著時按了不開記一筆').toBe(0)
+  await setWriteDelay(page, 0)
+  await expect.poll(async () => (await intakeWrites(page, 'POST')).length, '只寫入一次').toBe(1)
+  expect(await sheetOf(page).count()).toBe(0)
+})
+
+test('晚餐依缺口：刪掉午餐（條件不滿足）換回「常吃」，沒有燈泡', async ({ page }) => {
+  await openAppAt(page, MON, {}, dinnerFix(1800))
+  const card = cardOf(page, '晚餐')
+  await expect(card.locator('.sg-src')).toHaveText('建議')
+  await deleteViaTap(page, 1)
+  await expect(card.locator('.sg-src')).toHaveText('常吃')
+  await expect(card.locator('.sg-items')).toHaveText('拿鐵')
+  await expect(helpOf(page, '晚餐')).toHaveCount(0)
+  await expect(addOf(page, '晚餐')).toHaveAttribute('aria-label', '加入常吃的晚餐：拿鐵，150 卡')
+})
+
+test('晚餐依缺口：超過今天剩的照幫我想的寫法（超 N 卡、蛋白質差 N g）；燈泡命中區與列高', async ({ page }) => {
+  // 目標 1100 ⇒ 還能吃 140：雞胸餐盒 380 蛋白質夠、超 240 ⇒ 第一（舊的依缺口會挑超最少的拿鐵）
   await openAppAt(page, MON, {}, dinnerFix(1100))
   const card = cardOf(page, '晚餐')
-  await expect(card.locator('.sg-items')).toHaveText('拿鐵')
-  await expect(card.locator('.sg-kc')).toHaveText('超 10 卡')
+  await expect(card.locator('.sg-items')).toHaveText('雞胸餐盒')
+  await expect(card.locator('.sg-kc')).toHaveText('超 240 卡')
   await expect(card.locator('.sg-kc')).toHaveClass(/is-over/)
-  await expect(addOf(page, '晚餐')).toHaveAttribute('aria-label', '加入建議的晚餐：拿鐵，150 卡，超過 10 卡')
+  await expect(addOf(page, '晚餐')).toHaveAttribute('aria-label', '加入建議的晚餐：雞胸餐盒，380 卡，超 240 卡')
   const color = await card.locator('.sg-kc').evaluate((e) => getComputedStyle(e).color)
   expect(color, '超標用 --over（#A23E2C，v2.122 起）').toBe('rgb(162, 62, 44)')
-  await swapOf(page, '晚餐').click()
-  await expect(card.locator('.sg-kc')).toHaveText('超 240 卡')
 
-  // 393 寬：整列不長高，換一個命中區 ≥ 44
+  // 393 寬：整列不長高，燈泡命中區 ≥ 44、主藍
   const box = await card.boundingBox()
   expect(box!.height).toBe(44)
-  const hit = await swapOf(page, '晚餐').evaluate((b) => {
+  const hit = await helpOf(page, '晚餐').evaluate((b) => {
     const r = b.getBoundingClientRect()
     const before = getComputedStyle(b, '::before')
-    return { w: r.width - 2 * parseFloat(before.left), h: r.height - 2 * parseFloat(before.top) }
+    return { w: r.width - 2 * parseFloat(before.left), h: r.height - 2 * parseFloat(before.top), color: getComputedStyle(b).color }
   })
   expect(hit.w).toBeGreaterThanOrEqual(44)
   expect(hit.h).toBeGreaterThanOrEqual(44)
+  expect(hit.color, '主藍 --accent').toBe(await page.evaluate(() => {
+    const s = document.createElement('span')
+    s.style.color = 'var(--accent)'
+    document.body.append(s)
+    const c = getComputedStyle(s).color
+    s.remove()
+    return c
+  }))
 })
 
-test('第二版：只有一組晚餐候選時沒有換一個', async ({ page }) => {
-  const fix = dinnerFix(1800)
-  ;(fix as unknown as { repeatWindow: unknown[] }).repeatWindow = [srcRow(401, '2026-10-30', 'dinner', 12)]
-  await openAppAt(page, MON, {}, fix)
-  await expect(cardOf(page, '晚餐').locator('.sg-src')).toHaveText('建議')
-  await expect(swapOf(page, '晚餐')).toHaveCount(0)
+test('晚餐依缺口：只吃過拿鐵，超又蛋白質不夠時兩個都寫', async ({ page }) => {
+  // 還能吃 140：拿鐵 150 超 10、蛋白質 8 差 22（30.38 − 8）
+  await openAppAt(page, MON, {}, dinnerFix(1100, [hist('2026-10-30', 18)]))
+  const card = cardOf(page, '晚餐')
+  await expect(card.locator('.sg-items')).toHaveText('拿鐵')
+  await expect(card.locator('.sg-kc')).toHaveText('超 10 卡、蛋白質差 22 g')
+  expect((await card.boundingBox())!.height, '長的理由也不讓整列長高').toBe(44)
+  // 兩段在「、」後換行，品項欄不被擠掉（一行排時 393 寬只剩一個字）
+  await expect(card.locator('.sg-kc-line')).toHaveText(['超 10 卡、', '蛋白質差 22 g'])
+  const itemsW = (await card.locator('.sg-items').boundingBox())!.width
+  expect(itemsW, `品項欄 ${itemsW}px`).toBeGreaterThanOrEqual(60)
 })
 
-test('第二版：過去的日子早午餐都記了，晚餐仍是常吃、不依缺口挑', async ({ page }) => {
+test('晚餐依缺口：過去的日子早午餐都記了，晚餐仍是常吃、沒有燈泡', async ({ page }) => {
   // 今天釘 TUE，MON 變成昨天（過去）；MON 的早午餐放在 intakeYday
-  const fix = { ...dinnerFix(1800, []), intakeYday: [srcRow(101, MON, 'breakfast', 13), srcRow(102, MON, 'lunch', 11, 2)] } as unknown as typeof FIX
+  const fix = { ...dinnerFix(1800), intake: [], intakeYday: [srcRow(101, MON, 'breakfast', 13), srcRow(102, MON, 'lunch', 11, 2)] } as unknown as typeof FIX
   await openAppAt(page, TUE, {}, fix)
   await expect(cardOf(page, '晚餐').locator('.sg-src'), '今天早午餐沒記：常吃').toHaveText('常吃')
   await gotoDate(page, MON)
   await expect(nodeOf(page, '午餐').locator('.item')).toHaveCount(1)
   await expect(cardOf(page, '晚餐').locator('.sg-src')).toHaveText('常吃')
-  await expect(swapOf(page, '晚餐')).toHaveCount(0)
+  await expect(helpOf(page, '晚餐')).toHaveCount(0)
 })
 
 /* ── 餐建議第三版：避開重複（spec.md C 節「第三版」）──
@@ -1339,26 +1326,6 @@ test('第三版：只有同店家的候選時，晚餐不出建議', async ({ pa
   await expect(nodeOf(page, '午餐').locator('.item')).toHaveCount(1)
   await expect(cardOf(page, '早餐'), '對照：早餐沒有候選').toHaveCount(0)
   await expect(cardOf(page, '晚餐')).toHaveCount(0)
-})
-
-test('第三版：依缺口挑時，中午燒臘 ⇒ 晚餐先出雞腿便當、換一個才是燒臘便當', async ({ page }) => {
-  /* 自訂目標 1800／130／60／200。已吃 乳清 120／24／1.5／2 ＋ 叉燒飯 700／30／25／90 ＝ 820／54／26.5／92
-     ⇒ 缺口 980／76／33.5／108，減重上限 980。燒臘便當 750 與雞腿便當 650 都在上限內、脂碳都沒超、蛋白質都沒達標（< 71）：
-     第二版會因蛋白質多先出燒臘便當；燒臘跟午餐重複 ⇒ 雞腿便當在前。 */
-  const fix = {
-    ...fixWith(
-      [typedRow(641, '2026-10-30', 'dinner', T.roastB), typedRow(642, '2026-10-29', 'dinner', T.chicken)],
-      [typedRow(101, MON, 'breakfast', T.whey), typedRow(102, MON, 'lunch', T.roastA)],
-    ),
-    profile: [{ ...FIX.profile[0], use_custom_targets: true, custom_kcal: 1800, custom_protein_g: 130, custom_fat_g: 60, custom_carb_g: 200 }],
-  } as unknown as typeof FIX
-  await openAppAt(page, MON, {}, fix)
-  const card = cardOf(page, '晚餐')
-  await expect(card.locator('.sg-src')).toHaveText('建議')
-  await expect(card.locator('.sg-items')).toHaveText('雞腿便當')
-  await expect(card.locator('.sg-kc')).toHaveText('650')
-  await swapOf(page, '晚餐').click()
-  await expect(card.locator('.sg-items')).toHaveText('燒臘便當')
 })
 
 /* v2.128 全站讀取一次失敗就拋（冷啟動不等退避）；但寫入成功後的那次重撈照舊重試——資料已經存了，

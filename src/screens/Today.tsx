@@ -62,7 +62,7 @@ export default function Today(props: TodayProps) {
     repeatBusyKey,
     repeatErr,
     onAddRepeat,
-    onSwapRepeat,
+    onHelpPick,
     week,
     weekBmr,
     onWeekRetry,
@@ -362,7 +362,7 @@ export default function Today(props: TodayProps) {
               editErr,
               repeatByMeal,
               onAddRepeat,
-              onSwapRepeat,
+              onHelpPick,
               repeatBusyKey,
               repeatErr,
               skips: skipsOf(currentDate),
@@ -393,7 +393,7 @@ interface TimelineHelpers {
   editErr: { id: number; msg: string } | null
   repeatByMeal: RepeatByMeal
   onAddRepeat: (date: string, s: RepeatSuggestion) => void
-  onSwapRepeat: (meal: MealKey) => void
+  onHelpPick: (meal: MealKey) => void
   repeatBusyKey: string | null
   repeatErr: { key: string; msg: string } | null
   /** 這一天按過「沒吃」的餐。 */
@@ -798,7 +798,7 @@ function MealNode({
                 locked={h.repeatBusyKey !== null}
                 err={h.repeatErr?.key === repeatKey ? h.repeatErr.msg : null}
                 onAdd={() => h.onAddRepeat(date, suggestion)}
-                onSwap={() => h.onSwapRepeat(meal.key)}
+                onHelp={() => h.onHelpPick(meal.key)}
               />
             )}
           </>
@@ -895,12 +895,13 @@ function TodoRow({
 /** 記完一餐那句話停多久（含進退場）。 */
 const LOG_TOAST_MS = 2200
 
-const SOURCE_LABEL: Record<SuggestSource, string> = { gap: '建議', frequent: '常吃', last: '上次' }
+const SOURCE_LABEL: Record<SuggestSource, string> = { best: '建議', frequent: '常吃', last: '上次' }
 
 /* 待記錄那一列底下的一行建議：放不下的品項寧可截斷也不長高（sheet 與加入後的時間軸都看得到全部）。
    只有寫入失敗時多一行錯誤，卡片還在、按鈕變重試。
    鎖住用 aria-disabled，不用 disabled：按下去那顆鈕馬上就鎖，disabled 會讓焦點掉回 body，失敗轉「重試」時鍵盤使用者就迷路了。
-   「換一個」只有依缺口挑、候選 > 1 時才有；換了整列淡綠閃一下（同「剛加入」），讓人知道內容換了。 */
+   「建議」（晚餐依缺口＝幫我想「最剛好」第一名，v2.173）在熱量與「加入」之間多一顆燈泡＝打開記一筆、直接在這一餐的幫我想；
+   超過今天剩的，熱量那格照幫我想的理由寫。 */
 function SuggestRow({
   suggestion,
   mealLabel,
@@ -908,7 +909,7 @@ function SuggestRow({
   locked,
   err,
   onAdd,
-  onSwap,
+  onHelp,
 }: {
   suggestion: RepeatSuggestion
   mealLabel: string
@@ -916,48 +917,35 @@ function SuggestRow({
   locked: boolean
   err: string | null
   onAdd: () => void
-  onSwap: () => void
+  onHelp: () => void
 }) {
   const label = suggestLabel(suggestion)
   const kcal = Math.round(suggestion.kcal)
   const src = SOURCE_LABEL[suggestion.source]
-  const over = suggestion.overKcal
-  const kcalSpoken = over === null ? `${kcal} 卡` : `${kcal} 卡，超過 ${over} 卡`
-  const swappable = suggestion.source === 'gap' && suggestion.total > 1
-  // 每按一次換一個新 key，閃的那層重掛、動畫重播
-  const [flash, setFlash] = useState(0)
+  const over = suggestion.over
+  const kcalSpoken = over === null ? `${kcal} 卡` : `${kcal} 卡，${over}`
   return (
     <>
       <div className="sg">
-        {flash > 0 && <span className="sg-flash" key={flash} aria-hidden="true" />}
         <CategoryIcon category={leadCategory(suggestion.items.map((it) => it.category))} size={32} decorative />
         <span className="sg-src">{src}</span>
         <span className="sg-items">{label}</span>
-        {over === null ? (
-          <span className="sg-kc">{kcal}</span>
-        ) : (
-          <span className="sg-kc is-over">
-            超 <span className="n">{over}</span> 卡
-          </span>
-        )}
-        {swappable && (
-          <button
-            className="sg-swap"
-            type="button"
-            aria-disabled={locked || undefined}
-            aria-label={`換一個${mealLabel}建議`}
-            onClick={
-              locked
-                ? undefined
-                : () => {
-                    onSwap()
-                    setFlash((n) => n + 1)
-                  }
-            }
-          >
+        {/* 理由有兩段（超 N 卡、蛋白質差 N g）時在「、」後換行：一行排會把品項欄擠到只剩一個字（393 寬實測） */}
+        <span className={`sg-kc${over === null ? '' : ' is-over'}`}>
+          {over === null
+            ? kcal
+            : over.split('、').map((t, i, all) => (
+                <span key={i} className="sg-kc-line">
+                  {i < all.length - 1 ? `${t}、` : t}
+                </span>
+              ))}
+        </span>
+        {suggestion.source === 'best' && (
+          /* 一鍵加入在途時跟「加入」一起鎖：開出的記一筆還沒有這一餐，就吃這個會再寫一次（review L3） */
+          <button className="sg-help" type="button" aria-disabled={locked || undefined} aria-label={`幫我想${mealLabel}`} onClick={locked ? undefined : onHelp}>
+            {/* 同記一筆工具列「幫我想」的燈泡 */}
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 9h13l-3.5-3.5" />
-              <path d="M20 15H7l3.5 3.5" />
+              <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
             </svg>
           </button>
         )}

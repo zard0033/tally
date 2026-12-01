@@ -326,6 +326,9 @@ export interface RecentIntakeRow {
   vendor: string | null
 }
 
+/** listRecentIntake 的回看天數（spec：常吃、搭配卡都是「近 60 天」）。今日頁晚餐建議（幫我想最剛好，v2.173）撈同一份。 */
+export const RECENT_INTAKE_DAYS = 60
+
 /** 記一筆用（spec「記一筆重做」，v2.167）：from～to（檢視日往前 60 天到檢視日）的紀錄、由新到舊——常吃、整組、你在那家記過的、搭配卡都看這份。
  *  to 要擋：先記的明天、後天不能變成「上次」。limit 只是保險（一天十幾筆，60 天也遠不到）。 */
 export async function listRecentIntake(from: string, to: string, limit = 1500): Promise<RecentIntakeRow[]> {

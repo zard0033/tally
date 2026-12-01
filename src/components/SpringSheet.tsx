@@ -34,8 +34,8 @@ type SpringSheetProps = SheetName & {
   screen?: string
   /** 貼合內容高度。預設近全高（含大量輸入欄位的 sheet）。 */
   fit?: boolean
-  /** 開啟時焦點落在哪；不給＝第一個可聚焦元素（標題列的關閉鈕）。 */
-  initialFocus?: RefObject<HTMLElement | null>
+  /** 開啟時焦點落在哪；不給＝第一個可聚焦元素（標題列的關閉鈕）。函式＝開啟那一刻才決定（記一筆直接開在幫我想時要找「‹ 晚餐」）。 */
+  initialFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null)
   /** 關閉後焦點回到哪；不給＝回到開啟前聚焦的元素。Safari 點按鈕不會讓它取得焦點，所以由「點哪顆開的」那端指定。 */
   finalFocus?: RefObject<HTMLElement | null>
   /** 鎖住關閉：Escape、點 scrim、下滑手勢都不收（辨識中這類「誤關代價高」的時段）。標題列的關閉鈕也一起 disable；沒有標題的 sheet，關閉鈕由呼叫端自己 disable。 */

@@ -565,26 +565,24 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
    「加入」從主藍填色改描邊：主角留給記下來的東西，還沒記的建議不該是整區最搶眼的東西。
    高度仍是 44，「有建議比沒建議高 48px」的版面契約不變（e2e 鎖住）。
    （v2.123 的「虛線空位」與 v2.122 的白卡都已作廢，理由見 DESIGN v2.123、v2.141。） */
-.sg { --sg-bw: 0px; position: relative; margin-top: var(--s-1); min-height: 44px; display: flex; align-items: center; gap: var(--s-2);
+.sg { position: relative; margin-top: var(--s-1); min-height: 44px; display: flex; align-items: center; gap: var(--s-2);
   border-radius: var(--r-tab); }
-/* 「換一個」之後整列淡藍（--accent-soft）閃一下，同「剛加入」的 flash（純透明度，減少動態不關） */
-.sg-flash { position: absolute; inset: 0; border-radius: calc(var(--r-tab) - var(--sg-bw)); background: var(--accent-soft); opacity: 0;
-  pointer-events: none; animation: flash 700ms var(--ease) forwards; }
 .sg-src { flex-shrink: 0; font-size: var(--t-xs); font-weight: 600; letter-spacing: var(--track-xs); color: var(--ink-muted); }
 .sg-items { flex: 1; min-width: 0; font-size: var(--t-sm); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sg-kc { flex-shrink: 0; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--ink-muted); }
-/* 依缺口挑、顯示的那一組超過熱量上限：熱量那格換成「超 N 卡」。不只靠顏色，「超」字本身就是訊號 */
-.sg-kc.is-over { color: var(--over); font-weight: 600; font-family: var(--font-body); }
-.sg-kc.is-over .n { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-/* 換一個：只有圖示、沒有底色，次要動作；視覺 36px 跟「加入」同高，命中區補到 44px（同 .sg-add） */
-.sg-swap { position: relative; flex-shrink: 0; width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
-  border: none; border-radius: var(--r-pill); background: none; color: var(--ink-muted); cursor: pointer;
+/* 最剛好超過今天剩的（v2.173）：熱量那格換成幫我想的理由（「超 N 卡」「超 N 卡、蛋白質差 N g」）。不只靠顏色，「超」字本身就是訊號 */
+.sg-kc.is-over { color: var(--over); font-weight: 600; font-family: var(--font-body); text-align: right; line-height: 1.25; }
+/* 兩段時各佔一行（在「、」後換），整列仍是 44px */
+.sg-kc-line { display: block; white-space: nowrap; }
+/* 幫我想入口（v2.173，取代「換一個」）：只有燈泡（同記一筆工具列那格的圖示）、主藍、沒有底色；視覺 36px 跟「加入」同高，命中區補到 44px（同 .sg-add） */
+.sg-help { position: relative; flex-shrink: 0; width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
+  border: none; border-radius: var(--r-pill); background: none; color: var(--accent); cursor: pointer;
   -webkit-appearance: none; appearance: none; }
-.sg-swap::before { content: ""; position: absolute; inset: -4px; }
-.sg-swap svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.sg-swap:active { opacity: .5; }
-.sg-swap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sg-swap[aria-disabled="true"] { opacity: .6; cursor: default; }
+.sg-help::before { content: ""; position: absolute; inset: -4px; }
+.sg-help svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sg-help:active { opacity: .5; }
+.sg-help:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sg-help[aria-disabled="true"] { opacity: .6; cursor: default; }
 /* 描邊用內陰影不用 border：border 會把 36px 撐成 39、命中區的 ::before 也跟著差 1.5px（e2e 鎖住 36／44，v2.141 跑測抓到） */
 .sg-add { position: relative; flex-shrink: 0; min-height: 36px; padding: 0 var(--s-3); border: none; border-radius: var(--r-pill);
   box-shadow: inset 0 0 0 1.5px var(--accent);
@@ -1680,11 +1678,18 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .help-card.is-treat { background: var(--sun-pale); border-color: transparent; }
 .help-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 32px; }
 .help-h h3 { margin: 0; font-size: var(--t-sm); font-weight: 700; color: var(--accent-dark); }
-/* 「換一組」文字鈕：命中區 44px，用負外距收回，不撐高標題列 */
-.help-next { min-width: 44px; min-height: 44px; margin: -6px calc(-1 * var(--s-2)) -6px 0; padding: 0 var(--s-2); border: none; background: none;
-  color: var(--accent); font-family: inherit; font-size: var(--t-xs); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.help-next:active { opacity: .6; }
-.help-next:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: var(--r-tab); }
+/* 翻頁 ‹ n/N ›（v2.173，取代「換一組」）：兩顆箭頭各 44×44，用負外距收回、不撐高標題列；到頭／到底那顆 --ink-faint、按了沒反應 */
+.help-pg { display: flex; align-items: center; margin: -6px calc(-1 * var(--s-3)) -6px 0; }
+.help-pg-b { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: none; border-radius: var(--r-pill); background: none;
+  color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.help-pg-b svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.help-pg-b:active { opacity: .6; }
+.help-pg-b:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; }
+.help-pg-b[aria-disabled="true"] { color: var(--ink-faint); cursor: default; }
+.help-pg-b[aria-disabled="true"]:active { opacity: 1; }
+.help-pg-n { min-width: 2.6em; text-align: center; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--ink-muted);
+  white-space: nowrap; letter-spacing: var(--track-xs); }
+.help-pg-n b { color: var(--ink); font-weight: 700; }
 .help-items { margin: 0; font-size: var(--t-base); font-weight: 700; line-height: 1.4; color: var(--ink); }
 .help-ft { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .help-nums { display: grid; gap: 2px; min-width: 0; font-size: var(--t-xs); color: var(--ink-muted); }

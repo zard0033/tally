@@ -3,8 +3,8 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-12-01）：v2.171（這一餐的列一句話、幫我想三張卡）CI 685 全綠已部署。v2.172 修分段控制白塊攔點擊（daily-goal CI 偶發紅的真因），本機綠、待 push。read-label 是 prereg-v4 提示詞（含 qty），thinking 不開。
-下一步：①使用者真機看 v2.171（一句話、晚餐幫我想三張卡）②食品庫合併＋AI 整理 spec 待核可（spec.md「食品庫：合併兩筆」）③待討論：歸 0 讓「四季春加寒天」這類存成 0 卡基準，食品庫頁看起來怪。
+現況（2026-12-01）：v2.171、v2.172 已部署。v2.173（今日頁晚餐建議＝幫我想最剛好第一名＋燈泡入口、幫我想 ‹ n/N › 翻頁不繞回、這一餐已有正餐只推同家、避開當天別餐同店）本機全綠、review 修完，待 push／CI 全量待確認。
+下一步：①使用者真機看 v2.171＋v2.173 ②食品庫合併 spec＋樣張 `_design-sample/food-merge.html`（混合版、其實就是走選取模式、AI 整理原地選主、拿掉別名上限＝schema），使用者 12-01 說「先不要」核可，等他再提 ③待討論：歸 0 讓「四季春加寒天」這類存成 0 卡基準，食品庫頁看起來怪。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->

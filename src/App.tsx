@@ -38,7 +38,7 @@ import { DUR, EASE, sec } from '@/lib/durations'
 import { computeTargets, formulaBmr, num, numOrNull, type Targets } from '@/lib/formulas'
 import { isPlannable, localDate, maxPlanDate, shiftDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
-import { repeatToIntake, suggestMeals, type GapContext, type RepeatByMeal, type RepeatSuggestion } from '@/lib/mealSuggest'
+import { bestDinner, dinnerByBest, repeatToIntake, suggestMeals, type RepeatByMeal, type RepeatSuggestion } from '@/lib/mealSuggest'
 import { defaultMeal, MEALS, type MealKey } from '@/lib/meals'
 import { mealMacroRatio } from '@/lib/estimate'
 import { parseStoredSession } from '@/lib/session'
@@ -56,6 +56,7 @@ import { liveWorkout } from '@/lib/trainingHome'
 import { useMonthMarks } from '@/useMonthMarks'
 import { useWeekData } from '@/useWeekData'
 import { useRepeatHistory } from '@/useRepeatHistory'
+import { useRecentIntake } from '@/useRecentIntake'
 import { useFoodCategories } from '@/useFoodCategories'
 import { useViewportInsets } from '@/useViewportInsets'
 import { useFoods } from '@/useFoods'
@@ -175,6 +176,8 @@ export default function App() {
 
   const [sheetOpen, setSheetOpen] = useState(false)
   const [sheetMeal, setSheetMeal] = useState<MealKey | null>(null)
+  /** 這次打開直接在幫我想（今日頁晚餐建議的燈泡，v2.173）。 */
+  const [sheetHelp, setSheetHelp] = useState(false)
   const [justAddedIds, setJustAddedIds] = useState<Set<number>>(new Set())
   // 最後一次加入的那幾筆（不會被閃爍計時清掉）：今日頁「記完一餐」的提示要等重撈回來才判斷，網路慢時 justAddedIds 早就清空了
   const [lastAddedIds, setLastAddedIds] = useState<ReadonlySet<number>>(new Set())
@@ -438,14 +441,19 @@ export default function App() {
   )
 
   /* 要排在 commitDelete 之前：invalidateRepeat 在它的 deps 裡。同一份下發今日頁與 sheet。 */
-  const { history: repeatHistory, invalidate: invalidateRepeat, reset: resetRepeatHistory } = useRepeatHistory(
+  const { history: repeatHistory, invalidate: invalidateRepeatDay, reset: resetRepeatHistory } = useRepeatHistory(
     targets !== null,
     currentDate,
   )
-  /* 晚餐依缺口挑只在今天與明天（同營養素條的「差 N」）；過去的日子走常吃／上次。 */
-  const gapCtx = useMemo<GapContext | null>(
-    () => (targets && profile && isPlannable(currentDate) ? { targets, goal: profile.goal } : null),
-    [targets, profile, currentDate],
+  /* 今日頁晚餐建議的近 60 天紀錄（useRecentIntake）跟著一起失效：任何一天的紀錄寫入都加一，在別天刪掉推過的那組、切回來才會重撈（review M1）。
+     identity 要穩定（理由同上：它在 commitDelete 的 deps 裡）。 */
+  const [recentGen, setRecentGen] = useState(0)
+  const invalidateRepeat = useCallback(
+    (d: string) => {
+      invalidateRepeatDay(d)
+      setRecentGen((n) => n + 1)
+    },
+    [invalidateRepeatDay],
   )
   /* 類型的背景補判（spec C 節第三版）。食品庫到齊＝連得上，才開始補。 */
   const {
@@ -481,54 +489,44 @@ export default function App() {
   )
   /* 今日頁的類型圖示也看同一份：剛補判或手動改的類型，不必等下次重撈就換圖示。 */
   const rowsWithCategories = useMemo(() => rows && withCategories(rows, categoryOverrides), [rows, categoryOverrides])
-  /* 避開重複看的是類型：當日清單與回看資料是補判前撈的，蓋上這次 session 補上或手動改的類型。 */
+  /* 避開重複看的是類型：當日清單與回看資料是補判前撈的，蓋上這次 session 補上或手動改的類型。
+     晚餐在今天或明天、早午餐都記了時不在這裡挑（dinnerByBest），由下面的 bestDinner 接手。 */
+  const plannable = isPlannable(currentDate)
   const suggestionsByMeal = useMemo(
-    () =>
-      suggestMeals(
-        repeatHistory && withCategories(repeatHistory, categoryOverrides),
-        currentDate,
-        rowsWithCategories,
-        gapCtx,
-      ),
-    [repeatHistory, currentDate, rowsWithCategories, gapCtx, categoryOverrides],
+    () => suggestMeals(repeatHistory && withCategories(repeatHistory, categoryOverrides), currentDate, rowsWithCategories, plannable),
+    [repeatHistory, currentDate, rowsWithCategories, plannable, categoryOverrides],
+  )
+  /* 晚餐依缺口（v2.173）：幫我想「最剛好」的第一名，輸入跟記一筆的幫我想一樣（同一個近 60 天查詢、同一份食品庫、同一套門檻）。
+     當天別餐看的是 rows（跟 LogSheet 的 dayData.rows 同一份）。今日頁這條永遠是第一名，不跟著幫我想裡的翻頁變。 */
+  const wantsBest = rows !== null && dinnerByBest(rows, plannable)
+  const recentIntake = useRecentIntake(session ? session.user.id : null, wantsBest, currentDate, recentGen)
+  const foodMap = useMemo(() => new Map((foods ?? []).map((f) => [f.id, f])), [foods])
+  const weightKg = weight ? num(weight.weight_kg) : null
+  const dinnerBest = useMemo(
+    () => (wantsBest && recentIntake && rows && targets ? bestDinner(recentIntake, currentDate, rows, (id) => foodMap.get(id), targets, weightKg) : null),
+    [wantsBest, recentIntake, rows, targets, currentDate, foodMap, weightKg],
+  )
+  const repeatByMeal = useMemo<RepeatByMeal>(
+    () => (dinnerBest ? { ...suggestionsByMeal, dinner: dinnerBest } : suggestionsByMeal),
+    [suggestionsByMeal, dinnerBest],
   )
   /* 估一筆的檔位／自己打的熱量用：每一餐自己的三大營養素比例（v2.142）。回看還沒載到是空物件 */
   const macroRatios = useMemo(
     () => (repeatHistory ? Object.fromEntries(MEALS.map((m) => [m.key, mealMacroRatio(repeatHistory, m.key)])) : {}),
     [repeatHistory],
   )
-  /* 「換一個」換到第幾名只記在畫面上：換了日期、當天紀錄有變（新增、刪除、改份量）、或目標變了，就回第一名。
-     用簽章比對，不用 rows 的 identity——重撈回來同一份資料不該把使用者換到的那一組洗掉。
-     簽章一不同就整個丟掉、不是只比對：否則切走再切回、或復原把紀錄還原成舊樣子，會回到換過的那一名。 */
-  const daySig = useMemo(() => {
-    const t = gapCtx ? `${gapCtx.goal}|${gapCtx.targets.kcal}|${gapCtx.targets.protein}|${gapCtx.targets.fat}|${gapCtx.targets.carb}` : ''
-    // 背景分類落地會讓候選重排，名次也要跟著回第一名，否則畫面上那組會突然換掉
-    const cats = [...categoryOverrides].map(([id, c]) => `${id}${c}`).join(',')
-    return `${currentDate}#${t}#${rows?.map((r) => `${r.id}:${r.qty}`).join(',') ?? ''}#${cats}`
-  }, [currentDate, gapCtx, rows, categoryOverrides])
-  const [swap, setSwap] = useState<{ sig: string; meal: MealKey; idx: number } | null>(null)
-  if (swap && swap.sig !== daySig) setSwap(null)
-  const swapIdx = useCallback((meal: MealKey) => (swap && swap.sig === daySig && swap.meal === meal ? swap.idx : 0), [swap, daySig])
-  const repeatByMeal = useMemo(() => {
-    const out: RepeatByMeal = {}
-    for (const [meal, list] of Object.entries(suggestionsByMeal) as [MealKey, RepeatSuggestion[]][]) {
-      out[meal] = list[swapIdx(meal) % list.length]
-    }
-    return out
-  }, [suggestionsByMeal, swapIdx])
-  const handleSwapRepeat = useCallback(
-    (meal: MealKey) => {
-      setSwap({ sig: daySig, meal, idx: swapIdx(meal) + 1 })
-      // 上一組寫入失敗的「存不進去」不該掛到換來的這一組下面
-      setRepeatErr((e) => (e?.key === `${currentDate}|${meal}` ? null : e))
-    },
-    [currentDate, daySig, swapIdx],
-  )
   /* 該餐有列了（例如改從 sheet 加入成功），之前的失敗就過期了：不清的話刪掉那筆、卡片回來時還掛著舊錯誤。 */
   if (repeatErr && rows?.some((r) => `${currentDate}|${r.meal}` === repeatErr.key)) setRepeatErr(null)
 
   const openSheet = useCallback((meal: MealKey) => {
     setSheetMeal(meal)
+    setSheetHelp(false)
+    setSheetOpen(true)
+  }, [])
+  /** 今日頁晚餐建議的燈泡：打開記一筆、直接在這一餐的幫我想（「‹ 晚餐」回記一筆主畫面、✕ 關回今日頁）。 */
+  const openHelp = useCallback((meal: MealKey) => {
+    setSheetMeal(meal)
+    setSheetHelp(true)
     setSheetOpen(true)
   }, [])
   const closeSheet = useCallback(() => setSheetOpen(false), [])
@@ -1172,7 +1170,7 @@ export default function App() {
             repeatBusyKey={repeatBusyKey}
             repeatErr={repeatErr}
             onAddRepeat={handleAddRepeat}
-            onSwapRepeat={handleSwapRepeat}
+            onHelpPick={openHelp}
             week={week}
             weekBmr={weekBmr}
             onWeekRetry={retryWeek}
@@ -1329,13 +1327,14 @@ export default function App() {
         <LogSheet
           open={sheetOpen}
           meal={sheetMeal}
+          help={sheetHelp}
           foods={foods}
           dayData={{ date: currentDate, rows }}
           targets={targets}
           macroRatios={macroRatios}
           week={week}
           bmr={weekBmr}
-          weightKg={weight ? num(weight.weight_kg) : null}
+          weightKg={weightKg}
           onClose={closeSheet}
           onCreateIntake={handleCreateIntake}
           onCreateFood={handleCreateFoodAndClassify}

@@ -65,8 +65,8 @@ export interface TodayProps {
   repeatErr: { key: string; msg: string } | null
   /** 一鍵加入建議的全部品項。進行中與失敗都由 App 記著，從上面兩個 prop 下發；復原提示也是 App 開。 */
   onAddRepeat: (date: string, s: RepeatSuggestion) => void
-  /** 「換一個」：這一餐換成排序的下一名（最後一名再回第一名）。只有依缺口挑、候選 > 1 時才有鈕。 */
-  onSwapRepeat: (meal: MealKey) => void
+  /** 晚餐建議（幫我想「最剛好」第一名，v2.173）的燈泡：打開記一筆、直接在這一餐的幫我想。 */
+  onHelpPick: (meal: MealKey) => void
   /** 「這週」卡的資料（正在看的那天所在的週；spec「熱量看這一週」）。 */
   week: WeekData
   /** 打平的下限：公式 BMR（自訂目標時也照公式算）。 */
@@ -83,6 +83,8 @@ export interface LogSheetProps {
   open: boolean
   /** 目前選中的餐別 chip；null 代表尚未決定（理論上 open=false 時才會是 null）。 */
   meal: MealKey | null
+  /** 打開時直接在幫我想（今日頁晚餐建議的燈泡，v2.173）；false＝記一筆主畫面。 */
+  help: boolean
   /** 食品庫。App 開機時與 profile／weight 一起撈，`ready` 把它算進去，所以 sheet 掛載時一定有值（理由見 App.tsx 內註記）。 */
   foods: Food[]
   dayData: DayData

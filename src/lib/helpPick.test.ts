@@ -1,16 +1,24 @@
 /* 幫我想（spec「記一筆重做：兩個情境」情境二，第二段）：三組的排序、理由、這週的額度。 */
 import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
+import type { IntakeRow } from './api'
 import {
+  avoidOtherMealShops,
+  bestNeed,
   comboLabel,
+  helpCandidates,
   mealCombos,
   mealProteinTarget,
   nextPick,
   NO_CHOICE,
+  otherMealAnchors,
+  pageOf,
   rankBest,
   rankTreat,
   rankVariety,
   resolvePicks,
+  sameVendorOnly,
+  turnTo,
   weekExtra,
   weekSlack,
   withoutFoods,
@@ -72,6 +80,111 @@ describe('吃過的整餐', () => {
   })
   it('整組的食物都不在食品庫：那天不算', () => {
     expect(mealCombos([rec('2026-11-20', 'dinner', 99)], 'dinner', '2026-11-30', foodOf)).toEqual([])
+  })
+})
+
+describe('這一餐已經有正餐時只推同一家（v2.173）', () => {
+  const shop = (id: number, name: string, vendor: string | null, category: string | null): Food => ({ ...food(id, name, 500, 30), vendor, category })
+  const LIB = [
+    shop(10, '雞胸餐盒', '壯壯', '健康餐盒'),
+    shop(11, '牛肉餐盒', '壯壯', '健康餐盒'),
+    shop(12, '咖哩飯', '咖哩店', '丼飯類'),
+    shop(13, '豆漿', '全家', '飲料'),
+    shop(14, '白飯', null, '主食'),
+    shop(15, '滷肉飯', null, '便當'),
+    shop(16, '茶葉蛋', '7-11', null),
+  ]
+  const of = (id: number) => LIB.find((f) => f.id === id)
+  const day = (d: string, ...ids: number[]) => ids.map((id) => rec(d, 'dinner', id))
+  // 由新到舊：①壯壯牛肉餐盒＋全家豆漿 ②咖哩店咖哩飯＋全家豆漿 ③沒寫店家的滷肉飯＋白飯 ④只有搭配類 ⑤壯壯牛肉餐盒、但這一筆記成別家
+  const records = [
+    ...day('2026-11-29', 13, 11),
+    ...day('2026-11-28', 13, 12),
+    ...day('2026-11-27', 14, 15),
+    ...day('2026-11-26', 16, 13),
+    { ...rec('2026-11-25', 'dinner', 11), vendor: '健身餐' },
+  ]
+  const cs = withoutFoods(mealCombos(records, 'dinner', '2026-11-30', of), new Set([10]))
+  const keys = (x: readonly Combo[]) => x.map((c) => c.key)
+  it('已有壯壯的雞胸餐盒：別家正餐那組整組不推，同一家、沒寫店家的正餐、只有搭配類的照推', () => {
+    expect(keys(cs)).toEqual(['11,13', '12,13', '14,15', '13,16', '11'])
+    expect(keys(sameVendorOnly(cs, [{ category: '健康餐盒', vendor: '壯壯' }]))).toEqual(['11,13', '14,15', '13,16'])
+  })
+  it('紀錄記的店家優先於食物本身的；店名前後空白不算不同家', () => {
+    expect(keys(sameVendorOnly(cs, [{ category: '健康餐盒', vendor: ' 健身餐 ' }]))).toEqual(['14,15', '13,16', '11'])
+    expect(keys(sameVendorOnly(cs, [{ category: '丼飯類', vendor: '咖哩店' }]))).toEqual(['12,13', '14,15', '13,16'])
+  })
+  it('這一餐只有搭配類、正餐沒寫店家、或還是空的：不限', () => {
+    expect(keys(sameVendorOnly(cs, [{ category: '飲料', vendor: '全家' }]))).toEqual(keys(cs))
+    expect(keys(sameVendorOnly(cs, [{ category: '便當', vendor: null }]))).toEqual(keys(cs))
+    expect(keys(sameVendorOnly(cs, [{ category: null, vendor: '壯壯' }]))).toEqual(keys(cs))
+    expect(keys(sameVendorOnly(cs, []))).toEqual(keys(cs))
+  })
+  it('兩家正餐都已經在這一餐：兩家都算同一家；過濾完沒候選就是空的，不退回別家', () => {
+    expect(keys(sameVendorOnly(cs, [{ category: '健康餐盒', vendor: '壯壯' }, { category: '丼飯類', vendor: '咖哩店' }]))).toEqual(['11,13', '12,13', '14,15', '13,16'])
+    const onlyOther = mealCombos(day('2026-11-28', 13, 12), 'dinner', '2026-11-30', of)
+    expect(sameVendorOnly(onlyOther, [{ category: '健康餐盒', vendor: '壯壯' }])).toEqual([])
+  })
+})
+
+describe('避開當天別餐吃過的店（使用者 2026-12-01）', () => {
+  const shop = (id: number, name: string, vendor: string | null, category: string | null): Food => ({ ...food(id, name, 500, 30), vendor, category })
+  const LIB = [
+    shop(20, '燒臘便當', '燒臘店', '便當'),
+    shop(21, '雞腿便當', '便當店', '便當'),
+    shop(22, '凍檸茶', '燒臘店', '飲料'),
+    shop(23, '滷肉飯', null, '便當'),
+    shop(24, '叉燒飯', '燒臘店', '丼飯類'),
+  ]
+  const of = (id: number) => LIB.find((f) => f.id === id)
+  const day = (d: string, ...ids: number[]) => ids.map((id) => rec(d, 'dinner', id))
+  // 由新到舊：①燒臘便當 ②雞腿便當＋燒臘店的凍檸茶 ③沒寫店家的滷肉飯 ④叉燒飯（食物是燒臘店的）、但這一筆記成別家
+  const cs = mealCombos(
+    [...day('2026-11-29', 20), ...day('2026-11-28', 22, 21), ...day('2026-11-27', 23), { ...rec('2026-11-26', 'dinner', 24), vendor: '另一家燒臘' }],
+    'dinner',
+    '2026-11-30',
+    of,
+  )
+  const keys = (x: readonly Combo[]) => x.map((c) => c.key)
+  const lunch = [{ category: '丼飯類', vendor: '燒臘店' }]
+  it('午餐吃了燒臘店：晚餐燒臘店的正餐那組不推；燒臘店的飲料照推；沒寫店家的、記成別家的照推', () => {
+    expect(keys(cs)).toEqual(['20', '21,22', '23', '24'])
+    expect(keys(avoidOtherMealShops(cs, lunch, []))).toEqual(['21,22', '23', '24'])
+  })
+  it('別餐只有搭配類、或別餐的正餐沒寫店家：不擋；店名前後空白不算不同家', () => {
+    expect(keys(avoidOtherMealShops(cs, [{ category: '飲料', vendor: '燒臘店' }], []))).toEqual(keys(cs))
+    expect(keys(avoidOtherMealShops(cs, [{ category: '丼飯類', vendor: null }], []))).toEqual(keys(cs))
+    expect(keys(avoidOtherMealShops(cs, [{ category: '丼飯類', vendor: ' 燒臘店 ' }], []))).toEqual(['21,22', '23', '24'])
+  })
+  it('這一餐已經有餐點類（不管有沒有店家）：不套，交給只推同一家；只有搭配類時照套', () => {
+    expect(keys(avoidOtherMealShops(cs, lunch, [{ category: '便當', vendor: null }]))).toEqual(keys(cs))
+    expect(keys(avoidOtherMealShops(cs, lunch, [{ category: '飲料', vendor: '全家' }]))).toEqual(['21,22', '23', '24'])
+  })
+  it('套完沒候選就是空的，不退回同店', () => {
+    expect(avoidOtherMealShops(mealCombos(day('2026-11-29', 20), 'dinner', '2026-11-30', of), lunch, [])).toEqual([])
+  })
+  it('當天別餐：不含這一餐本身，店家照紀錄記的優先', () => {
+    const r = (meal: IntakeRow['meal'], vendor: string | null, foodVendor: string | null, category: string | null): IntakeRow => ({
+      id: 1, meal, qty: 1, kcal: 1, protein: 1, fat: 1, carb: 1, name: null, mods: [], vendor, food_id: 1, foods: { name: 'x', vendor: foodVendor, category },
+    })
+    expect(otherMealAnchors([r('lunch', null, '燒臘店', '丼飯類'), r('breakfast', '7-11', null, '早餐店'), r('dinner', null, '便當店', '便當')], 'dinner')).toEqual([
+      { category: '丼飯類', vendor: '燒臘店' },
+      { category: '早餐店', vendor: '7-11' },
+    ])
+  })
+  it('候選的順序：拿掉這一餐有的 → 只推同一家 → 避開當天別餐的店，每一步的結果都留著', () => {
+    const c = helpCandidates(cs, new Set([23]), [{ category: '飲料', vendor: null }], lunch)
+    expect(keys(c.notInMeal)).toEqual(['20', '21,22', '24'])
+    expect(keys(c.sameShop)).toEqual(keys(c.notInMeal))
+    expect(keys(c.combos)).toEqual(['21,22', '24'])
+  })
+})
+
+describe('最剛好的兩個門檻（記一筆與今日頁共用）', () => {
+  it('room＝目標 − 已吃 − 這一餐已經加的（取整）；protein＝這一餐的目標 − 這一餐已經加的', () => {
+    // 目標 1850／120、已吃 1200.4／80、這一餐加了 380／40、70 kg（28～38.5）：還差 40 → 38.5，減掉 40
+    expect(bestNeed({ kcal: 1850, protein: 120 }, { kcal: 1200.4, protein: 80 }, { kcal: 380, protein: 40 }, 70)).toEqual({ room: 270, protein: -1.5 })
+    expect(bestNeed({ kcal: 1850, protein: 120.4 }, { kcal: 1200, protein: 80 }, { kcal: 0, protein: 0 }, null)).toEqual({ room: 650, protein: 40 })
   })
 })
 
@@ -177,7 +290,7 @@ describe('這週的額度', () => {
   })
 })
 
-describe('三組不重複、換一組', () => {
+describe('三組不重複、翻頁', () => {
   const p = (key: string) => ({ combo: combo(key, 1, 1), reason: '', good: false })
   it('後面的組跳過前面已經顯示的；沒有能顯示的是 null', () => {
     const first = resolvePicks({ best: [p('a'), p('b')], variety: [p('a'), p('c')], treat: [p('a'), p('c')] })
@@ -206,10 +319,31 @@ describe('三組不重複、換一組', () => {
     // 選的被前面的組顯示著：換成第一個沒被佔的
     expect(resolvePicks({ best: [p('a')], variety: [p('a'), p('d')], treat: [] }, { ...NO_CHOICE, variety: 'a' })).toEqual({ best: 0, variety: 1, treat: null })
   })
-  it('換一組：往下找第一個不是別組正在顯示的，繞回開頭；只剩自己就留在原地', () => {
-    const list = [p('a'), p('b'), p('c')]
+  it('翻頁：往後、往前都跳過別組正在顯示的；不繞回，到頭／到底留在原地', () => {
+    const list = [p('a'), p('b'), p('c'), p('d')]
     expect(nextPick(list, 0, new Set(['b']))).toBe(2)
-    expect(nextPick(list, 2, new Set())).toBe(0)
+    expect(nextPick(list, 2, new Set(['b']), -1)).toBe(0)
+    expect(nextPick(list, 3, new Set())).toBe(3)
+    expect(nextPick(list, 0, new Set(), -1)).toBe(0)
+    // 後面（前面）剩下的都被別組顯示著：也是到底（到頭）
+    expect(nextPick(list, 1, new Set(['c', 'd']))).toBe(1)
+    expect(nextPick(list, 2, new Set(['a', 'b']), -1)).toBe(2)
     expect(nextPick([p('a'), p('b')], 0, new Set(['b']))).toBe(0)
+  })
+  it('翻一張卡：別張卡正在看的不被換掉（只記這張的話，誰先挑會跟著剩幾個變）', () => {
+    // 最剛好在 a 時：換換口味剩 pot、e，開心一下剩 pot、b，一樣多照畫面順序 ⇒ 換換口味 pot、開心一下 b
+    const lists = { best: [p('a'), p('x')], variety: [p('pot'), p('a'), p('e')], treat: [p('pot'), p('b')] }
+    const at = resolvePicks(lists)
+    const keys = (r: ReturnType<typeof resolvePicks>) => (['best', 'variety', 'treat'] as const).map((g) => lists[g][r[g] as number].combo.key)
+    expect(keys(at)).toEqual(['a', 'pot', 'b'])
+    // 最剛好翻到 x：a 讓出來，換換口味剩三個、開心一下兩個；只記最剛好的話開心一下會先挑走 pot
+    expect(keys(resolvePicks(lists, { ...NO_CHOICE, best: 'x' }))).toEqual(['x', 'a', 'pot'])
+    expect(keys(resolvePicks(lists, turnTo(lists, at, 'best', 'x')))).toEqual(['x', 'pot', 'b'])
+  })
+  it('第 n 個／共 N 個：只算翻得到的，別組正在顯示的不算進 N、不佔號', () => {
+    const list = [p('a'), p('b'), p('c'), p('d'), p('e')]
+    expect(pageOf(list, 0, new Set())).toEqual({ n: 1, total: 5 })
+    expect(pageOf(list, 2, new Set(['b']))).toEqual({ n: 2, total: 4 })
+    expect(pageOf(list, 4, new Set(['b', 'd']))).toEqual({ n: 3, total: 3 })
   })
 })

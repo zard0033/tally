@@ -1,8 +1,11 @@
 /* 幫我想（spec「記一筆重做：兩個情境」情境二，第二段）：三組各一個推薦——最剛好、換換口味、開心一下。
    候選一律是自己吃過的整餐（某天這一餐的全部品項）；同一組（food_id 集合，不看份量）只留最近那次的品項與份量，數字照食品庫現在那筆重算
    （同 v2.167 主畫面的整組：已封存的那幾樣略過）。純函式、不碰 DOM。 */
-import type { LogRecord } from './logFind'
+import type { IntakeRow } from './api'
+import { categoryOf, isMealType } from './categories'
+import { foldKey, type LogRecord } from './logFind'
 import { perServing, rowOf, type MealFood, type RecordRow } from './logMeal'
+import { rowVendor } from './mealVendor'
 import type { WeekDay } from './weekBudget'
 
 /** 每餐蛋白質目標的上下限（g/kg，Schoenfeld & Aragon 2018；spec 情境二第 1 條）。 */
@@ -89,11 +92,100 @@ export function withoutFoods(combos: readonly Combo[], have: ReadonlySet<number>
   })
 }
 
+/** 這一餐已經有的一樣：類型與店家（紀錄記的店家優先，沒記用食物本身的）。 */
+export interface MealAnchor {
+  category: string | null
+  vendor: string | null
+}
+
+const shopKey = (v: string | null | undefined): string | null => (v?.trim() ? foldKey(v.trim()) : null)
+
+/**
+ * 這一餐已經有正餐時只推同一家（spec「今日頁建議與幫我想合成一套…」，v2.173）：這一餐有餐點類（MEAL_TYPE_CATEGORIES）而且有店家時，
+ * 候選裡的餐點類只能是同一家或沒寫店家的，有別家餐點類的那組整組不推；搭配類（SIDE_CATEGORIES）與還沒分類的哪一家都可以。
+ * 這一餐的餐點類都沒寫店家（或還是空的）就不限。過濾完沒有候選就是沒有，不退回別家。
+ */
+export function sameVendorOnly(combos: readonly Combo[], have: readonly MealAnchor[]): Combo[] {
+  const shops = new Set(have.flatMap((h) => (isMealType(categoryOf(h.category)) ? [shopKey(h.vendor)] : [])).filter((v): v is string => v !== null))
+  if (shops.size === 0) return [...combos]
+  return combos.filter((c) =>
+    c.rows.every((r) => {
+      if (!isMealType(categoryOf(r.food.category))) return true
+      const v = shopKey(r.vendor ?? r.food.vendor)
+      return v === null || shops.has(v)
+    }),
+  )
+}
+
+/** 當天別餐（不含這一餐）每一筆的類型與店家（rowVendor：紀錄記的店家優先）。dayRows＝檢視日的紀錄。 */
+export function otherMealAnchors(dayRows: readonly IntakeRow[], meal: string): MealAnchor[] {
+  return dayRows.filter((r) => r.meal !== meal).map((r) => ({ category: r.foods?.category ?? null, vendor: rowVendor(r) }))
+}
+
+/**
+ * 避開當天別餐吃過的店（spec 同一節，使用者 2026-12-01 選；C 節第三版「當天別餐的店家整組拿掉」搬過來）：候選裡有餐點類、
+ * 而它的店家是當天別一餐某個餐點類的店家 → 整組不推。搭配類不限；沒寫店家的不算同店。
+ * 這一餐已經有餐點類時不套（已經決定在哪吃了，交給 sameVendorOnly，免得兩條相乘變成空的）。
+ */
+export function avoidOtherMealShops(combos: readonly Combo[], others: readonly MealAnchor[], have: readonly MealAnchor[]): Combo[] {
+  if (have.some((h) => isMealType(categoryOf(h.category)))) return [...combos]
+  const shops = new Set(others.flatMap((o) => (isMealType(categoryOf(o.category)) ? [shopKey(o.vendor)] : [])).filter((v): v is string => v !== null))
+  if (shops.size === 0) return [...combos]
+  return combos.filter((c) =>
+    c.rows.every((r) => {
+      if (!isMealType(categoryOf(r.food.category))) return true
+      const v = shopKey(r.vendor ?? r.food.vendor)
+      return v === null || !shops.has(v)
+    }),
+  )
+}
+
+/** 幫我想三組的候選，每一步的結果（記一筆要分得出是哪一步推不出來）。 */
+export interface HelpCandidates {
+  /** 拿掉這一餐已經有的食物之後。 */
+  notInMeal: Combo[]
+  /** 再套「只推同一家」之後。 */
+  sameShop: Combo[]
+  /** 再套「避開當天別餐吃過的店」之後：真正的候選。 */
+  combos: Combo[]
+}
+
+/**
+ * 幫我想的候選（記一筆的幫我想與今日頁晚餐建議共用，兩邊才會是同一組）：這一餐吃過的整餐 → 拿掉這一餐已經有的食物（withoutFoods）
+ * → 只推同一家（sameVendorOnly）→ 避開當天別餐吃過的店（avoidOtherMealShops）。have＝這一餐已經有的，others＝當天別餐（otherMealAnchors）。
+ */
+export function helpCandidates(past: readonly Combo[], haveFoods: ReadonlySet<number>, have: readonly MealAnchor[], others: readonly MealAnchor[]): HelpCandidates {
+  const notInMeal = withoutFoods(past, haveFoods)
+  const sameShop = sameVendorOnly(notInMeal, have)
+  return { notInMeal, sameShop, combos: avoidOtherMealShops(sameShop, others, have) }
+}
+
 /** 這一餐的蛋白質目標：今天還差的（不含這一餐），夾在 0.4～0.55 g/kg 之間。體重不知道就照還差的（不小於 0）。
  *  推薦的組要補的＝這個目標 − 這一餐已經加的。 */
 export function mealProteinTarget(proteinLeft: number, weightKg: number | null): number {
   if (weightKg === null || !(weightKg > 0)) return Math.max(0, proteinLeft)
   return Math.min(PROTEIN_PER_MEAL_MAX * weightKg, Math.max(PROTEIN_PER_MEAL_MIN * weightKg, proteinLeft))
+}
+
+/** 最剛好（rankBest）的兩個門檻。 */
+export interface BestNeed {
+  /** 今天還能吃的（目標 − 已吃 − 這一餐已經加的），已取整；可以是負的。 */
+  room: number
+  /** 這一組要補的蛋白質（mealProteinTarget − 這一餐已經加的）。 */
+  protein: number
+}
+
+/** 記一筆的幫我想與今日頁的晚餐建議（v2.173）共用：兩邊算出來的第一名才會是同一組。eaten＝今天已記的（不含這一餐），added＝這一餐已經加的。 */
+export function bestNeed(
+  targets: { kcal: number; protein: number },
+  eaten: { kcal: number; protein: number },
+  added: { kcal: number; protein: number },
+  weightKg: number | null,
+): BestNeed {
+  return {
+    room: Math.round(targets.kcal - (eaten.kcal + added.kcal)),
+    protein: mealProteinTarget(Math.round(targets.protein) - eaten.protein, weightKg) - added.protein,
+  }
 }
 
 export interface HelpPick {
@@ -224,13 +316,36 @@ export function resolvePicks(lists: Record<GroupKey, readonly HelpPick[]>, chose
   return out
 }
 
-/** 換一組：從現在的位置往下找第一個不是別組正在顯示的（繞回開頭）；找不到就留在原地。 */
-export function nextPick(list: readonly HelpPick[], current: number, taken: ReadonlySet<string>): number {
-  for (let step = 1; step < list.length; step++) {
-    const i = (current + step) % list.length
+/**
+ * 一張卡翻到 key（v2.173）：另外兩張正在顯示的一起記下來。只改這張的話，誰先挑（resolvePicks 看最剛好挑完後各剩幾個）會跟著變，
+ * 別張卡正在看的那組會被換掉（spec：這張正在顯示的那組不會被換掉）。at＝resolvePicks 現在的結果。
+ */
+export function turnTo(lists: Record<GroupKey, readonly HelpPick[]>, at: Record<GroupKey, number | null>, g: GroupKey, key: string): Chosen {
+  const shown = (x: GroupKey) => {
+    const i = at[x]
+    return i === null ? null : lists[x][i].combo.key
+  }
+  return { best: shown('best'), variety: shown('variety'), treat: shown('treat'), [g]: key }
+}
+
+/** 翻頁（v2.173）：從現在的位置往 dir（1＝下一個、-1＝上一個）找第一個不是別組正在顯示的；不繞回，到頭／到底就留在原地。 */
+export function nextPick(list: readonly HelpPick[], current: number, taken: ReadonlySet<string>, dir: 1 | -1 = 1): number {
+  for (let i = current + dir; i >= 0 && i < list.length; i += dir) {
     if (!taken.has(list[i].combo.key)) return i
   }
   return current
+}
+
+/** 翻頁的「第 n 個，共 N 個」：只算這張卡翻得到的——別組正在顯示的不算進 N、也不佔號，號碼永遠連續。 */
+export function pageOf(list: readonly HelpPick[], current: number, taken: ReadonlySet<string>): { n: number; total: number } {
+  let n = 0
+  let total = 0
+  list.forEach((p, i) => {
+    if (taken.has(p.combo.key)) return
+    total++
+    if (i <= current) n++
+  })
+  return { n, total }
 }
 
 /** 「雞胸餐盒、茶葉蛋 ×2」：份量不是 1 才加 ×N。 */

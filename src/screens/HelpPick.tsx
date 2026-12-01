@@ -1,9 +1,9 @@
 /* 記一筆的「幫我想」頁（spec「記一筆重做：兩個情境」情境二，第二段；樣張 `_design-sample/logsheet-c5.html` 二甲，使用者 2026-11-25 選三組）。
-   頂端一句「{餐別}還能吃 N 卡」，下面三組各一個推薦（最剛好、換換口味、開心一下）：右上「換一組」、底下熱量＋蛋白質＋一行理由、
-   「就吃這個」＝整組加進這一餐並回到記一筆。排序、理由、三組不重複全在 lib/helpPick.ts，這裡只接線。 */
+   頂端一句「{餐別}還能吃 N 卡」，下面三組各一個推薦（最剛好、換換口味、開心一下）：右上翻頁 ‹ n/N ›（v2.173，樣張 `help-pick-paging.html`）、
+   底下熱量＋蛋白質＋一行理由、「就吃這個」＝整組加進這一餐並回到記一筆。排序、理由、三組不重複、翻頁全在 lib/helpPick.ts，這裡只接線。 */
 import { useState, type ReactNode } from 'react'
 import { SheetGrabZone } from '@/components/SpringSheet'
-import { comboLabel, GROUP_TITLES, nextPick, NO_CHOICE, resolvePicks, type Chosen, type Combo, type GroupKey, type HelpPick as Pick } from '@/lib/helpPick'
+import { comboLabel, GROUP_TITLES, nextPick, NO_CHOICE, pageOf, resolvePicks, turnTo, type Chosen, type Combo, type GroupKey, type HelpPick as Pick } from '@/lib/helpPick'
 
 interface Props {
   /** sheet 的關閉鈕（跟主畫面同一顆）。 */
@@ -27,6 +27,8 @@ export default function HelpPick({ close, mealLabel, room, lists, emptyText, onP
   const at = resolvePicks(lists, chosen)
   const shownKeys = (except: GroupKey) =>
     new Set(GROUPS.flatMap((g) => (g === except || at[g] === null ? [] : [lists[g][at[g] as number].combo.key])))
+  /* 翻一張卡時別張卡正在顯示的一起記下來（turnTo），別張卡正在看的那組才不會被換掉 */
+  const turn = (g: GroupKey, key: string) => setChosen(turnTo(lists, at, g, key))
 
   return (
     <>
@@ -58,20 +60,36 @@ export default function HelpPick({ close, mealLabel, room, lists, emptyText, onP
             if (i === null) return null
             const list = lists[g]
             const p = list[i]
-            const next = nextPick(list, i, shownKeys(g))
+            const taken = shownKeys(g)
+            const prev = nextPick(list, i, taken, -1)
+            const next = nextPick(list, i, taken, 1)
+            const page = pageOf(list, i, taken)
+            const title = GROUP_TITLES[g]
             const titleId = `help-${g}`
+            /* 到頭／到底那顆變淡、按了沒反應：用 aria-disabled 不用 disabled（焦點留在鈕上，不掉回 body） */
+            const arrow = (to: number, name: string, d: string) => (
+              <button className="help-pg-b" type="button" aria-label={`${name}：${title}`} aria-disabled={to === i || undefined} onClick={to === i ? undefined : () => turn(g, list[to].combo.key)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={d} />
+                </svg>
+              </button>
+            )
             return (
               <section key={g} className={`help-card${g === 'treat' ? ' is-treat' : ''}`} aria-labelledby={titleId} data-group={g}>
                 <div className="help-h">
-                  <h3 id={titleId}>{GROUP_TITLES[g]}</h3>
-                  {/* 只有自己一個（或其他都被別組顯示著）時換不了：不出這顆鈕，免得按了沒反應 */}
-                  {next !== i && (
-                    <button className="help-next" type="button" aria-label={`換一組：${GROUP_TITLES[g]}`} onClick={() => setChosen({ ...chosen, [g]: list[next].combo.key })}>
-                      換一組
-                    </button>
+                  <h3 id={titleId}>{title}</h3>
+                  {/* 只有自己一個翻得到（或其他都被別張卡顯示著）：不出翻頁。n／N 只算這張卡翻得到的 */}
+                  {page.total > 1 && (
+                    <div className="help-pg" role="group" aria-label={`${title}，第 ${page.n} 個，共 ${page.total} 個`}>
+                      {arrow(prev, '上一個', 'M15 6l-6 6 6 6')}
+                      <span className="help-pg-n" aria-hidden="true">
+                        <b>{page.n}</b>/{page.total}
+                      </span>
+                      {arrow(next, '下一個', 'M9 6l6 6-6 6')}
+                    </div>
                   )}
                 </div>
-                {/* 換一組時讀屏唸新的那一組（焦點留在「換一組」上，內容換了不會自己唸） */}
+                {/* 翻頁時讀屏唸新的那一組（焦點留在箭頭上，內容換了不會自己唸） */}
                 <p className="help-items" aria-live="polite">
                   {comboLabel(p.combo)}
                 </p>
