@@ -163,6 +163,264 @@ test('翻頁：不繞回（到底按了沒反應、焦點留著）；別張卡�
   await expect(variety.locator('.help-pg'), '牛肉麵被最剛好顯示著：換換口味只剩咖哩飯').toHaveCount(0)
 })
 
+/* ── v2.174 整張卡左右滑（spec「幫我想翻頁改成圓底箭頭＋整張卡可滑」）──
+   多一組咖哩飯：最剛好翻得到雞胸餐盒組、炸排骨、咖哩飯三個（鹹酥雞、牛肉麵被別張顯示著）。
+   滑鼠拖曳模擬：每一步的速度壓在約 200 px/s（步距照拖的距離、每步的間隔由它推，換卡寬也不會變成在測甩；甩的門檻 400），
+   放手前再停 200ms（超過 100ms 速度本來就當 0）。量的是位移那條規則。
+   桌面測不到的：跟手手感、回彈、跟 sheet 下拉與捲動的分辨（touch-action）、左緣 20px（卡片左緣就在畫面 20px，滑鼠點不到 20px 內的卡），交給真機。 */
+const SWIPE_FIX = () =>
+  fixWith({ foods: [...FOODS, food(34, '咖哩飯', 700, 25, '丼飯類')], history: [...HISTORY, rec('2026-10-30', 'dinner', 34), rec('2026-10-25', 'dinner', 34)] })
+
+/** 從 target 的（from 比例, 中線）起手，以約 200 px/s 拖 dx／dy，停 200ms 再放；放手前回傳卡片當下的橫向位移。 */
+async function slowDrag(page: Page, target: ReturnType<Page['locator']>, dx: number, dy = 0, from = 0.6, during?: () => Promise<void>) {
+  const b = (await target.boundingBox())!
+  const x0 = b.x + b.width * from
+  const y0 = b.y + b.height / 2
+  await page.mouse.move(x0, y0)
+  await page.mouse.down()
+  const steps = 16
+  const stepMs = Math.ceil((Math.hypot(dx, dy) / steps / 200) * 1000)
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse.move(x0 + (dx * i) / steps, y0 + (dy * i) / steps)
+    await page.waitForTimeout(stepMs)
+  }
+  await page.waitForTimeout(200)
+  const held = await cardX(page, 'best')
+  if (during) await during()
+  await page.mouse.up()
+  return held
+}
+/** 卡片當下的 translateX（沒有位移是 0）。 */
+const cardX = (page: Page, group: string) =>
+  card(page, group).evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform === 'none' ? undefined : getComputedStyle(el).transform).m41)
+
+test('整張卡滑：往左滑過一半＝下一個、往右＝上一個；不到一半放手彈回不換', async ({ page }) => {
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  await expect(best.locator('.help-pg-n')).toHaveText('1/3')
+  const w = (await best.boundingBox())!.width
+  const held = await slowDrag(page, best, -(w * 0.6))
+  expect(held, '拖動中卡片跟著手指往左').toBeLessThan(-w * 0.4)
+  await expect(best.locator('.help-items')).toHaveText('炸排骨便當')
+  await expect(best.locator('.help-pg-n'), '跟箭頭同一套號碼').toHaveText('2/3')
+  await expect.poll(() => cardX(page, 'best'), '翻完卡片回原位').toBe(0)
+  await expect(sheet(page).locator('.help-ghost'), '翻頁路徑也收起兩旁').toHaveCount(0)
+
+  await slowDrag(page, best, w * 0.6, 0, 0.3)
+  await expect(best.locator('.help-pg-n')).toHaveText('1/3')
+  await expect(best.locator('.help-items')).toHaveText('雞胸餐盒、茶葉蛋')
+
+  // 不到一半：彈回、不換
+  await slowDrag(page, best, -(w * 0.35))
+  await expect.poll(() => cardX(page, 'best'), '彈回原位').toBe(0)
+  await expect(best.locator('.help-pg-n')).toHaveText('1/3')
+  await expect(best.locator('.help-items')).toHaveText('雞胸餐盒、茶葉蛋')
+})
+
+test('整張卡滑：拖到一半，旁邊跟著滑進來的是真的下一組／上一組（樣張乙③）；靜止時收起、只露邊', async ({ page }) => {
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  const deck = sheet(page).locator('.help-deck:has(> [data-group="best"])')
+  const next = deck.locator('.help-ghost.is-next')
+  const prev = deck.locator('.help-ghost.is-prev')
+  /** 旁邊那張在 deck 裡看得到的寬度（兩個方框的橫向交集）。 */
+  const shown = async (ghost: typeof next) => {
+    const g = (await ghost.boundingBox())!
+    const d = (await deck.boundingBox())!
+    return Math.min(g.x + g.width, d.x + d.width) - Math.max(g.x, d.x)
+  }
+  await expect(next, '靜止時不掛旁邊那張').toHaveCount(0)
+  await expect(prev).toHaveCount(0)
+  const w = (await best.boundingBox())!.width
+  // 往左拖 40%（不到一半）：下一組（炸排骨便當）從右邊跟著進來
+  await slowDrag(page, best, -(w * 0.4), 0, 0.6, async () => {
+    await expect(next).toBeVisible()
+    await expect(prev, '第 1 個沒有上一組').toHaveCount(0)
+    await expect(next.locator('.help-items')).toHaveText('炸排骨便當')
+    await expect(next.locator('.help-pg-n')).toHaveText('2/3')
+    expect(await shown(next), '下一組要真的露出來，不是在畫面外').toBeGreaterThan(w * 0.25)
+    await expect(deck.locator('.help-peek'), '拖動中那條空白的邊收起').toBeHidden()
+    // 旁邊那張讀屏與鍵盤看不到
+    await expect(next).toHaveAttribute('aria-hidden', 'true')
+    expect(await next.evaluate((el) => (el as HTMLElement & { inert: boolean }).inert)).toBe(true)
+  })
+  await expect.poll(() => cardX(page, 'best')).toBe(0)
+  await expect(next, '落定後收起').toHaveCount(0)
+  await expect(deck.locator('.help-peek.is-r')).toBeVisible()
+
+  await best.getByRole('button', { name: '下一個：最剛好' }).click()
+  await expect(best.locator('.help-pg-n')).toHaveText('2/3')
+  // 往右拖：上一組（雞胸餐盒組）從左邊進來
+  await slowDrag(page, best, w * 0.4, 0, 0.3, async () => {
+    await expect(prev).toBeVisible()
+    await expect(prev.locator('.help-items')).toHaveText('雞胸餐盒、茶葉蛋')
+    await expect(prev.locator('.help-pg-n')).toHaveText('1/3')
+    expect(await shown(prev)).toBeGreaterThan(w * 0.25)
+  })
+  await expect.poll(() => cardX(page, 'best')).toBe(0)
+  await expect(prev).toHaveCount(0)
+})
+
+test('整張卡滑：翻頁落定那一刻新的那組就在原位（不等下一幀）；系統取消（pointercancel）不算放手、不翻（review）', async ({ page }) => {
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  const w = (await best.boundingBox())!.width
+  // 旁邊那張被卸掉的那一刻（同一個 task 的 microtask）記下這張卡的 transform
+  await page.evaluate(() => {
+    const deck = document.querySelector('[data-screen="log-sheet"] .help-deck:has(> [data-group="best"])')!
+    const c = deck.querySelector<HTMLElement>('[data-group="best"]')!
+    const w = window as unknown as { __settle: string[] }
+    w.__settle = []
+    new MutationObserver((ms) => {
+      if (ms.some((m) => [...m.removedNodes].some((n) => (n as Element).classList?.contains('help-ghost')))) w.__settle.push(c.style.transform)
+    }).observe(deck, { childList: true })
+  })
+  await slowDrag(page, best, -(w * 0.6))
+  await expect(best.locator('.help-pg-n')).toHaveText('2/3')
+  expect(await page.evaluate(() => (window as unknown as { __settle: string[] }).__settle[0]), '換成新的那組時位移已經清掉').toBe('none')
+
+  // 拖過一半，系統取消（不是放手）：不翻
+  await page.waitForTimeout(200)
+  await slowDrag(page, best, -(w * 0.6), 0, 0.6, async () => {
+    await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'mouse' })))
+  })
+  await expect.poll(() => cardX(page, 'best')).toBe(0)
+  await expect(best.locator('.help-pg-n')).toHaveText('2/3')
+})
+
+test('整張卡滑：拖動中比較高的旁邊那張不蓋到下面不能翻的卡（review）', async ({ page }) => {
+  // 炸排骨便當改成很長的品名：最剛好翻得到雞胸餐盒組與它，旁邊那張品項四行、比這張高；換換口味只有牛肉麵、是不能翻的靜態卡
+  const LONG = '炸排骨便當加滷蛋加青菜加豆干加海帶加貢丸湯加辣椒醬加酸菜加白飯加大加玉米濃湯加泡菜加荷包蛋加香腸加肉鬆加小黃瓜'
+  await openHelp(page, fixWith({ foods: FOODS.map((f) => (f.id === 24 ? { ...f, name: LONG } : f)) }))
+  const best = card(page, 'best')
+  const variety = card(page, 'variety')
+  await expect(variety.locator('.help-pg')).toHaveCount(0)
+  const w = (await best.boundingBox())!.width
+  await slowDrag(page, best, -(w * 0.6), 0, 0.6, async () => {
+    const ghost = sheet(page).locator('.help-ghost.is-next')
+    await expect(ghost.locator('.help-items')).toHaveText(LONG)
+    const g = (await ghost.boundingBox())!
+    const v = (await variety.boundingBox())!
+    const x = Math.min(g.x + g.width, v.x + v.width) - 30
+    const y = v.y + 12
+    expect(g.y + g.height, '前提：旁邊那張真的長到下面那張卡的標題列').toBeGreaterThan(y)
+    expect(x, '前提：量的點在旁邊那張的橫向範圍裡').toBeGreaterThan(g.x)
+    // 旁邊那張是 pointer-events: none＋inert，elementFromPoint 會略過它：量的那一下暫時讓它打得到，量的是「誰畫在上面」
+    const hit = await page.evaluate(([px, py]) => {
+      const g = document.querySelector<HTMLElement>('.help-ghost.is-next')!
+      g.style.pointerEvents = 'auto'
+      g.inert = false
+      const top = document.elementFromPoint(px, py)?.closest('[data-group], .help-ghost')
+      g.style.pointerEvents = ''
+      g.inert = true
+      return top?.getAttribute('data-group') ?? 'ghost'
+    }, [x, y])
+    expect(hit, '下面那張卡蓋在旁邊那張上面').toBe('variety')
+  })
+})
+
+test('整張卡滑：到頭往右、到底往左只拉得動約 1/4，放手彈回不翻；露邊只在還有的那一邊', async ({ page }) => {
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  const deck = sheet(page).locator('.help-deck:has(> [data-group="best"])')
+  expect(await best.evaluate((el) => getComputedStyle(el).touchAction), '橫向歸手勢、縱向捲動與雙指縮放照留（WCAG 1.4.4）').toBe('pan-y pinch-zoom')
+  await expect(deck.locator('.help-peek')).toHaveClass(['help-peek is-r'])
+  const w = (await best.boundingBox())!.width
+  const held = await slowDrag(page, best, w * 0.6, 0, 0.3)
+  expect(held, `到頭那邊被阻尼（拖 ${Math.round(w * 0.6)} 只動 ${Math.round(held)}）`).toBeGreaterThan(w * 0.6 * 0.1)
+  expect(held).toBeLessThan(w * 0.6 * 0.4)
+  await expect.poll(() => cardX(page, 'best')).toBe(0)
+  await expect(best.locator('.help-pg-n')).toHaveText('1/3')
+
+  await best.getByRole('button', { name: '下一個：最剛好' }).click()
+  await expect(best.locator('.help-pg-n')).toHaveText('2/3')
+  await expect(deck.locator('.help-peek')).toHaveClass(['help-peek is-l', 'help-peek is-r'])
+  await best.getByRole('button', { name: '下一個：最剛好' }).click()
+  await expect(best.locator('.help-pg-n')).toHaveText('3/3')
+  await expect(deck.locator('.help-peek')).toHaveClass(['help-peek is-l'])
+  await slowDrag(page, best, -(w * 0.6))
+  await expect.poll(() => cardX(page, 'best')).toBe(0)
+  await expect(best.locator('.help-pg-n'), '到底不繞回').toHaveText('3/3')
+  // 翻得到的只剩一個的卡（開心一下的咖哩飯正被最剛好顯示著，只剩鹹酥雞）：不能滑、沒有露邊
+  await expect(sheet(page).locator('.help-deck:has(> [data-group="treat"])')).toHaveCount(0)
+})
+
+test('整張卡滑：從「就吃這個」起手拖不算按；以垂直為主的移動不翻頁', async ({ page }) => {
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  const w = (await best.boundingBox())!.width
+  await slowDrag(page, best.locator('.help-go'), -(w * 0.6), 0, 0.5)
+  await expect(best.locator('.help-pg-n')).toHaveText('2/3')
+  await expect(sheet(page).locator('.sheet-title'), '還在幫我想，沒有被當成就吃這個').toHaveText('幫我想')
+  await expect(sheet(page).locator('.meal-rows > li')).toHaveCount(0)
+
+  // 往下拖 160、橫向只偏 30：交給捲動，卡片不動、不翻
+  const held = await slowDrag(page, best, -30, 160)
+  expect(held, '鎖成縱向後卡片不跟著橫移').toBe(0)
+  await expect(best.locator('.help-pg-n')).toHaveText('2/3')
+  // 沒拖動的點一下照樣是按（拖完 150ms 內補的那一下才吃掉）
+  await page.waitForTimeout(200)
+  await best.locator('.help-go').click()
+  await expect(sheet(page).locator('.meal-rows > li .mr-nm')).toHaveText([/炸排骨便當/])
+})
+
+test('整張卡滑：點「就吃這個」時手指漂幾 px（已經開始拖、還沒鎖定方向）照樣是按（review）', async ({ page }) => {
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  /* 「甩了又停住才放手不算甩」只有 vitest 守（pageSwipe 的 idleMs）：這裡的 headless WebKit 量到的放手速度近乎 0，
+     連沒停住的快甩都不會翻（實測 3/3），e2e 造不出甩，真機驗 */
+  // 在「就吃這個」上按下、漂 5px（還沒鎖定方向）再放：算按
+  const go = (await best.locator('.help-go').boundingBox())!
+  await page.mouse.move(go.x + go.width / 2, go.y + go.height / 2)
+  await page.mouse.down()
+  // 每一步都等過一幀：motion 一幀才取一次指標，沒等的話放手前拖動根本沒開始，量不到「已經開始拖、還沒鎖定方向」
+  await page.mouse.move(go.x + go.width / 2 - 3, go.y + go.height / 2 + 2)
+  await page.waitForTimeout(50)
+  await page.mouse.move(go.x + go.width / 2 - 4, go.y + go.height / 2 + 3)
+  await page.waitForTimeout(50)
+  await page.mouse.up()
+  await expect(sheet(page).locator('.meal-rows > li .mr-nm'), '小漂移不能吃掉主按鈕').toHaveText([/雞胸餐盒/, /茶葉蛋/])
+})
+
+test('整張卡滑：減少動態時卡片不跟手，滑過門檻直接換', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  const w = (await best.boundingBox())!.width
+  const held = await slowDrag(page, best, -(w * 0.6))
+  expect(held, '不跟手').toBe(0)
+  await expect(best.locator('.help-pg-n')).toHaveText('2/3')
+})
+
+test('圓底箭頭：可以按的是 --accent-soft 圓底＋主藍箭頭，到頭那顆 --fill 灰圓＋--ink-faint 灰箭頭；圓 36px、命中區 44px', async ({ page }) => {
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  const look = (name: string) =>
+    best.getByRole('button', { name }).evaluate((b) => {
+      const token = (v: string) => {
+        const s = document.createElement('span')
+        s.style.color = `var(${v})`
+        document.body.append(s)
+        const c = getComputedStyle(s).color
+        s.remove()
+        return c
+      }
+      const after = getComputedStyle(b, '::after')
+      const r = b.getBoundingClientRect()
+      return {
+        circle: after.backgroundColor,
+        arrow: getComputedStyle(b).color,
+        size: [r.width, r.height, r.width - 2 * parseFloat(after.left)],
+        want: { soft: token('--accent-soft'), accent: token('--accent'), fill: token('--fill'), faint: token('--ink-faint') },
+      }
+    })
+  const on = await look('下一個：最剛好')
+  expect([on.circle, on.arrow]).toEqual([on.want.soft, on.want.accent])
+  expect(on.size).toEqual([44, 44, 36])
+  const off = await look('上一個：最剛好')
+  expect([off.circle, off.arrow]).toEqual([off.want.fill, off.want.faint])
+})
+
 test('翻頁：箭頭命中區 44×44、不撐高標題列（跟沒有翻頁的卡一樣高）', async ({ page }) => {
   await openHelp(page)
   const arrow = await card(page, 'best').locator('.help-pg-b').first().boundingBox()
@@ -379,3 +637,4 @@ test('同一組同時符合換換口味與開心一下：給候選少的開心�
   await expect(card(page, 'treat').locator('.help-items')).toHaveText('鹹酥雞、珍奶')
   await expect(card(page, 'variety').locator('.help-items')).toHaveText('牛肉麵')
 })
+

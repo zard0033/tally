@@ -1,8 +1,13 @@
 /* 記一筆的「幫我想」頁（spec「記一筆重做：兩個情境」情境二，第二段；樣張 `_design-sample/logsheet-c5.html` 二甲，使用者 2026-11-25 選三組）。
    頂端一句「{餐別}還能吃 N 卡」，下面三組各一個推薦（最剛好、換換口味、開心一下）：右上翻頁 ‹ n/N ›（v2.173，樣張 `help-pick-paging.html`）、
-   底下熱量＋蛋白質＋一行理由、「就吃這個」＝整組加進這一餐並回到記一筆。排序、理由、三組不重複、翻頁全在 lib/helpPick.ts，這裡只接線。 */
-import { useState, type ReactNode } from 'react'
+   底下熱量＋蛋白質＋一行理由、「就吃這個」＝整組加進這一餐並回到記一筆。排序、理由、三組不重複、翻頁全在 lib/helpPick.ts，這裡只接線。
+   v2.174（樣張 `help-pick-pager2.html` 丙）：箭頭加圓底，翻得動的卡整張可以左右滑（判定在 lib/swipePhysics.pageSwipe）。 */
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { animate, motion, useDragControls, useMotionValue, useReducedMotion } from 'motion/react'
 import { SheetGrabZone } from '@/components/SpringSheet'
+import { SETTLE_SPRING } from '@/lib/durations'
+import { CLICK_GRACE_MS, PAGE_EDGE_PX, PAGE_END_ELASTIC, pageSwipe } from '@/lib/swipePhysics'
 import { comboLabel, GROUP_TITLES, nextPick, NO_CHOICE, pageOf, resolvePicks, turnTo, type Chosen, type Combo, type GroupKey, type HelpPick as Pick } from '@/lib/helpPick'
 
 interface Props {
@@ -20,6 +25,150 @@ interface Props {
 }
 
 const GROUPS: readonly GroupKey[] = ['best', 'variety', 'treat']
+
+/**
+ * 翻得動的卡（v2.174）：整張左右滑，往左＝下一個、往右＝上一個；只在還有的那一邊露出下一張的邊。
+ * 手勢全用 motion 的 drag：drag="x"＋dragDirectionLock（一開始以垂直為主就交給捲動；sheet 下拉只從標題列起手，碰不到這裡）、
+ * dragConstraints 釘在 0＋dragElastic（翻得到的那邊 1＝跟手，到頭那邊 1/4）＝放手自己彈回。
+ * 起手用 dragControls（dragListener=false）：畫面左緣 20px 內起手不開始拖（iOS 返回手勢）——motion 沒有「要不要開始」的判斷可掛，這是它提供的做法；
+ * 也因此 touch-action（pan-y＋pinch-zoom：雙指縮放照留，WCAG 1.4.4）與長按選單（-webkit-touch-callout）要自己寫（motion 只在 dragListener 開著時代寫）。
+ * 鎖成橫向之後的那一下 click 吃掉（從「就吃這個」起手拖不算按）；還沒鎖定的小漂移（拇指點按時漂幾 px）照樣是按（review）。
+ * 放手速度：motion 只用 pointermove 的歷史，甩了又停住再放手仍是甩的速度——停住超過 PAGE_IDLE_MS 就當 0（pageSwipe 的 idleMs）。
+ * 減少動態（motion 的 useReducedMotion）：dragElastic 0，卡片不動、放手過門檻直接換。
+ */
+function SwipeCard({
+  className,
+  labelledBy,
+  group,
+  hasPrev,
+  hasNext,
+  prevCard,
+  nextCard,
+  onTurn,
+  children,
+}: {
+  className: string
+  labelledBy: string
+  group: GroupKey
+  hasPrev: boolean
+  hasNext: boolean
+  /** 拖動時從兩旁跟著滑進來的上一組／下一組（同一套跳過規則算出來的；讀屏與鍵盤看不到）。到頭那一邊是 null。 */
+  prevCard: ReactNode
+  nextCard: ReactNode
+  onTurn: (dir: 'next' | 'prev') => void
+  children: ReactNode
+}) {
+  const x = useMotionValue(0)
+  const controls = useDragControls()
+  const ref = useRef<HTMLElement>(null)
+  /** 這一次起手的畫面 x 與鎖定的軸。 */
+  const gesture = useRef<{ startX: number; axis: 'x' | 'y' | null }>({ startX: 0, axis: null })
+  const blockClickUntil = useRef(0)
+  /** 最後一次真的在拖（onDrag）的時間：放手前停住多久。 */
+  const lastMoveAt = useRef(0)
+  /* 拖到一半清單變了、這張卡換成不能滑的那種而卸載時，motion 放手仍會用舊 props 呼叫 onDragEnd：卸載後不翻（review） */
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  const quick = useReducedMotion() === true
+  /* 鎖成橫向到卡片落定之間：兩旁的上一組／下一組露出來、靜止時那條空白的邊收起（樣張乙③）。減少動態不跟手，也就不露 */
+  const [dragging, setDragging] = useState(false)
+  const treat = group === 'treat'
+  return (
+    <div className={`help-deck${dragging ? ' is-dragging' : ''}`}>
+      {hasPrev && <span className="help-peek is-l" aria-hidden="true" />}
+      {hasNext && <span className="help-peek is-r" aria-hidden="true" />}
+      {/* 兩旁的上一組／下一組：跟卡片同一個 x 一起移，只在拖動中掛上（靜止時 DOM 裡沒有，讀屏、測試、版面都只看得到這一張） */}
+      {dragging && prevCard && (
+        <motion.div className={`help-ghost is-prev${treat ? ' is-treat' : ''}`} style={{ x }} aria-hidden="true" inert>
+          {prevCard}
+        </motion.div>
+      )}
+      {dragging && nextCard && (
+        <motion.div className={`help-ghost is-next${treat ? ' is-treat' : ''}`} style={{ x }} aria-hidden="true" inert>
+          {nextCard}
+        </motion.div>
+      )}
+      <motion.section
+        ref={ref}
+        className={className}
+        aria-labelledby={labelledBy}
+        data-group={group}
+        style={{ x, touchAction: 'pan-y pinch-zoom', WebkitTouchCallout: 'none' }}
+        drag="x"
+        dragListener={false}
+        dragControls={controls}
+        dragDirectionLock
+        dragMomentum={false}
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={quick ? 0 : { left: hasNext ? 1 : PAGE_END_ELASTIC, right: hasPrev ? 1 : PAGE_END_ELASTIC }}
+        onPointerDown={(e) => {
+          // 第二指不算：不然會蓋掉第一指的起手點與鎖定的軸，第一指放手永遠不翻（review）
+          if (!e.isPrimary) return
+          gesture.current = { startX: e.clientX, axis: null }
+          lastMoveAt.current = performance.now()
+          if (e.clientX >= PAGE_EDGE_PX) controls.start(e)
+        }}
+        onDirectionLock={(axis) => {
+          gesture.current.axis = axis
+          // 鎖成橫向才算拖：之後的 click 吃掉。motion 3px 就算開始拖，鎖定要超過 10px，小漂移不能吃掉按鈕
+          if (axis === 'x') blockClickUntil.current = Infinity
+          if (axis === 'x' && !quick) setDragging(true)
+          /* 彈回途中又抓住、這次鎖成縱向：motion 停掉了彈簧、縱向鎖又不管 x，卡片會停在半路——自己送回 0（review） */
+          if (axis === 'y' && x.get() !== 0) {
+            if (quick) x.set(0)
+            else animate(x, 0, SETTLE_SPRING)
+          }
+        }}
+        onDrag={() => {
+          lastMoveAt.current = performance.now()
+        }}
+        onDragEnd={(e, info) => {
+          if (!alive.current) return
+          if (gesture.current.axis === 'x') blockClickUntil.current = Date.now() + CLICK_GRACE_MS
+          // 被系統取消（來電、捲動接手、手勢被搶）不是放手：不翻，照彈回（review）
+          if (e.type === 'pointercancel') return
+          const dir = pageSwipe({
+            offset: info.offset.x,
+            velocity: info.velocity.x,
+            idleMs: performance.now() - lastMoveAt.current,
+            width: ref.current?.offsetWidth ?? 0,
+            startX: gesture.current.startX,
+            axis: gesture.current.axis,
+            hasPrev,
+            hasNext,
+          })
+          // 不翻：兩旁那張留著，等彈回落定（onDragTransitionEnd）才收，彈回途中旁邊不會空一塊
+          if (dir === 'stay') return
+          /* 先同步換成新的那組、收起兩旁、再把卡片放回原位：同一個 callback 裡做完——落定那一幀新的那組已經在中間，
+             兩旁換成再下一個（收著），不會有一幀是舊的那組被拉回來或空白（review） */
+          flushSync(() => {
+            setDragging(false)
+            onTurn(dir)
+          })
+          x.jump(0)
+          /* onDragEnd 跑在 motion 的 postRender，jump 寫進畫面要等下一幀、React 也不會重寫 transform：
+             同一個 callback 裡直接把位移清掉，不然這一幀是新的那組停在拖走的位置、旁邊已經空了（review） */
+          if (ref.current) ref.current.style.transform = 'none'
+        }}
+        onDragTransitionEnd={() => {
+          if (alive.current) setDragging(false)
+        }}
+        onClickCapture={(e) => {
+          if (Date.now() >= blockClickUntil.current) return
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      >
+        {children}
+      </motion.section>
+    </div>
+  )
+}
 
 export default function HelpPick({ close, mealLabel, room, lists, emptyText, onPick, onBack }: Props) {
   /* 每組選中的那一組記 key（清單開著時可能重排、變短，記位置會指錯）；每次畫都照現在的清單解析成位置、互不重複 */
@@ -74,8 +223,31 @@ export default function HelpPick({ close, mealLabel, room, lists, emptyText, onP
                 </svg>
               </button>
             )
-            return (
-              <section key={g} className={`help-card${g === 'treat' ? ' is-treat' : ''}`} aria-labelledby={titleId} data-group={g}>
+            const className = `help-card${g === 'treat' ? ' is-treat' : ''}`
+            /* 拖動時旁邊那張（上一組／下一組）：同一個版面、不能互動（「就吃這個」畫成樣子、不是鈕），號碼是它翻過去之後的號碼 */
+            const ghost = (to: number, n: number) =>
+              to === i ? null : (
+                <>
+                  <div className="help-h">
+                    <span className="help-ghost-title">{title}</span>
+                    <span className="help-pg-n">
+                      <b>{n}</b>/{page.total}
+                    </span>
+                  </div>
+                  <p className="help-items">{comboLabel(list[to].combo)}</p>
+                  <div className="help-ft">
+                    <div className="help-nums">
+                      <span>
+                        <b className="num">{Math.round(list[to].combo.kcal)}</b> 卡 · 蛋白 <b className="num">{Math.round(list[to].combo.protein)}</b>g
+                      </span>
+                      <span className={`help-why${list[to].good ? ' good' : ''}`}>{list[to].reason}</span>
+                    </div>
+                    <span className="help-go">就吃這個</span>
+                  </div>
+                </>
+              )
+            const content = (
+              <>
                 <div className="help-h">
                   <h3 id={titleId}>{title}</h3>
                   {/* 只有自己一個翻得到（或其他都被別張卡顯示著）：不出翻頁。n／N 只算這張卡翻得到的 */}
@@ -104,6 +276,26 @@ export default function HelpPick({ close, mealLabel, room, lists, emptyText, onP
                     就吃這個
                   </button>
                 </div>
+              </>
+            )
+            /* 翻得動的卡整張可滑（同一套號碼與跳過規則：翻到的就是箭頭會翻到的那一個）；翻不動的照舊一張靜止的卡 */
+            return page.total > 1 ? (
+              <SwipeCard
+                key={g}
+                className={className}
+                labelledBy={titleId}
+                group={g}
+                hasPrev={prev !== i}
+                hasNext={next !== i}
+                prevCard={ghost(prev, page.n - 1)}
+                nextCard={ghost(next, page.n + 1)}
+                onTurn={(dir) => turn(g, list[dir === 'next' ? next : prev].combo.key)}
+              >
+                {content}
+              </SwipeCard>
+            ) : (
+              <section key={g} className={className} aria-labelledby={titleId} data-group={g}>
+                {content}
               </section>
             )
           })

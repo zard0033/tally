@@ -20,5 +20,6 @@ schemaVersion: 1
 - **`interaction.spec.ts`「本機 session 格式認不得、後端連上了卻永不回應：慢態有出口」目前單跑必紅**（2026-10-13 23:2x，**HEAD 乾淨樹上也紅**，stash 驗過，不是 v2.53 造成）；同日稍早一次全跑是綠的。症狀：`page.clock.runFor(120_000)` 之後畫面仍是「載入中…」、沒換成「比平常慢」。**未驗證的假設**：與當下時間／機器狀態有關。再現時先讀 trace，別直接當 flaky。
 - **e2e 全跑偶發：`training.spec.ts`「訓練中：要點只能看…」紅在 `toHaveValue`**（2026-10-14，v2.55 那次全跑 151/152）；單跑 ×3 綠，失敗訊息被重跑覆蓋沒留下。之後兩次全跑 152/152（輸出已改存檔）。**再現時**讀存檔的失敗訊息，別直接當 flaky；與 10-13 那條 tally.spec 偶發紅可能同源（workers 2 下資源競爭），未驗證。
 - **`D:\Personal\.claude` 的遠端 `zard0033/claude-Personal-Config` 在 GitHub 上已不存在**，commit `f6b14c1` 只在本機；等使用者決定：不推／給新名稱／重建 private repo。
+- **今日頁左滑刪除（`SwipeDelete.tsx:83-85`）小位移點擊會被吃掉**（2026-12-01 v2.174 review 順帶發現，未修）：motion 3px 就 `onDragStart`、把擋點擊設成 Infinity，方向鎖要 >10px；拇指點列上的東西漂 4–8px 時 iOS 仍發 click 卻被 capture 吃掉。v2.174 幫我想的修法：只在方向鎖成 x 時才擋。要修 SwipeDelete 照搬並補「down→移 5px→up 仍算點」的測試。
 
 來源：`session-state/active.md`（2026-10-14 搬入後該檔已刪；更早的歷史在 `session-state/archive-*.md`）。

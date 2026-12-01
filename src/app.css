@@ -1673,21 +1673,47 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 /* 幫我想（第二段，樣張 logsheet-c5.html 二甲）：頂端「{餐別}還能吃 N 卡」，三組各一張卡；開心一下那張太陽淡黃底 */
 .help-room { margin: var(--s-3) var(--s-5) var(--s-1); padding: var(--s-3); border-radius: var(--r-btn); background: var(--raised); font-size: var(--t-sm); color: var(--ink); }
 .help-room b { font-size: var(--t-md); font-weight: 700; }
-.help-card { display: grid; gap: var(--s-1); margin: var(--s-2) var(--s-5) 0; padding: var(--s-3); border: 1px solid var(--rule-subtle); border-radius: var(--r-btn); }
+.help-card { position: relative; z-index: 1; display: grid; gap: var(--s-1); margin: var(--s-2) var(--s-5) 0; padding: var(--s-3); border: 1px solid var(--rule-subtle); border-radius: var(--r-btn);
+  background: var(--card); }
 .help-card:last-child { margin-bottom: var(--s-4); }
+/* v2.174 整張卡可滑：卡片包一層 .help-deck（外距搬到這層），後面在還有的那一邊露出下一張的邊（.help-peek）。
+   每張卡（.help-card，可滑、不可滑都一樣）自己有底、疊在上層（z-index 1），才蓋得住露邊與拖動中往下長的旁邊那張。deck 撐滿整個寬度、左右留 --s-5、overflow-x: clip：拖動中卡片與兩旁那張只在這一條裡看得到，
+   而且 clip 不能捲——用 hidden 的話滑鼠拖動會選字、瀏覽器跟著把整頁往旁邊捲（393 截圖實測） */
+.help-deck { position: relative; margin: var(--s-2) 0 0; padding: 0 var(--s-5); overflow-x: clip; }
+.help-deck:last-child { margin-bottom: var(--s-4); }
+.help-deck > .help-card { margin: 0; }
+.help-peek { position: absolute; top: 8px; bottom: 8px; width: 24px; border: 1px solid var(--rule-subtle); border-radius: var(--r-btn); background: var(--card); }
+.help-peek.is-r { right: calc(var(--s-5) - 6px); }
+.help-peek.is-l { left: calc(var(--s-5) - 6px); }
+/* 拖動時兩旁跟著滑進來的上一組／下一組（樣張乙③：隔 --s-3、同寬、同一個版面）：deck 裡跟卡片並排、同一個 x 一起移，只在拖動中掛上；
+   拖動中那條空白的邊（.help-peek）收起。不用 .help-card 這個 class（那是「這一張」的身分，讀屏與測試都靠它）。
+   絕對定位，不撐高 deck；頂端對齊、至少跟這張一樣高，比這張高的話往下長（品項多一行時），下面那張卡會蓋住多出來的底，
+   品項、數字、理由在上半部一定看得到。拖動中它會溢出到卡縫與左右邊距、也可能把捲動區撐高一點：只在拖的那一下，接受 */
+.help-ghost { position: absolute; top: 0; width: calc(100% - 2 * var(--s-5)); min-height: 100%; display: grid; gap: var(--s-1); align-content: start;
+  padding: var(--s-3); border: 1px solid var(--rule-subtle); border-radius: var(--r-btn); background: var(--card); pointer-events: none; }
+.help-ghost.is-treat { background: var(--sun-pale); border-color: transparent; }
+.help-ghost.is-next { left: calc(100% - var(--s-5) + var(--s-3)); }
+.help-ghost.is-prev { right: calc(100% - var(--s-5) + var(--s-3)); }
+.help-deck.is-dragging .help-peek { visibility: hidden; }
+.help-ghost-title { font-size: var(--t-sm); font-weight: 700; color: var(--accent-dark); }
+.help-ghost .help-pg-n { margin-right: var(--s-1); }
+.help-ghost .help-go { display: inline-flex; align-items: center; }
 .help-card.is-treat { background: var(--sun-pale); border-color: transparent; }
 .help-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 32px; }
 .help-h h3 { margin: 0; font-size: var(--t-sm); font-weight: 700; color: var(--accent-dark); }
 /* 翻頁 ‹ n/N ›（v2.173，取代「換一組」）：兩顆箭頭各 44×44，用負外距收回、不撐高標題列；到頭／到底那顆 --ink-faint、按了沒反應 */
 .help-pg { display: flex; align-items: center; margin: -6px calc(-1 * var(--s-3)) -6px 0; }
-.help-pg-b { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: none; border-radius: var(--r-pill); background: none;
+.help-pg-b { position: relative; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: none; border-radius: var(--r-pill); background: none;
   color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
-.help-pg-b svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* v2.174：看得到的 36px 圓底（命中區仍是整顆 44px）；到頭／到底那顆換 --fill 灰圓＋--ink-faint 灰箭頭、位置不動 */
+.help-pg-b::after { content: ""; position: absolute; inset: 4px; border-radius: var(--r-pill); background: var(--accent-soft); }
+.help-pg-b svg { position: relative; z-index: 1; width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .help-pg-b:active { opacity: .6; }
-.help-pg-b:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; }
+.help-pg-b:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .help-pg-b[aria-disabled="true"] { color: var(--ink-faint); cursor: default; }
+.help-pg-b[aria-disabled="true"]::after { background: var(--fill); }
 .help-pg-b[aria-disabled="true"]:active { opacity: 1; }
-.help-pg-n { min-width: 2.6em; text-align: center; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--ink-muted);
+.help-pg-n { min-width: 2.4em; text-align: center; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--ink-muted);
   white-space: nowrap; letter-spacing: var(--track-xs); }
 .help-pg-n b { color: var(--ink); font-weight: 700; }
 .help-items { margin: 0; font-size: var(--t-base); font-weight: 700; line-height: 1.4; color: var(--ink); }
