@@ -188,3 +188,5 @@ schemaVersion: 1
 2026-12-01 v2.172 分段控制白塊不攔點擊 CI（`3a5cf92`，run 46556616352）：**8 份 686 過（v2.171 的 685＋新增 1）、0 flaky、burn-in 5 過、已部署**。本機：daily-goal 79、白塊＋原偶發紅那條各 ×5 共 10、smoke 58 全過；新測試修前紅。
 
 2026-12-01 v2.173 今日頁建議與幫我想合成一套＋翻頁＋同家／避開別餐同店 CI（`9217d9c`，run 46591799194）：**8 份 694 過（`--list` 實測 694）、0 flaky、burn-in 75 過、已部署**。本機：vitest 1453、smoke 58、help-pick／meal-suggest／log-sheet／spring-sheet 136 全過；smoke 首輪 interaction:807、quota-warning:9 各紅一次，單跑 ×5 與重跑 smoke 全綠，新 hook 只在當天紀錄讀到後才撈、後端連不上時不發請求，判定與本批無關。
+
+2026-12-01 v2.174 幫我想圓底箭頭＋整張卡可滑 CI（`cd1a464`，run 46632321543）：**8 份 703 過（`--list` 實測 703）、0 flaky、burn-in 45 過、已部署**。本機：vitest 1460、smoke 58、help-pick／log-sheet／spring-sheet 90 全過。**陷阱**：我停掉背景 e2e 時留下孤兒 `vite preview` 佔住 5501，下一輪 playwright 報 already used——停掉跑到一半的 e2e 後要查 5501 有沒有殘留。
