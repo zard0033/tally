@@ -186,3 +186,5 @@ schemaVersion: 1
 2026-12-01 v2.171 這一餐的列一句話＋幫我想晚餐三張卡 CI（`3b4f876`，run 46552467884）：**8 份 685 過、0 flaky、burn-in 過、已部署**（82／95／81／72／85／86／99／85）。本機：vitest 1451、smoke 58、log-sheet／estimate／portion-mods／meal-vendor／quota-warning／help-pick／inline-edit／tally.spec 90 條全過；`log-sheet --list` 35 條。
 
 2026-12-01 v2.172 分段控制白塊不攔點擊 CI（`3a5cf92`，run 46556616352）：**8 份 686 過（v2.171 的 685＋新增 1）、0 flaky、burn-in 5 過、已部署**。本機：daily-goal 79、白塊＋原偶發紅那條各 ×5 共 10、smoke 58 全過；新測試修前紅。
+
+2026-12-01 v2.173 今日頁建議與幫我想合成一套＋翻頁＋同家／避開別餐同店 CI（`9217d9c`，run 46591799194）：**8 份 694 過（`--list` 實測 694）、0 flaky、burn-in 75 過、已部署**。本機：vitest 1453、smoke 58、help-pick／meal-suggest／log-sheet／spring-sheet 136 全過；smoke 首輪 interaction:807、quota-warning:9 各紅一次，單跑 ×5 與重跑 smoke 全綠，新 hook 只在當天紀錄讀到後才撈、後端連不上時不發請求，判定與本批無關。
