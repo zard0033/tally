@@ -532,8 +532,10 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 /* 選中態＝會滑動的白塊（.seg-thumb，spring 驅動，見 SegmentedControl）＋字重 600 與墨色字。
    白塊 --card 對填色軌道只有 1.25:1，所以字重 600 仍是非顏色訊號（沿用原本分頁列的同一筆帳）。 */
 .seg button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+/* 白塊不攔點擊：它是選中那顆的子節點，滑動中會蓋到別顆；按住別顆時（:active 的 opacity 讓它自成一層）
+   放開會落在白塊上＝按下放開不同顆，不發 click，連點兩顆第二下會沒反應（2026-12-01 CI trace 查到）。 */
 .seg-thumb { position: absolute; inset: 0; border-radius: 10px; background: var(--card);
-  box-shadow: var(--shadow-1); }
+  box-shadow: var(--shadow-1); pointer-events: none; }
 .seg-label { position: relative; z-index: 1; }
 .seg button:active { opacity: .6; }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

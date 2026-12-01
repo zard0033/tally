@@ -26,3 +26,4 @@ schemaVersion: 1
 
 順帶：收合中的點擊原本到不了目標，所以用座標點一下、再用 `elementFromPoint` 看打到誰，比繼續讀碼快，一輪就找到 `InternalBackdrop`。
 
+8. **猜原因前先確認那條路徑真的有走到（2026-12-01 補）。** daily-goal 那條紅了兩次，猜「failNextPatch 打中排隊的切回自動」還花一輪去重現；其實那個流程自訂欄是空的、一筆 PATCH 都沒送。trace 的 `screencast-frame`（約 15ms 一格）配上動作的起訖時間，看得到按下與放開之間版面在動——這次是滑動中的白塊在 `:active` 那一刻蓋住被按的鈕。「焦點在 A、選中的卻是 B」是按下放開落在不同元素的特徵。

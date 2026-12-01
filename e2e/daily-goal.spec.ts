@@ -1255,6 +1255,30 @@ test('切分頁會收掉失敗的錯誤，之後別欄失敗再補上也收得�
   await expect(page.locator('.goal-err')).toHaveCount(0)
 })
 
+/* 白塊是選中那顆鈕的子節點、滑過去時會蓋在另一顆上：它要是攔點擊，點完「自訂」馬上點「自動」，
+   按下落在「自動」、放開落在滑過來的白塊（屬於「自訂」）→ 兩邊不同顆，瀏覽器不發 click，沒切回去
+   （CI 偶發紅「切分頁會收掉失敗的錯誤…」的原因，2026-12-01 看 trace 逐格畫面確認）。
+   只有後面那顆的白塊往前滑、而且前一顆正被按住（`:active` 的 opacity 讓它自成一層）時才會蓋住它的字，所以從自訂開始、模擬按住。
+   滑動中的位置看機器快慢，這裡直接把白塊移到另一顆上量，不靠時機。 */
+test('分段控制的白塊不攔點擊：「自訂」的白塊蓋在「自動」上時，點到的是「自動」', async ({ page }) => {
+  await openApp(page, {}, customFix())
+  await openGoal(page)
+  const hit = await page.evaluate(() => {
+    const btns = [...document.querySelectorAll<HTMLButtonElement>('.goal-seg-wrap .seg button')]
+    const auto = btns.find((b) => b.textContent === '自動')!
+    const custom = btns.find((b) => b.textContent === '自訂')!
+    const thumb = custom.querySelector<HTMLElement>('.seg-thumb')!
+    thumb.style.transform = `translateX(${auto.getBoundingClientRect().left - custom.getBoundingClientRect().left}px)`
+    // 按住時 `:active` 的 opacity .6 讓「自動」自成一層，字的 z-index 1 不再蓋過別顆的白塊：模擬按住的那一刻
+    auto.style.opacity = '0.6'
+    const t = thumb.getBoundingClientRect()
+    const under = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)?.closest('button')
+    return { covers: t.right <= auto.getBoundingClientRect().right + 1, under: under?.textContent }
+  })
+  expect(hit.covers, '白塊要真的移到「自動」上，不然沒測到東西').toBe(true)
+  expect(hit.under, '白塊蓋著的地方要點到「自動」，不是白塊所屬的「自訂」').toBe('自動')
+})
+
 test('連按自動、自訂、自動，前一筆失敗：畫面停在自動', async ({ page }) => {
   await openApp(page, {}, customFix())
   await openGoal(page)
