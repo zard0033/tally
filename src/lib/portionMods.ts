@@ -15,7 +15,7 @@ export interface ModTarget {
   category: string | null
 }
 
-type Group = 'cup' | 'sweet' | 'top' | 'rice' | 'noodle' | 'main' | 'skin'
+export type Group = 'cup' | 'sweet' | 'top' | 'rice' | 'noodle' | 'main' | 'skin'
 
 interface ModDef {
   code: string
@@ -284,6 +284,50 @@ export function invertModsClamped(result: Macros, codes: readonly string[], f: M
   const solved = solveBase(result, normalizeMods(codes, f))
   if (!solved || !solved.converged || !KEYS.every((k) => Number.isFinite(solved.base[k]))) return null
   return { base: clamp(solved.base), exact: false }
+}
+
+/** 各組的名字（讀屏「甜度：全糖」、選項那一排的組名）。 */
+export const GROUP_LABEL: Record<Group, string> = { cup: '杯型', sweet: '甜度', top: '配料', rice: '飯量', noodle: '麵量', main: '加主菜', skin: '雞皮' }
+/** 單選組「沒調」那一格的字。 */
+export const GROUP_DEFAULT: Partial<Record<Group, string>> = { cup: '大杯', sweet: '無糖', rice: '正常飯量', noodle: '正常麵量', skin: '帶皮' }
+
+/** 記一筆「這一餐」展開後那一句話的一顆字（樣張 `_design-sample/ai-row.html` 乙，使用者 2026-11-30 選）。
+ *  ghost＝可複選的組還沒選（「＋配料」「＋主菜」）；codes＝這一組現在選的代碼。 */
+export interface ModToken {
+  group: Group
+  label: string
+  ghost: boolean
+  codes: string[]
+}
+
+/** 一句話：每一組一顆字，照 groupsFor 的順序。單選組寫現在選的（沒選寫「大杯」「無糖」「正常飯量」…），
+ *  可複選的組選了寫「＋珍珠＋寒天」、沒選是 ghost「＋配料」「＋主菜」。 */
+export function modTokens(codes: readonly string[], f: ModTarget): ModToken[] {
+  const mods = normalizeMods(codes, f)
+  return groupsFor(f).map((g) => {
+    const picked = mods.filter((c) => DEF.get(c)!.group === g)
+    if (g === 'top' || g === 'main') {
+      return picked.length
+        ? { group: g, label: picked.map((c) => `＋${DEF.get(c)!.label}`).join(''), ghost: false, codes: picked }
+        : { group: g, label: g === 'top' ? '＋配料' : '＋主菜', ghost: true, codes: [] }
+    }
+    return { group: g, label: picked.length ? DEF.get(picked[0])!.label : GROUP_DEFAULT[g]!, ghost: false, codes: picked }
+  })
+}
+
+/** 兩組條件在這一組是不是一樣（AI 估計的小太陽點：現在選的跟 AI 假設的一樣才標）。 */
+export function sameInGroup(a: readonly string[], b: readonly string[], g: Group): boolean {
+  const pick = (xs: readonly string[]) => xs.filter((c) => DEF.get(c)?.group === g).sort().join()
+  return pick(a) === pick(b)
+}
+
+/** 這顆字要不要標「AI 估計」的小太陽點：AI 的列、現在選的跟 AI 假設的一樣；還沒選的「＋配料」不標（沒有東西可標）。 */
+export const aiMarked = (t: ModToken, mods: readonly string[], aiMods: readonly string[]): boolean => !t.ghost && sameInGroup(mods, aiMods, t.group)
+
+/** 單選組選一格（null＝「沒調」那一格）：同組換掉，其他組不動。 */
+export function pickInGroup(current: readonly string[], g: Group, code: string | null, f: ModTarget): string[] {
+  const rest = current.filter((c) => DEF.get(c)?.group !== g)
+  return normalizeMods(code ? [...rest, code] : rest, f)
 }
 
 /** 摘要那一行：永遠寫現在的狀態（使用者 2026-11-23：沒調過也寫「大杯・無糖」「正常飯量」）。 */

@@ -201,20 +201,26 @@ export type Chosen = Record<GroupKey, string | null>
 export const NO_CHOICE: Chosen = { best: null, variety: null, treat: null }
 
 /**
- * 三組現在各顯示自己清單的第幾個：照組的順序，選過的還在清單上、又沒被前面的組佔走就照舊，
- * 否則取清單裡第一個沒被前面的組顯示的（spec：三組不重複同一組）。沒有可顯示的是 null（那一組不出）。
+ * 三組現在各顯示自己清單的第幾個（spec：三組不重複同一組）。沒有可顯示的是 null（那一組不出）。
+ * 最剛好先挑（它是主推，不讓別組搶走第一名）；**換換口味與開心一下候選少的先挑**（一樣多照畫面順序）：同一組吃過的整餐常同時符合兩者，照畫面順序挑會讓換換口味
+ * 拿走開心一下唯一的候選、那張卡不見（使用者 2026-11-30 真機：晚餐只看到兩張）。畫面上的排列順序不變，只是誰先挑。
+ * 換過的（chosen）還在清單上、又沒被先挑的組佔走就照舊，否則取第一個沒被佔走的。
  * 記 key 不記位置：清單在這一頁開著時可能重排或變短（今天的紀錄重新載入、剩的熱量變了），位置會指錯或超出範圍。
  */
 export function resolvePicks(lists: Record<GroupKey, readonly HelpPick[]>, chosen: Chosen = NO_CHOICE): Record<GroupKey, number | null> {
   const shown = new Set<string>()
   const out = {} as Record<GroupKey, number | null>
-  for (const g of ['best', 'variety', 'treat'] as const) {
+  const pick = (g: GroupKey) => {
     const want = chosen[g]
     const kept = want === null || shown.has(want) ? -1 : lists[g].findIndex((p) => p.combo.key === want)
     const i = kept >= 0 ? kept : lists[g].findIndex((p) => !shown.has(p.combo.key))
     out[g] = i >= 0 ? i : null
     if (i >= 0) shown.add(lists[g][i].combo.key)
   }
+  pick('best')
+  // 候選多寡算的是最剛好挑完之後還剩的（review：最剛好挑走的常也是開心一下的候選，用清單原本的長度比會比錯）
+  const left = (g: GroupKey) => lists[g].filter((p) => !shown.has(p.combo.key)).length
+  for (const g of (['variety', 'treat'] as const).slice().sort((a, b) => left(a) - left(b))) pick(g)
   return out
 }
 

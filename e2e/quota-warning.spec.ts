@@ -21,6 +21,8 @@ test('逐筆超標預警與底部確認列——熱量脂肪推過線後，delta
   await row.click()
   // v2.167：份量在「這一餐」那一列點開裡
   await page.locator('.meal-rows .mr-head').first().click()
+  // 份量步進器在「1 份」那顆字裡（記一筆展開改一句話，樣張 ai-row.html 乙）
+  await page.locator('.meal-rows .mt-tok[aria-label^="份量："]').first().click()
   const plus = page.locator('.qty-btn[aria-label*="增加"]').first()
   for (let i = 0; i < 4; i++) await plus.click()
   await page.waitForTimeout(150)
@@ -161,6 +163,7 @@ test('確認列每格接「+這次」：蛋白/脂/碳各是勾選品項的加�
 
   // 豆漿加一份：三格都重算
   await mealRow('無糖豆漿').locator('.mr-head').click()
+  await mealRow('無糖豆漿').locator('.mt-tok[aria-label^="份量："]').click()
   await mealRow('無糖豆漿').locator('.qty-btn[aria-label*="增加"]').click()
   await page.waitForTimeout(150)
   expect(await adds()).toEqual(await expected())

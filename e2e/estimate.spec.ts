@@ -48,7 +48,7 @@ test('一句話回好幾樣：在原位換成兩列、第一樣展開；一次�
   await expect(rows(page)).toHaveCount(2)
   await expect(rows(page).locator('.mr-nm')).toHaveText(['臭豆腐', '珍珠奶茶'])
   await expect(rows(page).nth(0).locator('.mr-body')).toBeVisible()
-  await expect(rows(page).nth(0).locator('.est-why')).toContainText('380–600')
+  await expect(rows(page).nth(0).locator('.mr-sub')).toContainText('AI 估 380–600')
   await addBtn(page).click()
   await expect.poll(async () => (await writes(page, 'foods')).length).toBe(2)
   for (const f of (await writes(page, 'foods')) as Record<string, unknown>[]) expect(f).not.toHaveProperty('aliases')
@@ -96,8 +96,11 @@ test('不對？跟 AI 說：Esc 只收起框、不關 sheet；修正中加入停
 test('改一份幾卡：三大照比例縮放，寫入照改過的；份量 2 份寫 qty 2', async ({ page }) => {
   await estimateStinky(page)
   const first = rows(page).nth(0)
-  await first.getByLabel('一份幾卡').fill('240')
-  await first.getByLabel('一份幾卡').blur()
+  // 一份幾卡收在「⋯」、份數在「1 份」那顆字（樣張乙）
+  await first.getByRole('button', { name: /^更多：/ }).click()
+  await first.getByLabel('一份幾卡', { exact: true }).fill('240')
+  await first.getByLabel('一份幾卡', { exact: true }).blur()
+  await first.locator('.mt-tok[aria-label^="份量："]').click()
   await first.getByRole('button', { name: '增加 臭豆腐 的份量' }).click()
   await expect(first.locator('.mr-kc')).toHaveText('480')
   await addBtn(page).click()

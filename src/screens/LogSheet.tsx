@@ -89,7 +89,6 @@ export default function LogSheet(props: LogSheetProps) {
   const [items, setItems] = useState<MealItem[]>([])
   /** 這一餐展開的那一列（一次只開一列）。 */
   const [openId, setOpenId] = useState<string | null>(null)
-  const [modsClosed, setModsClosed] = useState<Set<string>>(new Set())
   const [kcalOpen, setKcalOpen] = useState(false)
   const [ownKcal, setOwnKcal] = useState('')
   const [busy, setBusy] = useState(false)
@@ -142,7 +141,6 @@ export default function LogSheet(props: LogSheetProps) {
     setFilterQuery('')
     setItems([])
     setOpenId(null)
-    setModsClosed(new Set())
     setKcalOpen(false)
     setOwnKcal('')
     setBusy(false)
@@ -972,15 +970,6 @@ export default function LogSheet(props: LogSheetProps) {
               locked={busy}
               fixes={fixes}
               fixBusy={fixBusy}
-              modsClosed={modsClosed}
-              onToggleMods={(id) =>
-                setModsClosed((s) => {
-                  const n = new Set(s)
-                  if (n.has(id)) n.delete(id)
-                  else n.add(id)
-                  return n
-                })
-              }
               onQtyStep={stepQty}
               onQtyInput={typeQty}
               onQtyBlur={settleQty}

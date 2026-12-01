@@ -180,3 +180,12 @@ test('看過去的日子：工具列下那一行不出，開心一下只寫「�
   await expect(card(page, 'treat').locator('.help-items')).toHaveText('吃到飽')
   await expect(card(page, 'treat').locator('.help-why')).toHaveText('超 280 卡')
 })
+
+test('同一組同時符合換換口味與開心一下：給候選少的開心一下，換換口味改推別組，三張卡都在（使用者 2026-11-30 晚餐只看到兩張）', async ({ page }) => {
+  // 鹹酥雞＋珍奶改成 10/15、10/08 吃的：42 天沒吃（換換口味排第一）、1500 卡（開心一下唯一的候選）
+  const history = HISTORY.map((r) => (r.eaten_on === '2026-11-14' ? { ...r, eaten_on: '2026-10-15' } : r.eaten_on === '2026-11-07' ? { ...r, eaten_on: '2026-10-08' } : r))
+  await openHelp(page, fixWith({ history }))
+  await expect(sheet(page).locator('.help-card h3')).toHaveText(['最剛好', '換換口味', '開心一下'])
+  await expect(card(page, 'treat').locator('.help-items')).toHaveText('鹹酥雞、珍奶')
+  await expect(card(page, 'variety').locator('.help-items')).toHaveText('牛肉麵')
+})

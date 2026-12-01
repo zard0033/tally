@@ -88,6 +88,9 @@ export interface EstimateDraft {
   /** 這一列能不能用微調：AI 估的、類型在 MOD_CATEGORIES、反推得出基準、沒修正過才是 true。手改熱量失焦時照它決定要不要重新反推
    *  （反推不出來只是 base 為 null、微調先收起，再改一次熱量又可能回來；修正過的永遠不回來）。 */
   modsLive: boolean
+  /** AI 給的那一份熱量（基準夾過 0 的是畫面上顯示的那個；修正後是修正回來的）。手動的列是 null。
+   *  拿來判斷這一列還是不是 AI 給的樣子（asAiGave）：改過熱量或條件，範圍就不再對得上。 */
+  aiKcal: number | null
 }
 
 export interface LibLink {
@@ -113,6 +116,10 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 /** AI 估的列給微調的類型（第三段）：提示詞只替這幾類定了條件代碼。其他類型（例如速食的雞腿堡，品名會讓去皮組出現）不給微調、照 AI 的數字記。 */
 export const MOD_CATEGORIES: readonly FoodCategory[] = ['飲料', '便當', '丼飯類', '麵食', '健康餐盒']
 const modCovered = (c: FoodCategory | null): boolean => c !== null && MOD_CATEGORIES.includes(c)
+
+/** 這一列還是 AI 給的樣子：熱量沒手改、條件跟 AI 假設的一樣（AI 的範圍只在這時候寫，樣張乙的小字）。手動的列是 false。 */
+export const asAiGave = (d: Pick<EstimateDraft, 'aiKcal' | 'kcal' | 'mods' | 'aiMods'>): boolean =>
+  d.aiKcal !== null && d.kcal === d.aiKcal && d.mods.join() === d.aiMods.join()
 
 /** 判斷微調組用的那一樣：品名（使用者沒改就是 AI 給的）＋AI 說的類型。 */
 export const modTargetOf = (d: Pick<EstimateDraft, 'name' | 'aiName' | 'category'>): ModTarget => ({ name: d.name.trim() || d.aiName, category: d.category })
@@ -163,6 +170,7 @@ export function draftsFromItems(items: readonly EstimateItem[], sentence: string
       mods: base ? assumed : [],
       base,
       modsLive: base !== null,
+      aiKcal: kcal,
     }
   })
 }
@@ -235,6 +243,7 @@ function kcalOnlyDraft(kcal: number, tag: string, ratioIn: MacroRatio | null): E
     mods: [],
     base: null,
     modsLive: false,
+    aiKcal: null,
   }
 }
 

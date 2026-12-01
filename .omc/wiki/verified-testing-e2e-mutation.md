@@ -49,3 +49,4 @@ schemaVersion: 1
 
 來源：`session-state/active.md`（2026-10-14 搬入後該檔已刪；更早的歷史在 `session-state/archive-*.md`）。
 - **`e2e/shots/` 每次跑 `tally.spec.ts`（smoke 也含）都會整個 `rm -rf`**（tally.spec.ts:47）：那裡雖然 gitignore 掉、看起來適合放一次性截圖腳本，放了會在下一輪 smoke 被刪。一次性 spec 跑完就搬走，或截圖存 `D:/Temp`。（2026-11-11）
+- **驗「某狀態下一定是停用／啟用」不要用 `toBeEnabled()`／`toBeDisabled()`**：它們會自動重試，等到狀態過去（例如修正請求失敗、停用解除）就過了，mutation 改壞照樣綠。要在那個狀態當下量 `await x.isEnabled()` 再 `expect`。（2026-12-01，v2.171 修正中份數鈕）

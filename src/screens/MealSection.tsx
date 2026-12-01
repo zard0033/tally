@@ -1,17 +1,17 @@
 /* 記一筆的「這一餐」（spec「記一筆重做：兩個情境」，v2.167，樣張 `_design-sample/logsheet-c3.html` 1-4／1-5、`logsheet-c4.html` 三）：
    食品庫的、AI 估的、只記熱量的全是同一種列——名字＋店家灰字；一行小字「來源 · 蛋白 Ng」；右邊份數＋熱量＋ ›。
-   點了原地展開（一次只開一列）：份量；微調（食品庫的照它的類型，同 v2.156；AI 的照 AI 說的類型，上面一行黃底「AI 當成：…」，第三段）；
-   AI 的多「一份幾卡」與「不對？跟 AI 說」；最下面「拿掉」。
+   點了原地展開（一次只開一列，樣張 `_design-sample/ai-row.html` 乙，使用者 2026-11-30 選）：一句話（ModTokens）——每組微調一顆字＋「N 份」，
+   點了在下面出那一組（食品庫的照它的類型，同 v2.156；AI 的照 AI 說的類型、跟 AI 假設一樣的字帶小太陽點，第三段）；
+   底部一行：圖例「AI 估計」、「不對？跟 AI 說」、「⋯」（一份幾卡、AI 的假設、拿掉）。範圍在列頭小字。
    還在估的列繞光、寫在等什麼；估不出來寫原因＋重試。動效只動 transform／opacity，減少動態時繞光停、浮現改淡入（CSS）。 */
-import { useEffect, useRef, useState } from 'react'
-import PortionMods from '@/components/PortionMods'
-import QtyStepper from '@/components/QtyStepper'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import ModTokens from '@/components/ModTokens'
 import type { Food } from '@/lib/api'
-import { canFix, draftName, fixTag, fixTextOk, isManualDraft, modTargetOf } from '@/lib/estimate'
+import { asAiGave, canFix, draftName, fixTag, fixTextOk, isManualDraft, modTargetOf } from '@/lib/estimate'
 import { foodLabel } from '@/lib/foodMatch'
 import { adoptMods, itemTotals, perServing, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
 import type { MealKey } from '@/lib/meals'
-import { groupsFor, summaryOf } from '@/lib/portionMods'
+import { aiMarked, groupsFor, modTokens } from '@/lib/portionMods'
 
 export type FixStatus = 'idle' | 'busy' | 'error'
 
@@ -36,9 +36,6 @@ interface Props {
   fixes: Record<string, FixState>
   /** 有一列正在修正：其他列的修正停用（一次只修一列）。 */
   fixBusy: boolean
-  /** 微調面板收起來的列（展開時預設打開）。 */
-  modsClosed: ReadonlySet<string>
-  onToggleMods: (id: string) => void
   onQtyStep: (id: string, dir: 1 | -1) => void
   onQtyInput: (id: string, raw: string) => void
   onQtyBlur: (id: string, raw: string) => void
@@ -114,6 +111,9 @@ function EstRow({ item, locked, onRetry, onRemove }: { item: EstItem; locked: bo
 export default function MealSection(p: Props) {
   const composingRef = useRef(false)
   const fixBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const moreBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  /** 「⋯」打開的那一列（一份幾卡、假設、拿掉）；換列展開時收起。 */
+  const [more, setMore] = useState<string | null>(null)
 
   function head(item: LibItem | DraftItem, name: string, vendor: string | null, sub: string, open: boolean) {
     const t = itemTotals(item, p.foodOf)
@@ -125,7 +125,12 @@ export default function MealSection(p: Props) {
         aria-expanded={open}
         aria-controls={open ? `mr-${item.id}` : undefined}
         aria-label={`${name}${vendor ? `，${vendor}` : ''}，${sub}，${item.qty} 份，${kcal} 大卡`}
-        onClick={() => p.onToggleOpen(item.id)}
+        onClick={() => {
+          // 收起整列前，裡面還有焦點的框先失焦（同 blurInside 的理由）
+          if (open) blurInside(`mr-${item.id}`)
+          setMore(null)
+          p.onToggleOpen(item.id)
+        }}
       >
         <span className="mr-tx" aria-hidden="true">
           <span className="mr-nm">
@@ -141,28 +146,71 @@ export default function MealSection(p: Props) {
     )
   }
 
-  function qtyLine(item: LibItem | DraftItem, name: string, disabled: boolean) {
-    return (
-      <div className="mr-line">
-        <span className="mr-lb">份量</span>
-        <QtyStepper
-          qty={item.qty}
-          draft={item.qtyDraft}
-          name={name}
-          disabled={disabled}
-          onStep={(dir) => !disabled && p.onQtyStep(item.id, dir)}
-          onInput={(raw) => !disabled && p.onQtyInput(item.id, raw)}
-          onBlur={(raw) => !disabled && p.onQtyBlur(item.id, raw)}
-        />
-      </div>
-    )
-  }
-
   function removeBtn(item: MealItem, name: string, disabled: boolean) {
     return (
       <button className="row-pill mr-del" type="button" aria-label={`拿掉${name}`} disabled={disabled} onClick={() => p.onRemove(item.id)}>
         拿掉
       </button>
+    )
+  }
+
+  /** 那一塊裡的框還有焦點就先讓它失焦再收：iOS 點別的鈕焦點不會跟著走，框直接被拆掉就收不到 blur（一份幾卡、份數不會收回合法數字）。 */
+  function blurInside(id: string) {
+    const a = document.activeElement
+    if (a instanceof HTMLElement && document.getElementById(id)?.contains(a)) a.blur()
+  }
+  function closeMore(id: string, refocus: boolean) {
+    blurInside(`mr-more-${id}`)
+    setMore(null)
+    if (refocus) moreBtnRefs.current[id]?.focus({ preventScroll: true })
+  }
+  /** Esc 在 ⋯ 或它打開的那一塊裡：只收那一塊、焦點回 ⋯，不讓它傳到 sheet 把記一筆關掉（同修正框，v2.164） */
+  function onMoreEsc(e: KeyboardEvent, id: string) {
+    if (e.key !== 'Escape' || more !== id) return
+    e.preventDefault()
+    e.stopPropagation()
+    closeMore(id, true)
+  }
+
+  /** 底部那一行：左邊圖例（有小太陽點才出）、右邊「不對？跟 AI 說」（能修正才出）與「⋯」（或食品庫的列直接一顆「拿掉」）；
+   *  ⋯ 打開的那一小塊接在下面，修正框再接在它下面（就在開它的鈕底下）。 */
+  function foot(item: LibItem | DraftItem, opts: { dots: boolean; fix: ReactNode; end: ReactNode; more: { label: string; body: ReactNode } | null }) {
+    const moreOpen = opts.more !== null && more === item.id
+    return (
+      <>
+        <div className="mr-foot">
+          {opts.dots && (
+            <span className="mr-legend">
+              <span className="mt-dot" aria-hidden="true" />
+              AI 估計
+            </span>
+          )}
+          <span className="mr-foot-sp" />
+          {opts.fix}
+          {opts.end}
+          {opts.more && (
+            <button
+              ref={(el) => {
+                moreBtnRefs.current[item.id] = el
+              }}
+              className="mr-tx-btn mr-more-btn"
+              type="button"
+              aria-expanded={moreOpen}
+              aria-controls={moreOpen ? `mr-more-${item.id}` : undefined}
+              aria-label={opts.more.label}
+              onClick={() => (moreOpen ? closeMore(item.id, false) : setMore(item.id))}
+              onKeyDown={(e) => onMoreEsc(e, item.id)}
+            >
+              ⋯
+            </button>
+          )}
+        </div>
+        {moreOpen && opts.more && (
+          <div className="mr-more" id={`mr-more-${item.id}`} onKeyDown={(e) => onMoreEsc(e, item.id)}>
+            {opts.more.body}
+          </div>
+        )}
+      </>
     )
   }
 
@@ -174,24 +222,40 @@ export default function MealSection(p: Props) {
     const vendor = item.vendor ?? f.vendor
     const t = itemTotals(item, p.foodOf)
     const source = item.name ? `照${f.name}算` : '食品庫'
-    const mods = item.mods.length ? ` · ${summaryOf(item.mods, f)}` : ''
-    const sub = `${source}${mods} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
+    // 條件寫在展開後那一句話，小字不再重複（DESIGN「記一筆重做」的「來源 · 蛋白 Ng」）
+    const sub = `${source} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
     return (
       <li key={item.id} className={open ? 'meal-row open' : 'meal-row'} data-key={item.id}>
         {head(item, name, vendor, sub, open)}
         {open && (
           <div className="mr-body" id={`mr-${item.id}`}>
-            {qtyLine(item, name, p.locked)}
-            <PortionMods
+            <ModTokens
+              rowId={item.id}
               target={f}
-              base={{ kcal: Number(f.kcal), protein: Number(f.protein), fat: Number(f.fat), carb: Number(f.carb) }}
               mods={item.mods}
-              open={!p.modsClosed.has(item.id)}
-              onToggleOpen={() => p.onToggleMods(item.id)}
-              onChange={(m) => p.onMods(item.id, m)}
+              showMods
+              aiMods={null}
+              qty={item.qty}
+              qtyDraft={item.qtyDraft}
+              name={name}
               disabled={p.locked}
+              qtyDisabled={p.locked}
+              onMods={(m) => p.onMods(item.id, m)}
+              onQtyStep={(dir) => p.onQtyStep(item.id, dir)}
+              onQtyInput={(raw) => p.onQtyInput(item.id, raw)}
+              onQtyBlur={(raw) => p.onQtyBlur(item.id, raw)}
             />
-            <div className="mr-acts">{removeBtn(item, name, p.locked)}</div>
+            {foot(item, {
+              dots: false,
+              fix: null,
+              // 只有拿掉一件事，不藏進 ⋯
+              end: (
+                <button className="mr-tx-btn" type="button" aria-label={`拿掉${name}`} disabled={p.locked} onClick={() => p.onRemove(item.id)}>
+                  拿掉
+                </button>
+              ),
+              more: null,
+            })}
           </div>
         )}
       </li>
@@ -214,10 +278,50 @@ export default function MealSection(p: Props) {
     // 相近那一筆照這一列現在的條件算一份（改用之後列上就是這個數字；基準夾過 0 的食物才不會寫「0 卡」）
     const nearFood = near ? p.foodOf(near.id) : undefined
     const nearKcal = near && nearFood ? Math.round(perServing(nearFood, adoptMods(d, nearFood)).kcal) : near?.kcal
-    const sub = `${manual ? '只記熱量' : d.category ? `AI 估 · ${d.category}` : 'AI 估'} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
-    /* 微調（第三段）：有反推基準、AI 說的類型有微調組才出；修正過、反推不出來、類型沒有微調組（臭豆腐）只有份量 */
+    // AI 的範圍移到小字（樣張乙）；改過熱量或條件，範圍就對不上了，只寫「AI 估」
+    const range = asAiGave(d) && d.low !== null && d.high !== null ? ` ${d.low}–${d.high}` : ''
+    const sub = `${manual ? '只記熱量' : `AI 估${range}`} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
+    /* 微調（第三段）：有反推基準、AI 說的類型有微調組才出；修正過、反推不出來、類型沒有微調組（臭豆腐）只有份數那顆字 */
     const target = modTargetOf(d)
-    const modBase = !manual && d.base && groupsFor(target).length ? d.base : null
+    const showMods = !manual && d.base !== null && groupsFor(target).length > 0
+    const dots = showMods && modTokens(d.mods, target).some((tk) => aiMarked(tk, d.mods, d.aiMods))
+    const fixBtn = fixable && (
+      <button
+        ref={(el) => {
+          fixBtnRefs.current[item.id] = el
+        }}
+        className="mr-tx-btn"
+        type="button"
+        aria-expanded={!!fix?.open}
+        disabled={p.locked || p.fixBusy}
+        onClick={() => p.onFixToggle(item.id)}
+      >
+        不對？跟 AI 說
+      </button>
+    )
+    const moreBody = (
+      <>
+        <div className="mr-line">
+          <label className="mr-lb" htmlFor={`kc-${item.id}`}>一份幾卡</label>
+          <span className="mr-kcin">
+            <input
+              id={`kc-${item.id}`}
+              className="num"
+              type="text"
+              inputMode="decimal"
+              value={d.kcalDraft}
+              readOnly={p.locked || made || fixing}
+              onChange={(e) => p.onKcalInput(item.id, e.target.value)}
+              onBlur={() => p.onKcalBlur(item.id)}
+            />
+            <span aria-hidden="true">卡</span>
+          </span>
+        </div>
+        {/* 改過條件後還寫「大杯全糖」會像是現在的狀態：前面標明這是 AI 估計時的假設 */}
+        {!manual && d.assumption && <p className="est-why mr-assume">AI 估計：{d.assumption}</p>}
+        <div className="mr-acts">{removeBtn(item, name, p.locked || made || fixing)}</div>
+      </>
+    )
     return (
       <li key={item.id} className={`meal-row${open ? ' open' : ''}${p.fresh.has(item.id) ? ' fresh' : ''}`} data-key={item.id}>
         {head(item, name, item.vendor, sub, open)}
@@ -231,50 +335,35 @@ export default function MealSection(p: Props) {
         )}
         {open && (
           <div className="mr-body" id={`mr-${item.id}`}>
-            {qtyLine(item, name, p.locked || made)}
-            {modBase && (
-              <>
-                <p className="est-took">AI 當成：{[d.category, ...summaryOf(d.aiMods, target).split('・')].join('、')}</p>
-                <PortionMods
-                  target={target}
-                  base={modBase}
-                  mods={d.mods}
-                  open={!p.modsClosed.has(item.id)}
-                  onToggleOpen={() => p.onToggleMods(item.id)}
-                  onChange={(m) => p.onDraftMods(item.id, m)}
-                  disabled={p.locked || made || fixing}
-                />
-              </>
-            )}
-            <div className="mr-line">
-              <label className="mr-lb" htmlFor={`kc-${item.id}`}>一份幾卡</label>
-              <span className="mr-kcin">
-                <input
-                  id={`kc-${item.id}`}
-                  className="num"
-                  type="text"
-                  inputMode="decimal"
-                  value={d.kcalDraft}
-                  readOnly={p.locked || made || fixing}
-                  onChange={(e) => p.onKcalInput(item.id, e.target.value)}
-                  onBlur={() => p.onKcalBlur(item.id)}
-                />
-                <span aria-hidden="true">卡</span>
-              </span>
-            </div>
+            <ModTokens
+              rowId={item.id}
+              target={target}
+              mods={d.mods}
+              showMods={showMods}
+              aiMods={manual ? null : d.aiMods}
+              qty={item.qty}
+              qtyDraft={item.qtyDraft}
+              name={name}
+              disabled={p.locked || made || fixing}
+              qtyDisabled={p.locked || made}
+              onMods={(m) => p.onDraftMods(item.id, m)}
+              onQtyStep={(dir) => p.onQtyStep(item.id, dir)}
+              onQtyInput={(raw) => p.onQtyInput(item.id, raw)}
+              onQtyBlur={(raw) => p.onQtyBlur(item.id, raw)}
+            />
             {d.fixedBy && <p className="est-fixed">☀ 已照「{fixTag(d.fixedBy)}」修正</p>}
-            {(d.low !== null || d.assumption) && (
-              <p className="est-why">
-                {d.low !== null && d.high !== null && <span className="rng num">{d.low}–{d.high}</span>}
-                {d.assumption}
-              </p>
-            )}
             {d.kcalOnly && (
               <p className="est-why"><span className="est-only">只估了熱量</span>蛋白質、脂肪、碳水記 0，首頁的蛋白質、脂肪、碳水會少算</p>
             )}
             {d.macrosGuessed && (
               <p className="est-why"><span className="est-only">粗估</span>三大營養素照你平常這一餐的比例</p>
             )}
+            {foot(item, {
+              dots,
+              fix: fixBtn,
+              end: null,
+              more: { label: !manual && d.assumption ? '更多：一份幾卡、AI 估計、拿掉' : '更多：一份幾卡、拿掉', body: moreBody },
+            })}
             {fix?.open && fixable && (
               <div className="est-fix">
                 <div className={fixing ? 'ai-ring busy' : 'ai-ring'}>
@@ -313,23 +402,6 @@ export default function MealSection(p: Props) {
               </div>
             )}
             {fix?.open && fixable && fix.status === 'error' && <p className="est-fix-err" role="alert">修正沒成功，原本的估算還在</p>}
-            <div className="mr-acts">
-              {fixable && (
-                <button
-                  ref={(el) => {
-                    fixBtnRefs.current[item.id] = el
-                  }}
-                  className="row-pill"
-                  type="button"
-                  aria-expanded={!!fix?.open}
-                  disabled={p.locked || p.fixBusy}
-                  onClick={() => p.onFixToggle(item.id)}
-                >
-                  不對？跟 AI 說
-                </button>
-              )}
-              {removeBtn(item, name, p.locked || made || fixing)}
-            </div>
           </div>
         )}
       </li>

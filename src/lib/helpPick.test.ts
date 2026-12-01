@@ -183,6 +183,20 @@ describe('三組不重複、換一組', () => {
     const first = resolvePicks({ best: [p('a'), p('b')], variety: [p('a'), p('c')], treat: [p('a'), p('c')] })
     expect(first).toEqual({ best: 0, variety: 1, treat: null })
   })
+  it('候選少的組先挑：小火鍋同時是換換口味與開心一下唯一的候選時，給開心一下，換換口味改推滷味（使用者 2026-11-30 晚餐只看到兩張）', () => {
+    const lists = { best: [p('box'), p('home'), p('pot'), p('braise')], variety: [p('pot'), p('braise')], treat: [p('pot')] }
+    const at = resolvePicks(lists)
+    expect([lists.best[at.best as number].combo.key, lists.variety[at.variety as number].combo.key, lists.treat[at.treat as number].combo.key]).toEqual(['box', 'braise', 'pot'])
+  })
+  it('最剛好永遠先挑：開心一下的候選再少，也不搶最剛好的第一名', () => {
+    const lists = { best: [p('a'), p('b'), p('c'), p('d')], variety: [p('c'), p('e'), p('f')], treat: [p('a'), p('b')] }
+    expect(resolvePicks(lists)).toEqual({ best: 0, variety: 0, treat: 1 })
+  })
+  it('比的是最剛好挑完之後還剩幾個：最剛好拿走的也是開心一下的候選時，開心一下先挑（review）', () => {
+    const lists = { best: [p('x'), p('w')], variety: [p('y'), p('z')], treat: [p('x'), p('y')] }
+    const at = resolvePicks(lists)
+    expect([lists.treat[at.treat as number].combo.key, lists.variety[at.variety as number].combo.key]).toEqual(['y', 'z'])
+  })
   it('記的是選中的那一組：清單重排、變短也照舊找得到；不見了或被前面的組佔走就退回預設', () => {
     const lists = { best: [p('a'), p('b'), p('c')], variety: [p('d')], treat: [p('e'), p('f')] }
     const chosen = { ...NO_CHOICE, best: 'c', treat: 'f' }

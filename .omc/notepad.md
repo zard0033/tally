@@ -3,8 +3,8 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-11-30）：v2.168「幫我想」、v2.169「AI 依類型給微調」、v2.170（倒推歸 0、AI 回份數）都已上線；read-label 是 prereg-v4 的提示詞（含 qty），thinking 測過不開。
-下一步：①使用者真機看 v2.166–v2.170 ②食品庫合併＋AI 整理 spec 待核可（spec.md「食品庫：合併兩筆」）③daily-goal CI 偶發紅待查（先看 trace）④待討論：歸 0 讓「四季春加寒天」這類存成 0 卡基準，食品庫頁看起來怪。
+現況（2026-12-01）：v2.171 這一餐的列改「一句話」（樣張乙）＋幫我想晚餐只出兩張卡修好（最剛好先挑）；CI 全量待確認。v2.168–v2.170 已上線；read-label 是 prereg-v4 提示詞（含 qty），thinking 不開。
+下一步：①使用者真機看 v2.171（一句話、晚餐幫我想三張卡）②食品庫合併＋AI 整理 spec 待核可（spec.md「食品庫：合併兩筆」）③daily-goal CI 偶發紅待查（先看 trace）④待討論：歸 0 讓「四季春加寒天」這類存成 0 卡基準，食品庫頁看起來怪。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->

@@ -173,6 +173,8 @@ test('Tally UI 回歸', async ({ page }) => {
   await step('加減鈕 — 減到 1 停用、確認列跟著動', async () => {
     // v2.167：份量在「這一餐」那一列點開裡
     await page.locator('.meal-rows .mr-head').first().click()
+    // 份量步進器在「1 份」那顆字裡（記一筆展開改一句話，樣張 ai-row.html 乙）
+    await page.locator('.meal-rows .mt-tok[aria-label^="份量："]').first().click()
     const minus = page.locator('.qty-btn').nth(0)
     const plus = page.locator('.qty-btn').nth(1)
     check(await minus.isDisabled(), '份量 1 時減號應停用（不留「按了沒事」的死路）')

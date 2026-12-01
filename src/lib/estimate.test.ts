@@ -13,6 +13,7 @@ import {
   draftsFromItems,
   parseEstimateResponse,
   parseKcal,
+  asAiGave,
   settleKcal,
   TIERS,
   withDraftMods,
@@ -222,6 +223,19 @@ describe('AI 依類型給微調（第三段）', () => {
     expect(fixed).toMatchObject({ category: '飲料', aiMods: [], mods: [], base: null, modsLive: false })
     // 修正後手改熱量也不會長回微調
     expect(settleKcal(withKcalInput(fixed, '250')).base).toBeNull()
+  })
+  it('還是 AI 給的樣子（小字寫範圍）：熱量沒手改、條件跟 AI 假設的一樣；改回去又算；修正後照修正回來的；手動的列不算', () => {
+    const d = lemon()
+    expect(asAiGave(d)).toBe(true)
+    expect(asAiGave(withDraftMods(d, ['sweet:slight']))).toBe(false)
+    expect(asAiGave(withDraftMods(withDraftMods(d, ['sweet:slight']), ['sweet:full']))).toBe(true)
+    expect(asAiGave(settleKcal(withKcalInput(d, '300')))).toBe(false)
+    expect(asAiGave(withKcalInput(d, '330'))).toBe(true)
+    // 夾過 0 的：顯示的熱量就是 AI 給的那一份
+    expect(asAiGave(lemon({ kcal: 100, kcal_low: 80, kcal_high: 120, carb_g: 25 }))).toBe(true)
+    const fixed = applyFix(d, item({ name: '冬瓜檸檬', kcal: 200, kcal_low: 180, kcal_high: 220, category: null, mods: [] }), '微糖')
+    expect([fixed.aiKcal, asAiGave(fixed)]).toEqual([200, true])
+    expect(asAiGave(draftFromTier('normal'))).toBe(false)
   })
   it('檔位與自己打的：沒有類型、沒有條件', () => {
     for (const d of [draftFromTier('normal'), draftFromKcal(500)]) expect(d).toMatchObject({ category: null, aiMods: [], mods: [], base: null, modsLive: false })

@@ -1,6 +1,6 @@
 /* 份量微調（spec「份量微調」，樣張 _design-sample/portion-mods.html B，使用者 2026-11-23 選）：
    列下面一行主色字寫「現在的狀態」（沒調過也寫：大杯・無糖／正常飯量），點了在下面展開控件；
-   展開後最下面一行算式。記一筆的「已選」與今日頁就地編輯共用這一份。
+   展開後最下面一行算式。今日頁就地編輯用這一份；記一筆「這一餐」的列 2026-11-30 起改用 ModTokens（一句話）。
    狀態（按了哪些、開著沒）留在呼叫端；這裡只畫、只回報。 */
 import { useId } from 'react'
 import SegmentedControl from '@/components/SegmentedControl'

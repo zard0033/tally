@@ -1825,10 +1825,40 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .est-fix-err { margin: var(--s-1) 0 0; font-size: var(--t-xs); color: var(--over); }
 .est-fixed { margin-top: 2px; padding: 1px var(--s-2); border-radius: var(--r-pill);
   background: var(--sun-pale); color: var(--sun-deep); font-size: var(--t-xs); font-weight: 700; }
-/* AI 列展開後「AI 當成：飲料、大杯、全糖」（第三段）：一行黃底（太陽色＝這是 AI 的假設），下面就是那個類型的微調組。
-   字用 --ink 不用 --sun-deep：小字對 --sun-pale 過不了 4.5（見上面 AI 光暈那段的說明） */
-.est-took { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-tab); background: var(--sun-pale); color: var(--ink);
-  font-size: var(--t-sm); line-height: 1.45; }
+/* 這一餐的列展開後（ModTokens，樣張 _design-sample/ai-row.html 乙，使用者 2026-11-30）：一句話，每顆字一組微調＋「N 份」。
+   膠囊看起來 34px、命中區 44px：按鈕上下各留 5px 透明，整行負外距收回，行距跟樣張一樣。
+   小太陽點（--sun）＝跟 AI 假設的一樣（「AI 估計」）；太陽色只當點、不當字色（小字對白卡過不了 4.5）。 */
+.mt-sent, .mt-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); margin: -5px 0; }
+.mt-tok, .mt-opt { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: none; background: none;
+  font: inherit; color: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.mt-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 var(--s-3); border-radius: var(--r-pill);
+  font-size: var(--t-sm); line-height: 1.2; }
+.mt-tok .mt-pill { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--rule-field); }
+.mt-tok.is-open .mt-pill { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-dark); }
+/* 可複選的組還沒選（「＋配料」）：虛線、灰字、不加粗 */
+.mt-tok.is-ghost .mt-pill { background: none; box-shadow: none; border: 1.5px dashed var(--rule-field); color: var(--ink-muted); font-weight: 400; }
+/* 打開的虛線字也要看得出開著：實線主藍框＋深藍字（要排在上一條後面，同權重才蓋得過） */
+.mt-tok.is-ghost.is-open .mt-pill { border-style: solid; border-color: var(--accent); box-shadow: inset 0 0 0 0.5px var(--accent); color: var(--accent-dark); }
+.mt-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--sun); flex: none; }
+.mt-opt .mt-pill { background: var(--fill); color: var(--ink-muted); }
+.mt-opt[aria-pressed="true"] .mt-pill { background: var(--ink); color: var(--card); font-weight: 700; }
+.mt-tok:active .mt-pill, .mt-opt:active .mt-pill { opacity: .7; }
+.mt-tok:disabled, .mt-opt:disabled { cursor: default; }
+.mt-tok:disabled .mt-pill, .mt-opt:disabled .mt-pill { color: var(--ink-faint); }
+.mt-tok:focus-visible, .mt-opt:focus-visible { outline: none; }
+.mt-tok:focus-visible .mt-pill, .mt-opt:focus-visible .mt-pill { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 底部一行：圖例、「不對？跟 AI 說」、「⋯」（藍字文字鈕，照「文字鈕與列內動作」；同一行兩個動作在樣張是文字鈕，使用者選的） */
+.mr-foot { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; margin: -4px calc(-1 * var(--s-2)) -4px 0; }
+.mr-foot-sp { flex: 1; }
+.mr-legend { display: inline-flex; align-items: center; gap: 5px; font-size: var(--t-xs); color: var(--ink-muted); }
+.mr-tx-btn { min-height: 44px; min-width: 44px; padding: 0 var(--s-2); border: none; border-radius: var(--r-tab); background: none;
+  font: inherit; font-size: var(--t-xs); font-weight: 700; color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.mr-more-btn { font-size: var(--t-md); line-height: 1; }
+.mr-tx-btn:active { opacity: .6; }
+.mr-tx-btn:disabled { color: var(--ink-faint); cursor: default; }
+.mr-tx-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mr-more { display: flex; flex-direction: column; gap: var(--s-2); }
+.mr-body .mr-assume { margin: 0; }
 
 .est-tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); padding: var(--s-3) var(--s-5) 0; }
 .est-tier { min-height: 92px; padding: var(--s-2); border: none; border-radius: var(--r-btn); background: var(--card); box-shadow: var(--shadow-1);

@@ -72,6 +72,8 @@ test('記一筆：同一筆通用食物的兩個別名列都加，寫兩筆、�
   await listRow(page, '四季春青茶（珍珠）').click()
   const second = page.locator('.meal-rows > li').nth(1)
   await second.locator('.mr-head').click()
+  // 份數在「1 份」那顆字裡（樣張乙）
+  await second.locator('.mt-tok[aria-label^="份量："]').click()
   await second.getByRole('button', { name: /增加/ }).click()
   await page.locator('.pick-bar .pick-bar-btn').click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(2)
@@ -106,12 +108,12 @@ test('記一筆：最近記過「滷雞腿飯 · 日光食堂」→ 常吃出的
   await alias.click()
   const picked = page.locator('.meal-rows > li').first()
   await picked.locator('.mr-head').click()
-  await expect(picked.locator('.pmods-sum')).toContainText('半飯')
+  await expect(picked.locator('.mt-tok[aria-label^="飯量："]')).toHaveText('半飯')
   await search(page, '滷雞腿便當')
   await listRow(page, BENTO.name).click()
   const generic = page.locator('.meal-rows > li').nth(1)
   await generic.locator('.mr-head').click()
-  await expect(generic.locator('.pmods-sum')).toContainText('正常飯量')
+  await expect(generic.locator('.mt-tok[aria-label^="飯量："]')).toHaveText('正常飯量')
 })
 
 test('記一筆：有店家的食物照舊——列上灰字是自己的店家，沒打店名就不寫 name、vendor；今日頁補店家第二行（AC 9）', async ({ page }) => {
