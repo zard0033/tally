@@ -202,3 +202,5 @@ schemaVersion: 1
 2026-12-02 v2.177 打的字不收份量、「X的」只認記過的店、半份不進食品庫（本機，push 前）：`--list` 708 條 29 檔（v2.176 的 706＋新增 2）。vitest 1469 全過；e2e:affected 17 檔三輪：初版 332、複審修完 332、加半份擋法後 333 全過。mutation：relationOf 的份量處理、parseBox 的「X的」拆法、空白後只是份量、代替品名、半份擋法（vitest 與 e2e 各一）拿掉都紅。另跑 prereg-v5（半份提示詞）沒過，見 spec 同節。
 
 2026-12-02 v2.177 第三輪 review 補（半份不換成食品庫那一筆、半份認法放寬）：`--list` 709 條。vitest 1470 全過；`estimate.ts` 不在挑檔表 → FULL → smoke 58 過，另跑 log-sheet／estimate／portion-mods／meal-vendor 59 過。mutation：resolveAfterAi 的 half、半糖排除、LogSheet 傳半份旗標，拿掉都紅。
+
+2026-12-02 v2.177 CI（`65e39b3`，run 46827755773）：**8 份 709 過、0 flaky、burn-in 15 過、已部署**。
