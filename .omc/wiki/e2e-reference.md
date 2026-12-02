@@ -196,3 +196,5 @@ schemaVersion: 1
 2026-12-02 v2.175 CI（`e1f708b`，run 46797703035）：**8 份 705 過（`--list` 實測 705）、0 flaky、burn-in 10 過、已部署**。
 
 2026-12-02 v2.176 滑進來的卡也畫箭頭＋sheet 開著時整頁不回彈（本機，push 前）：動到 `app.css` → affected 印 FULL → smoke 58 全過；help-pick＋log-sheet 65 全過；review 後補的兩條再單跑過。vitest 1462 全過。`overscroll-behavior` 這版 Playwright WebKit（Windows）不支援（`CSS.supports` 回 false），e2e 只驗選擇器與規則在，效果交給真機。mutation：拿掉旁邊那張往後的箭頭→紅。
+
+2026-12-02 v2.176 CI（`7cfff87`，run 46804545051）：**8 份 706 過、0 flaky、burn-in 10 過、已部署**。

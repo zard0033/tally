@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-12-02）：v2.175 已部署，使用者真機：左右滑手感到位。v2.176：滑進來的卡也畫箭頭（原本到位才冒出來）；sheet 開著時整頁不回彈（記一筆常吃清單短到捲不動時 iOS 整頁拉一下又彈回；桌面 WebKit 不支援 overscroll-behavior，只能真機驗）。換換口味／開心一下門檻使用者選維持現狀。
+現況（2026-12-02）：v2.175 已部署，使用者真機：左右滑手感到位。v2.176：滑進來的卡也畫箭頭（原本到位才冒出來）；sheet 開著時整頁不回彈（記一筆常吃清單短到捲不動時 iOS 整頁拉一下又彈回；桌面 WebKit 不支援 overscroll-behavior，只能真機驗）CI 706 全綠已部署。換換口味／開心一下門檻使用者選維持現狀。
 下一步：①使用者真機看 v2.176 兩件 ②食品庫合併 spec＋樣張 `food-merge.html` 等他再提 ③待討論：歸 0 讓「四季春加寒天」存成 0 卡基準
 
 ## Working Memory
