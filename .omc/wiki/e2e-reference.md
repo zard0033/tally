@@ -194,3 +194,5 @@ schemaVersion: 1
 2026-12-02 v2.175 幫我想滑動先滑完再換＋同名店家別名併一列（本機，push 前）：`--list` 705 條 29 檔（v2.174 的 703＋新增 2）。vitest 1462 全過；e2e:affected 17 檔跑三輪：前兩輪 329 全過，第三輪（review 修完的最終版）329 過 1 紅，紅的是 `interaction`「慢態有出口」（偶發清單上），單跑 ×3 紅 1 次，跟本批無關。新測試三條都做過 mutation：滑出那段拿掉紅在 −211／353、foundItem 的 twin 判斷拿掉紅、食品庫頁濾掉 twin 列紅。CI 全量待確認。
 
 2026-12-02 v2.175 CI（`e1f708b`，run 46797703035）：**8 份 705 過（`--list` 實測 705）、0 flaky、burn-in 10 過、已部署**。
+
+2026-12-02 v2.176 滑進來的卡也畫箭頭＋sheet 開著時整頁不回彈（本機，push 前）：動到 `app.css` → affected 印 FULL → smoke 58 全過；help-pick＋log-sheet 65 全過；review 後補的兩條再單跑過。vitest 1462 全過。`overscroll-behavior` 這版 Playwright WebKit（Windows）不支援（`CSS.supports` 回 false），e2e 只驗選擇器與規則在，效果交給真機。mutation：拿掉旁邊那張往後的箭頭→紅。

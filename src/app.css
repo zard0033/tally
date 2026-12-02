@@ -112,6 +112,9 @@
 * { box-sizing: border-box; }
 
 html, body { margin: 0; height: 100%; }
+/* sheet 開著時整頁不回彈（v2.176，使用者真機：記一筆清單短到捲不動時，手勢交給整頁、iOS 把整頁拉一下又彈回，像「滑不動、會彈回」）。
+   只在 sheet 開著時關：平常頁面的 iOS 回彈照留。清單長到要捲時照常捲（它自己是捲動容器、overscroll-behavior: contain） */
+html:has(.spring-sheet), html:has(.spring-sheet) body { overscroll-behavior: none; }
 body {
   background: var(--paper); color: var(--ink); font-family: var(--font-body);
   font-size: var(--t-base); line-height: 1.55;
@@ -1696,7 +1699,6 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .help-ghost.is-prev { right: calc(100% - var(--s-5) + var(--s-3)); }
 .help-deck.is-dragging .help-peek { visibility: hidden; }
 .help-ghost-title { font-size: var(--t-sm); font-weight: 700; color: var(--accent-dark); }
-.help-ghost .help-pg-n { margin-right: var(--s-1); }
 .help-ghost .help-go { display: inline-flex; align-items: center; }
 .help-card.is-treat { background: var(--sun-pale); border-color: transparent; }
 .help-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 32px; }

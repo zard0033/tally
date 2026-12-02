@@ -254,14 +254,26 @@ export default function HelpPick({ close, mealLabel, room, lists, emptyText, onP
               </button>
             )
             const className = `help-card${g === 'treat' ? ' is-treat' : ''}`
-            /* 拖動時旁邊那張（上一組／下一組）：同一個版面、不能互動（「就吃這個」畫成樣子、不是鈕），號碼是它翻過去之後的號碼 */
+            /* 拖動時旁邊那張（上一組／下一組）：同一個版面、不能互動（箭頭與「就吃這個」畫成樣子、不是鈕），號碼是它翻過去之後的號碼；
+               箭頭也畫（v2.176，使用者真機：滑進來的那張沒箭頭、到位才冒出來很怪），到頭那顆照樣灰 */
+            const ghostArrow = (off: boolean, d: string) => (
+              <span className="help-pg-b" aria-disabled={off || undefined}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={d} />
+                </svg>
+              </span>
+            )
             const ghost = (to: number, n: number) =>
               to === i ? null : (
                 <>
                   <div className="help-h">
                     <span className="help-ghost-title">{title}</span>
-                    <span className="help-pg-n">
-                      <b>{n}</b>/{page.total}
+                    <span className="help-pg">
+                      {ghostArrow(nextPick(list, to, taken, -1) === to, 'M15 6l-6 6 6 6')}
+                      <span className="help-pg-n">
+                        <b>{n}</b>/{page.total}
+                      </span>
+                      {ghostArrow(nextPick(list, to, taken, 1) === to, 'M9 6l6 6-6 6')}
                     </span>
                   </div>
                   <p className="help-items">{comboLabel(list[to].combo)}</p>

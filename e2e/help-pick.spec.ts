@@ -238,6 +238,9 @@ test('整張卡滑：拖到一半，旁邊跟著滑進來的是真的下一組�
     await expect(prev, '第 1 個沒有上一組').toHaveCount(0)
     await expect(next.locator('.help-items')).toHaveText('炸排骨便當')
     await expect(next.locator('.help-pg-n')).toHaveText('2/3')
+    // 箭頭也跟著進來（v2.176）：2/3 兩邊都翻得動，兩顆都不灰
+    await expect(next.locator('.help-pg-b')).toHaveCount(2)
+    await expect(next.locator('.help-pg-b[aria-disabled="true"]')).toHaveCount(0)
     expect(await shown(next), '下一組要真的露出來，不是在畫面外').toBeGreaterThan(w * 0.25)
     await expect(deck.locator('.help-peek'), '拖動中那條空白的邊收起').toBeHidden()
     // 旁邊那張讀屏與鍵盤看不到
@@ -255,10 +258,21 @@ test('整張卡滑：拖到一半，旁邊跟著滑進來的是真的下一組�
     await expect(prev).toBeVisible()
     await expect(prev.locator('.help-items')).toHaveText('雞胸餐盒、茶葉蛋')
     await expect(prev.locator('.help-pg-n')).toHaveText('1/3')
+    // 1/3 到頭：往前那顆灰、往後那顆不灰（跟翻過去之後真的那張一樣）
+    await expect(prev.locator('.help-pg-b').first()).toHaveAttribute('aria-disabled', 'true')
+    await expect(prev.locator('.help-pg-b').last()).not.toHaveAttribute('aria-disabled', 'true')
     expect(await shown(prev)).toBeGreaterThan(w * 0.25)
   })
   await expect.poll(() => cardX(page, 'best')).toBe(0)
   await expect(prev).toHaveCount(0)
+
+  // 往左拖：滑進來的是最後一個（3/3），它往後那顆灰、往前那顆不灰（review：補到底的那一邊）
+  await slowDrag(page, best, -(w * 0.4), 0, 0.6, async () => {
+    await expect(next.locator('.help-pg-n')).toHaveText('3/3')
+    await expect(next.locator('.help-pg-b').last()).toHaveAttribute('aria-disabled', 'true')
+    await expect(next.locator('.help-pg-b').first()).not.toHaveAttribute('aria-disabled', 'true')
+  })
+  await expect.poll(() => cardX(page, 'best')).toBe(0)
 })
 
 test('整張卡滑：翻頁落定那一刻新的那組就在原位（不等下一幀）；系統取消（pointercancel）不算放手、不翻（review）', async ({ page }) => {

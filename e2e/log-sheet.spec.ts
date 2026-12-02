@@ -415,6 +415,22 @@ test('食品庫頁：照類型分組、可搜尋、＋ 勾；底部「加 N 樣�
   await expect(sheet(page).locator('#f-name')).toBeVisible()
 })
 
+test('sheet 開著時整頁不回彈、關掉恢復（v2.176：清單短到捲不動時 iOS 把整頁拉一下又彈回）', async ({ page }) => {
+  /* 這版 Playwright WebKit（Windows）不支援 overscroll-behavior（CSS.supports 回 false、宣告被丟掉），驗不到值、也讀不到宣告。
+     這條只守兩件事：規則還在（選擇器字串）、它的選擇器在 sheet 開關時跟著切；**宣告改成別的值這裡抓不到**，iOS 的效果交給真機（review） */
+  const on = () => page.evaluate(() => document.documentElement.matches(':has(.spring-sheet)'))
+  await openAppAt(page, DAY, {}, FIXTURE, '19:30:00')
+  expect(await on(), '平常頁面照留回彈').toBe(false)
+  await page.click('button.cta')
+  await expect(sheet(page)).toBeVisible()
+  expect(await on()).toBe(true)
+  await sheet(page).getByRole('button', { name: '關閉' }).click()
+  await expect(sheet(page)).toHaveCount(0)
+  expect(await on()).toBe(false)
+  // 規則本身在：選擇器就是上面這個
+  expect(await page.evaluate(() => [...document.styleSheets].some((ss) => [...ss.cssRules].some((r) => r instanceof CSSStyleRule && r.selectorText.includes('html:has(.spring-sheet)'))))).toBe(true)
+})
+
 test('同名的店家別名（v2.175）：記一筆搜尋只出一列「蒜泥白肉便當 · 親子園食堂」；食品庫頁也搜得到它（review：曾被過濾掉）', async ({ page }) => {
   const PORK = food(154, '蒜泥白肉便當', null, 942, 35, '便當', ['親子園食堂 蒜泥白肉便當'])
   await open(page, { ...FIXTURE, foods: [...FOODS, PORK] } as unknown as typeof FIX)
