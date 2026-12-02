@@ -374,7 +374,9 @@ export function lastSeenText(date: string, today: string): string {
 /* ── 份量字與「X的」店家（spec「估一筆：半份與份量字」B，v2.177） ── */
 
 /** 一段份量：數字或國字（含半、幾）＋量詞，可再接「半」（一碗半）。結尾可以連著好幾段（「一杯一份」），或是「一半」。 */
-const QTY_UNIT = /(?:\d+(?:\.\d+)?\s*|[一二兩三四五六七八九十幾半]+)(?:顆|個|碗|杯|份|片|塊|串|條|盒|包|盤|粒|隻|支|根|瓶|罐|籠|球|捲|張|碟)半?/u.source
+/** 量詞。 */
+const UNITS = /(?:顆|個|碗|杯|份|片|塊|串|條|盒|包|盤|粒|隻|支|根|瓶|罐|籠|球|捲|張|碟)/u.source
+const QTY_UNIT = /(?:\d+(?:\.\d+)?\s*|[一二兩三四五六七八九十幾半]+)/u.source + UNITS + '半?'
 const QTY_TAIL = new RegExp(`(?:${QTY_UNIT}\\s*)+$|一半$`, 'u')
 const QTY_ONLY = new RegExp(`^(?:${QTY_UNIT}\\s*)+$|^一半$`, 'u')
 
@@ -384,10 +386,12 @@ export function stripQty(item: string): string {
   return t.replace(QTY_TAIL, '').trim() || t
 }
 
+/** 句子裡任何位置的半份：「半」＋量詞（半碗、一碗半、半碗麵線糊）、「一半」、0.5 或 1/2＋量詞。「半糖」「半熟」「半筋半肉」沒有量詞、「大杯半糖」的半接著糖，不算（review）。 */
+const HALF = new RegExp(`半${UNITS}|${UNITS}半(?![糖冰])|一半|(?:0?\\.5|1\\/2)\\s*${UNITS}`, 'u')
+
 /** 結尾的份量有「半」（半碗、一碗半、一半）：AI 對半份只回得出半份的數字（prereg-v5 沒過），這種估好的不存進食品庫（v2.177，使用者 2026-12-02 選）。 */
 export function hasHalfQty(item: string): boolean {
-  const m = item.normalize('NFKC').trim().match(QTY_TAIL)
-  return m !== null && m[0].includes('半')
+  return HALF.test(item.normalize('NFKC'))
 }
 
 /** 整段只是份量（「半碗」「10 顆」）。 */

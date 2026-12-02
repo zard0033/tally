@@ -31,7 +31,7 @@ import { BLANK_FOOD_FORM, byFoodName, validateFoodForm, vendorOptionsOf, type Fo
 import { duplicateCheck, foodLabel, recencyRank } from '@/lib/foodMatch'
 import { byQuotaFit, overQuotaAmounts } from '@/lib/foodPicks'
 import { formatOverAria, formatOverDelta, macroExceeds, pickBarRight, roundTo1, rowOverage, sumIntake, type IntakeTotals } from '@/lib/formulas'
-import { foldKey, knownStores, lastSeenText, matchText, mergeResults, nameHistory, parseBox, searchFoods, storeHistory, stripQty, type BoxQuery } from '@/lib/logFind'
+import { foldKey, hasHalfQty, knownStores, lastSeenText, matchText, mergeResults, nameHistory, parseBox, searchFoods, storeHistory, stripQty, type BoxQuery } from '@/lib/logFind'
 import {
   adoptMods,
   aiLibItem,
@@ -286,7 +286,7 @@ export default function LogSheet(props: LogSheetProps) {
       const context = est.store ? `${est.store} ${est.text}` : est.text
       /* 份數照 AI 回的（「兩杯冬瓜檸檬」＝2 份，數字是一份的）。講了份數的那段字（「兩杯冬瓜檸檬」）不是品名的叫法，不拿去學別名 */
       const typed = res.length === 1 && res[0].qty === 1 ? est.text : null
-      const next: MealItem[] = resolveAfterAi(res, context, foods, rank, est.text).map((d, i) => {
+      const next: MealItem[] = resolveAfterAi(res, context, foods, rank, est.text, hasHalfQty(est.text)).map((d, i) => {
         const qty = normalizeQty(res[i].qty)
         const f = d.lib ? libById.get(d.lib.food.id) : undefined
         if (d.lib && f) return aiLibItem(f, d.lib.alias, est.store, typed, d.lib.mods, qty)

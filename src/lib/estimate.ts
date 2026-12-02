@@ -349,7 +349,15 @@ function withNear(d: EstimateDraft, foods: readonly LibCandidate[], rank: Readon
 
 /** AI 回來後：品名完全一樣的標上食品庫那一筆（lib，畫面換成食品庫的那一樣）；其餘照舊是 AI 的、附相近提示。
  *  context＝店名＋送去估的那段（店名不送 AI，但對食品庫時要看）；草稿的 sentence 只留送去估的那段（修正時一起送）。 */
-export function resolveAfterAi(items: readonly EstimateItem[], context: string, foods: readonly LibCandidate[], rank: ReadonlyMap<number, number>, sentence: string = context): EstimateDraft[] {
+export function resolveAfterAi(
+  items: readonly EstimateItem[],
+  context: string,
+  foods: readonly LibCandidate[],
+  rank: ReadonlyMap<number, number>,
+  sentence: string = context,
+  /** 句子講了半份（logFind.hasHalfQty）：AI 給的是半份的數字，品名對到食品庫也不換過去（換過去會照一份記），降成相近提示（v2.177 review） */
+  half = false,
+): EstimateDraft[] {
   const said = normalizeKey(context)
   return items.map((it) => {
     const hit = it.name ? exactMatch(it.name, foods, rank) : null
@@ -357,7 +365,7 @@ export function resolveAfterAi(items: readonly EstimateItem[], context: string, 
     /* AI 回的品名常把店家拿掉（「星巴克拿鐵」回「拿鐵」），只靠品名會對到別家的那一筆（全家拿鐵）。
        那筆有店家、而使用者沒提到這個店家 → 不自動換，降成相近提示、按了才換（v2.154 review H1）。 */
     // 換成食品庫那一筆時帶上 AI 的條件（第三段）：食品庫的食物本來就當基準（v2.156），今天存的飲料下次再估才不會記成無糖
-    if (hit && (!hit.vendor || said.includes(normalizeKey(hit.vendor)))) {
+    if (hit && !half && (!hit.vendor || said.includes(normalizeKey(hit.vendor)))) {
       return { ...d, lib: { food: { id: hit.id }, alias: matchedAlias(it.name ?? '', hit, context), mods: modCovered(it.category) ? [...it.mods] : [] } }
     }
     if (hit) return { ...d, near: { id: hit.id, name: hit.name, vendor: hit.vendor, kcal: Math.round(Number(hit.kcal)) } }

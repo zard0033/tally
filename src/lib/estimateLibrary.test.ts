@@ -68,3 +68,14 @@ describe('AI 回來後', () => {
     expect(n.lib?.mods).toEqual([])
   })
 })
+
+describe('句子講了半份（v2.177 review）', () => {
+  it('品名完全對到食品庫也不換過去（換過去會照一份記），降成相近提示、照 AI 的數字', () => {
+    const noodle = food(166, '麵線糊', null, 260)
+    const [d] = resolveAfterAi([item('麵線糊', 130)], '麵線糊半碗', [...FOODS, noodle], none, '麵線糊半碗', true)
+    expect(d.lib).toBeFalsy()
+    expect([d.near?.id, d.kcal]).toEqual([166, 130])
+    // 沒講半份照舊換過去
+    expect(resolveAfterAi([item('麵線糊', 260)], '麵線糊', [...FOODS, noodle], none)[0].lib?.food.id).toBe(166)
+  })
+})

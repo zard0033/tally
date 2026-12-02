@@ -234,12 +234,13 @@ export type SavePlan =
 export function savePlan<F extends Food>(item: DraftItem, meal: MealKey, foods: readonly F[], rank: ReadonlyMap<number, number>): SavePlan {
   const d = item.draft
   if (isManualDraft(d)) return { kind: 'create', food: draftToFood(d, meal), keep: false, mods: [] }
-  /* 打的是半份（「麵線糊半碗」）：AI 給的是半份的數字，存進食品庫會被當成一份——跟只記熱量一樣建了就封存，只記這一次（v2.177） */
-  if (item.typed && hasHalfQty(item.typed)) return { kind: 'create', food: { ...draftToFood(d, meal), name: d.name.trim() || stripQty(item.typed) }, keep: false, mods: [] }
   const name = d.name.trim() || (item.typed && stripQty(item.typed)) || draftToFood(d, meal).name
   const same = pickBest(foods.filter((f) => !f.archived && foldKey(f.name) === foldKey(name)), rank)
   const typed = item.typed && relationOf(item.typed, { name, aliases: same?.aliases ?? [] }) !== 'findable' ? item.typed : null
   if (same) return { kind: 'existing', foodId: same.id, alias: typed && learnableAlias(same.aliases, typed), mods: [] }
+  /* 打的是半份（「麵線糊半碗」）：AI 給的是半份的數字，存進食品庫會被當成一份——跟只記熱量一樣建了就封存，只記這一次（v2.177）。
+     食品庫已有同名的照上一行掛到那一筆、記 AI 的數字（不動那一筆，也不會多一筆封存的） */
+  if (item.typed && hasHalfQty(item.typed)) return { kind: 'create', food: { ...draftToFood(d, meal), name: d.name.trim() || stripQty(item.typed), ...(d.category ? { category: d.category } : {}) }, keep: false, mods: [] }
   const alias = typed && learnableAlias([], typed)
   const target = { name, category: d.category }
   const mods = d.base ? normalizeMods(d.mods, target) : []

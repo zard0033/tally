@@ -185,9 +185,15 @@ describe('估好一律存進食品庫（AC 5）', () => {
       const p = savePlan(draft(typed, noodle), 'dinner', [], new Map())
       expect(p.kind === 'create' && [p.keep, p.food.name, p.food.kcal, 'aliases' in p.food], typed).toEqual([false, '麵線糊', 130, false])
     }
+    // 食品庫已有同名（一碗 260）：掛到那一筆、記 AI 的半碗數字，不另建
+    const RICE_NOODLE = food(166, '麵線糊', 260, null)
+    expect(savePlan(draft('麵線糊半碗', noodle), 'dinner', [RICE_NOODLE], new Map())).toEqual({ kind: 'existing', foodId: 166, alias: null, mods: [] })
     // 一碗、半熟蛋：不算半份，照常存
     expect(savePlan(draft('麵線糊一碗', noodle), 'dinner', [], new Map())).toMatchObject({ kind: 'create', keep: true })
     expect(hasHalfQty('半熟蛋')).toBe(false)
+    // 不在結尾、數字寫法也認（review）；甜度冰塊的「半」不算
+    for (const t of ['半碗麵線糊', '半個便當', '麵線糊0.5碗', '麵線糊 1/2 碗', '滷肉飯一碗半', '珍奶喝一半']) expect(hasHalfQty(t), t).toBe(true)
+    for (const t of ['珍奶大杯半糖', '紅茶一杯半冰', '半筋半肉牛肉麵', '半糖綠茶', '麵線糊一碗']) expect(hasHalfQty(t), t).toBe(false)
   })
   it('「X的＋品名」：X 是記過的店家才記店家，不認得的不記店家、也不學別名、不算代替；份量字不進代替的品名（v2.177）', () => {
     const TART = food(40, '蛋塔', 180, '點心')

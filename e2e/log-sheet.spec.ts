@@ -490,6 +490,19 @@ test('打半份（「麵線糊半碗」，v2.177）：AI 估好的只記這一�
   await expect.poll(async () => (await intakeRows(page)).map((r) => r.kcal)).toEqual([130])
 })
 
+test('打半份、食品庫已有同名（一碗 260，v2.177 review）：不換成食品庫那一碗，照 AI 的半碗數字記、掛到那一筆，食品庫不動', async ({ page }) => {
+  const NOODLE = food(166, '麵線糊', null, 260, 8, '麵食')
+  await open(page, { ...FIXTURE, foods: [...FOODS, NOODLE] } as unknown as typeof FIX, { intakePersist: true })
+  await setEstimate(page, { mode: 'ok', body: est('麵線糊', 130, 4) })
+  await box(page).fill('麵線糊半碗')
+  await aiBtn(page).click()
+  await expect(meal(page).first().locator('.mr-kc')).toHaveText('130')
+  await addBtn(page).click()
+  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.kcal])).toEqual([[166, 130]])
+  expect(await writes(page, 'foods')).toEqual([])
+  expect(await writes(page, 'foods', 'PATCH')).toEqual([])
+})
+
 test('不對？跟 AI 說：送那一段＋目前的估算＋修正字，只換那一列；加入失敗按重試，已經存好的食物不再存一次', async ({ page }) => {
   await open(page, NO_WINTER)
   await setEstimate(page, { mode: 'ok', body: est('冬瓜檸檬', 210) })
