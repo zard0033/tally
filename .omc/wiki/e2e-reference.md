@@ -192,3 +192,5 @@ schemaVersion: 1
 2026-12-01 v2.174 幫我想圓底箭頭＋整張卡可滑 CI（`cd1a464`，run 46632321543）：**8 份 703 過（`--list` 實測 703）、0 flaky、burn-in 45 過、已部署**。本機：vitest 1460、smoke 58、help-pick／log-sheet／spring-sheet 90 全過。**陷阱**：我停掉背景 e2e 時留下孤兒 `vite preview` 佔住 5501，下一輪 playwright 報 already used——停掉跑到一半的 e2e 後要查 5501 有沒有殘留。
 
 2026-12-02 v2.175 幫我想滑動先滑完再換＋同名店家別名併一列（本機，push 前）：`--list` 705 條 29 檔（v2.174 的 703＋新增 2）。vitest 1462 全過；e2e:affected 17 檔跑三輪：前兩輪 329 全過，第三輪（review 修完的最終版）329 過 1 紅，紅的是 `interaction`「慢態有出口」（偶發清單上），單跑 ×3 紅 1 次，跟本批無關。新測試三條都做過 mutation：滑出那段拿掉紅在 −211／353、foundItem 的 twin 判斷拿掉紅、食品庫頁濾掉 twin 列紅。CI 全量待確認。
+
+2026-12-02 v2.175 CI（`e1f708b`，run 46797703035）：**8 份 705 過（`--list` 實測 705）、0 flaky、burn-in 10 過、已部署**。
