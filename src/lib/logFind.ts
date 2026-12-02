@@ -122,7 +122,19 @@ export function parseBox(text: string, knownStores: readonly string[], notStore:
   const t = text.normalize('NFKC').trim().replace(/\s+/g, ' ')
   if (!t) return null
   const known = (s: string) => knownStores.find((k) => foldKey(k) === foldKey(s)) ?? null
-  const { vendor, item } = splitAlias(t)
+  // 整串只是份量（「10 顆」）不拆；整串剛好是記過的店名（含「的」的店名「阿嬤的店」）先認店名（review）
+  if (isQtyOnly(t)) return { store: null, item: t, storeOnly: false }
+  const split = splitAlias(t)
+  // 空白後整段只是份量（「麵線糊 半碗」）：不是「店名 品名」，整串是品名（v2.177 review）
+  const { vendor, item } = split.vendor && isQtyOnly(split.item) ? { vendor: null, item: t } : split
+  // 「春陽的冬瓜檸檬」：「的」前面是記過的店家才拆（「家裡煮的飯」「冰的紅茶」不是店，v2.177）
+  if (!vendor && !known(t)) {
+    for (let at = t.indexOf('的'); at > 0; at = t.indexOf('的', at + 1)) {
+      const store = known(t.slice(0, at))
+      const rest = t.slice(at + 1).trim()
+      if (store && rest) return notStore !== null && foldKey(store) === foldKey(notStore) ? { store: null, item: t, storeOnly: false } : { store, item: rest, storeOnly: false }
+    }
+  }
   const q: BoxQuery = vendor
     ? { store: clampVendor(known(vendor) ?? vendor), item, storeOnly: false }
     : known(t)
@@ -359,6 +371,43 @@ export function lastSeenText(date: string, today: string): string {
   return monthDay(date)
 }
 
+/* ── 份量字與「X的」店家（spec「估一筆：半份與份量字」B，v2.177） ── */
+
+/** 一段份量：數字或國字（含半、幾）＋量詞，可再接「半」（一碗半）。結尾可以連著好幾段（「一杯一份」），或是「一半」。 */
+const QTY_UNIT = /(?:\d+(?:\.\d+)?\s*|[一二兩三四五六七八九十幾半]+)(?:顆|個|碗|杯|份|片|塊|串|條|盒|包|盤|粒|隻|支|根|瓶|罐|籠|球|捲|張|碟)半?/u.source
+const QTY_TAIL = new RegExp(`(?:${QTY_UNIT}\\s*)+$|一半$`, 'u')
+const QTY_ONLY = new RegExp(`^(?:${QTY_UNIT}\\s*)+$|^一半$`, 'u')
+
+/** 打的那段拿掉結尾的份量字（「麵線糊半碗」→「麵線糊」）：比對、判斷叫法與代替、收別名都用拿掉後的；送去 AI 的照原字（AI 要靠它知道份量）。拿掉後是空的就回原字。 */
+export function stripQty(item: string): string {
+  const t = item.normalize('NFKC').trim().replace(/\s+/g, ' ')
+  return t.replace(QTY_TAIL, '').trim() || t
+}
+
+/** 結尾的份量有「半」（半碗、一碗半、一半）：AI 對半份只回得出半份的數字（prereg-v5 沒過），這種估好的不存進食品庫（v2.177，使用者 2026-12-02 選）。 */
+export function hasHalfQty(item: string): boolean {
+  const m = item.normalize('NFKC').trim().match(QTY_TAIL)
+  return m !== null && m[0].includes('半')
+}
+
+/** 整段只是份量（「半碗」「10 顆」）。 */
+const isQtyOnly = (s: string): boolean => QTY_ONLY.test(s.normalize('NFKC').trim())
+
+/** 拿打的字跟某筆食物比之前要用的那段：食物名字本身帶份量（「白飯一碗」）時照原字，否則拿掉份量。判斷關係與代替的品名用同一段（review）。 */
+export function compareText(typed: string, foodName: string): string {
+  return stripQty(foodName) === foodName.normalize('NFKC').trim() ? stripQty(typed) : typed.normalize('NFKC').trim().replace(/\s+/g, ' ')
+}
+
+/** 打的那段（呼叫端已照 compareText 處理過份量）是「X的＋品名」（「家裡煮的飯」「冰的紅茶」）：回 X；沒有「的」、或品名不在最後回 null。
+ *  只拿來判斷「本來就找得到」，**不當店家**——X 是不是店家由 parseBox 看記過的店家決定（v2.177，使用者 2026-12-02 選）。 */
+export function storePrefix(item: string, name: string): string | null {
+  const t = item.normalize('NFKC').trim()
+  const n = name.normalize('NFKC').trim()
+  if (!n || !t.endsWith(n)) return null
+  const pre = t.slice(0, t.length - n.length).trim()
+  return pre.length > 1 && pre.endsWith('的') ? pre.slice(0, -1) : null
+}
+
 /* ── 系統學兩件事（背景） ── */
 
 /**
@@ -369,7 +418,10 @@ export function lastSeenText(date: string, today: string): string {
  */
 export type PickRelation = 'findable' | 'alias' | 'substitute'
 
-export function relationOf(item: string, food: { name: string; vendor?: string | null; aliases: readonly string[] }): PickRelation {
+export function relationOf(typed: string, food: { name: string; vendor?: string | null; aliases: readonly string[] }): PickRelation {
+  // 份量字不算進比對（「肉圓一顆」勾肉圓＝找得到）；「X的＋品名」是店家＋品名，也是找得到（v2.177）
+  const item = compareText(typed, food.name)
+  if (storePrefix(item, food.name)) return 'findable'
   const names = [food.name, ...food.aliases, ...food.aliases.flatMap((a) => (splitAlias(a).vendor ? [splitAlias(a).item] : []))]
   const vendor = food.vendor?.trim() || null
   // 店家＋品名連著打（「全家無糖」）也是找得到：連續出現在「店家品名」裡
@@ -388,5 +440,7 @@ export function relationOf(item: string, food: { name: string; vendor?: string |
 
 /** 要記成別名的叫法：不收的（滿 10 個、超過 40 字、含頓號逗號、已經有了）回 null，照記、不加。 */
 export function learnableAlias(aliases: readonly string[], item: string): string | null {
-  return aliasProblem(aliases, item) === null ? item.normalize('NFKC').trim().replace(/\s+/g, ' ') : null
+  // 份量字不收進叫法（「冬檸兩杯」記成「冬檸」，v2.177）
+  const t = stripQty(item)
+  return aliasProblem(aliases, t) === null ? t : null
 }

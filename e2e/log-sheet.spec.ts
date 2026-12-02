@@ -191,6 +191,25 @@ test('故事二：打「全家 茶葉蛋」勾茶葉蛋 → 紀錄店家＝全�
   expect(await writes(page, 'foods', 'PATCH')).toEqual([])
 })
 
+test('「X的＋品名＋份量」（v2.177）：X 是記過的店家才記店家；份量字不影響找、勾了是同一樣（不算代替、不學別名）；AI 鈕送的是店名以外的原字', async ({ page }) => {
+  await open(page, FIXTURE, { intakePersist: true })
+  // 全家是記過的店家：拆成店名＋品名，AI 送「炸排骨便當一個」
+  await box(page).fill('全家的炸排骨便當一個')
+  await expect(aiBtn(page)).toHaveText('用 AI 估「炸排骨便當一個」')
+  await findRow(page, '炸排骨便當').click()
+  await expect(meal(page).first()).not.toContainText('照炸排骨便當算')
+  await addBtn(page).click()
+  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name, r.vendor, r.kcal])).toEqual([[24, null, '全家', 820]])
+  // 阿明不是記過的店家：不記店家，也不算代替、不學別名
+  await reopen(page)
+  await box(page).fill('阿明的炸排骨便當一個')
+  await expect(aiBtn(page)).toHaveText('用 AI 估「阿明的炸排骨便當一個」')
+  await findRow(page, '炸排骨便當').click()
+  await addBtn(page).click()
+  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name ?? null, r.vendor ?? null])).toEqual([[24, null, '全家'], [24, null, null]])
+  expect(await writes(page, 'foods', 'PATCH')).toEqual([])
+})
+
 test('故事三：打「春陽 冬瓜檸檬」勾冬瓜茶代替 → 紀錄品名＝冬瓜檸檬、店家＝春陽、熱量照冬瓜茶，不加別名；之後打「春陽」有「冬瓜檸檬 · 春陽」（AC 4b）', async ({ page }) => {
   await open(page, NO_WINTER, { intakePersist: true })
   await box(page).fill('春陽 冬瓜檸檬')
@@ -456,6 +475,19 @@ test('搭配卡：這一餐有正餐類、沒有飲料時出，列一起吃過�
   await card.locator('.pair-chip', { hasText: '無糖豆漿' }).click()
   await expect(meal(page)).toHaveCount(2)
   await expect(card).toHaveCount(0)
+})
+
+test('打半份（「麵線糊半碗」，v2.177）：AI 估好的只記這一次，食品庫那筆建了就封存、不收別名（AI 對半份給的是半份的數字，prereg-v5 沒過）', async ({ page }) => {
+  await open(page)
+  await setEstimate(page, { mode: 'ok', body: est('麵線糊', 130, 4) })
+  await box(page).fill('麵線糊半碗')
+  await aiBtn(page).click()
+  await expect(meal(page).first()).toContainText('麵線糊')
+  await addBtn(page).click()
+  await expect.poll(async () => (await writes(page, 'foods')).length).toBe(1)
+  const [f] = (await writes(page, 'foods')) as Record<string, unknown>[]
+  expect([f.name, f.kcal, f.archived, f.aliases ?? null]).toEqual(['麵線糊', 130, true, null])
+  await expect.poll(async () => (await intakeRows(page)).map((r) => r.kcal)).toEqual([130])
 })
 
 test('不對？跟 AI 說：送那一段＋目前的估算＋修正字，只換那一列；加入失敗按重試，已經存好的食物不再存一次', async ({ page }) => {

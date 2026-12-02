@@ -31,7 +31,7 @@ import { BLANK_FOOD_FORM, byFoodName, validateFoodForm, vendorOptionsOf, type Fo
 import { duplicateCheck, foodLabel, recencyRank } from '@/lib/foodMatch'
 import { byQuotaFit, overQuotaAmounts } from '@/lib/foodPicks'
 import { formatOverAria, formatOverDelta, macroExceeds, pickBarRight, roundTo1, rowOverage, sumIntake, type IntakeTotals } from '@/lib/formulas'
-import { knownStores, lastSeenText, matchText, mergeResults, nameHistory, parseBox, searchFoods, storeHistory, type BoxQuery } from '@/lib/logFind'
+import { foldKey, knownStores, lastSeenText, matchText, mergeResults, nameHistory, parseBox, searchFoods, storeHistory, stripQty, type BoxQuery } from '@/lib/logFind'
 import {
   adoptMods,
   aiLibItem,
@@ -596,6 +596,9 @@ export default function LogSheet(props: LogSheetProps) {
   const bq = useMemo(() => parseBox(deferredQuery, stores, notStore), [deferredQuery, stores, notStore])
   const found = useMemo(() => {
     if (!bq) return null
+    /* 找的時候不看結尾的份量字（「麵線糊半碗」找麵線糊，v2.177）；送去 AI 估的照原字。
+       打的剛好是某筆食物的全名（食品庫有「白飯一碗」）就照原字找，它才會排第一（review） */
+    const findText = sortedFoods.some((f) => !f.archived && foldKey(f.name) === foldKey(bq.item)) ? bq.item : stripQty(bq.item)
     const fo = (id: number) => libById.get(id)
     const toRow = (h: { foodId: number; name: string | null; vendor: string | null; qty: number; mods: string[]; date: string | null }): RecordRow => {
       const f = libById.get(h.foodId) as Food
@@ -605,19 +608,19 @@ export default function LogSheet(props: LogSheetProps) {
     /* 打店名：你在那家記過的（店名＋品名時只列品名對得到的），點了照上次那樣記 */
     const storeRows = bq.store
       ? storeHistory(hist, bq.store, fo)
-          .map((h) => ({ ...toRow(h), hits: bq.storeOnly ? undefined : matchText(bq.item, h.name ?? (fo(h.foodId)?.name ?? ''))?.hits }))
+          .map((h) => ({ ...toRow(h), hits: bq.storeOnly ? undefined : matchText(findText, h.name ?? (fo(h.foodId)?.name ?? ''))?.hits }))
           .filter((r) => bq.storeOnly || r.hits)
       : []
     const storeKeys = new Set(storeRows.map((r) => r.key))
     /* 你記過的品名（代替記的「排骨飯」）：點了照上次那樣記；完全符合或整串出現的排最上面（logFind.mergeResults） */
     const names = bq.storeOnly
       ? []
-      : nameHistory(hist, bq.item, fo)
+      : nameHistory(hist, findText, fo)
           .map((h) => ({ ...toRow(h), hits: h.hits, kind: h.kind }))
           .filter((r) => !storeKeys.has(r.key))
     const taken = new Set([...storeKeys, ...names.map((r) => r.key)])
     /* 食品庫：勾了要記成什麼（叫法、代替、店家）每一列算一次；也照上次的微調（v2.156「照上次」，同一樣最近一次按的） */
-    const foodHits = searchFoods(sortedFoods, bq.item)
+    const foodHits = searchFoods(sortedFoods, findText)
       .map((h) => {
         const it = foundItem(h.food, h, bq)
         // 同名別名列帶了店家、key 跟以前沒店家記的不同：照上次的微調退回食物本身那個 key

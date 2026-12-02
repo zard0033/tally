@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
 import { applyFix, draftFromTier, draftsFromItems, settleKcal, withDraftMods, withKcalInput } from './estimate'
-import { parseBox, searchFoods, type LogRecord } from './logFind'
+import { hasHalfQty, parseBox, searchFoods, type LogRecord } from './logFind'
 import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, libItem, pairCandidates, pickKey, savePlan, unsettled, wantsPair, type DraftItem, type MealItem } from './logMeal'
 
 const food = (id: number, name: string, kcal: number, category: string | null, vendor: string | null = null, aliases: string[] = []): Food => ({
@@ -170,6 +170,40 @@ describe('估好一律存進食品庫（AC 5）', () => {
     expect(p).toEqual({ kind: 'existing', foodId: 1, alias: '冬檸', mods: [] })
     const row = draftIntake(draft('冬檸'), 1, 'dinner', '2026-11-25')
     expect([row.food_id, row.kcal, row.vendor, row.name]).toEqual([1, 210, '春陽', null])
+  })
+  it('打的字帶份量、或是「X的＋品名」：不收別名（v2.177，「麵線糊半碗」「克莉絲塔的蛋塔一顆」曾被原樣收進別名）', () => {
+    const [noodle] = draftsFromItems([{ name: '麵線糊', kcal: 130, kcal_low: 100, kcal_high: 160, protein_g: 4, fat_g: 3, carb_g: 21, assumption: null, category: null, mods: [], qty: 1 }], '麵線糊半碗')
+    const p = savePlan(draft('麵線糊半碗', noodle), 'dinner', [], new Map())
+    expect(p.kind === 'create' && p.food.aliases).toBeUndefined()
+    const [tart] = draftsFromItems([{ name: '蛋塔', kcal: 180, kcal_low: 150, kcal_high: 210, protein_g: 3, fat_g: 10, carb_g: 20, assumption: null, category: null, mods: [], qty: 1 }], '克莉絲塔的蛋塔一顆')
+    const t = savePlan(draft('克莉絲塔的蛋塔一顆', tart), 'dinner', [], new Map())
+    expect(t.kind === 'create' && t.food.aliases).toBeUndefined()
+  })
+  it('打的是半份（「麵線糊半碗」「麵線糊一碗半」「麵線糊一半」）：估好的建了就封存、不進食品庫，也不收別名（v2.177）', () => {
+    const [noodle] = draftsFromItems([{ name: '麵線糊', kcal: 130, kcal_low: 100, kcal_high: 160, protein_g: 4, fat_g: 3, carb_g: 21, assumption: null, category: null, mods: [], qty: 1 }], '麵線糊半碗')
+    for (const typed of ['麵線糊半碗', '麵線糊一碗半', '麵線糊一半']) {
+      const p = savePlan(draft(typed, noodle), 'dinner', [], new Map())
+      expect(p.kind === 'create' && [p.keep, p.food.name, p.food.kcal, 'aliases' in p.food], typed).toEqual([false, '麵線糊', 130, false])
+    }
+    // 一碗、半熟蛋：不算半份，照常存
+    expect(savePlan(draft('麵線糊一碗', noodle), 'dinner', [], new Map())).toMatchObject({ kind: 'create', keep: true })
+    expect(hasHalfQty('半熟蛋')).toBe(false)
+  })
+  it('「X的＋品名」：X 是記過的店家才記店家，不認得的不記店家、也不學別名、不算代替；份量字不進代替的品名（v2.177）', () => {
+    const TART = food(40, '蛋塔', 180, '點心')
+    const pick = foundItem(TART, { name: '蛋塔', vendor: null, alias: null }, q('克莉絲塔的蛋塔一顆'))
+    expect([pick.name, pick.vendor, pick.alias]).toEqual([null, null, null])
+    const ai = aiLibItem(TART, null, null, '克莉絲塔的蛋塔一顆')
+    expect([ai.vendor, ai.alias]).toEqual([null, null])
+    // 記過的店家：照「店名 品名」那套記
+    expect(foundItem(TART, { name: '蛋塔', vendor: null, alias: null }, q('春陽的蛋塔')).vendor).toBe('春陽')
+    expect(foundItem(TART, { name: '蛋塔', vendor: null, alias: null }, q('全家 克莉絲塔的蛋塔')).vendor).toBe('全家')
+    // 代替：品名寫打的、但不含份量字
+    const sub = foundItem(WTEA, { name: WTEA.name, vendor: null, alias: null }, q('冬瓜鮮奶兩杯'))
+    expect(sub.name).toBe('冬瓜鮮奶')
+    // 食物名字本身帶份量：代替的品名照原字留著份量（「白飯半碗」勾白飯一碗，不能只剩「白飯」，review）
+    const RICE = food(129, '白飯一碗', 280, '配菜')
+    expect(foundItem(RICE, { name: RICE.name, vendor: null, alias: null }, q('白飯半碗')).name).toBe('白飯半碗')
   })
   it('同一次加入兩樣同名的：第一樣建好後放進比對清單，第二樣照同名已有、不另建', () => {
     const first = savePlan(draft(null), 'dinner', [WTEA], new Map())

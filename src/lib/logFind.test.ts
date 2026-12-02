@@ -1,6 +1,6 @@
 /* 記一筆的「找」（spec「記一筆重做：兩個情境」，v2.167）。 */
 import { describe, expect, it } from 'vitest'
-import { foldKey, highlightRuns, knownStores, lastSeenText, learnableAlias, matchText, mergeResults, nameHistory, parseBox, relationOf, searchFoods, storeHistory, type LogRecord } from './logFind'
+import { foldKey, highlightRuns, knownStores, lastSeenText, learnableAlias, matchText, mergeResults, nameHistory, parseBox, relationOf, searchFoods, storeHistory, compareText, storePrefix, stripQty, type LogRecord } from './logFind'
 
 const f = (id: number, name: string, vendor: string | null = null, aliases: string[] = []) => ({ id, name, vendor, aliases, archived: false })
 const WINTER = f(1, '冬瓜檸檬', '清心')
@@ -101,6 +101,49 @@ describe('搜尋：一張清單、完全符合排前面（AC 3）', () => {
     // 品名不一樣的照舊各自一列
     const RICE = f(155, '燒臘油雞腿便當', null, ['十八燒 油雞腿飯'])
     expect(searchFoods([RICE], '雞腿').map((h) => h.name)).toEqual(['燒臘油雞腿便當', '油雞腿飯'])
+  })
+})
+
+describe('份量字與「X的」店家（spec「估一筆：半份與份量字」B，v2.177）', () => {
+  it('拿掉結尾的份量字：國字、數字、半、碗半、一半；中間的不動；拿完是空的回原字', () => {
+    const cases: [string, string][] = [
+      ['麵線糊半碗', '麵線糊'], ['肉圓一顆', '肉圓'], ['冬瓜檸檬兩杯', '冬瓜檸檬'], ['水餃 10 顆', '水餃'], ['滷肉飯一碗半', '滷肉飯'],
+      ['雞排一塊', '雞排'], ['蛋餅幾片', '蛋餅'], ['珍奶一半', '珍奶'], ['三杯雞', '三杯雞'], ['九層塔煎蛋', '九層塔煎蛋'], ['一顆', '一顆'], ['半碗', '半碗'],
+      ['可樂一瓶', '可樂'], ['小籠包一籠', '小籠包'], ['冬瓜檸檬一杯一份', '冬瓜檸檬'],
+    ]
+    for (const [typed, want] of cases) expect(stripQty(typed), typed).toBe(want)
+  })
+  it('「X的＋品名」：回 X（只用來判斷找得到，不當店家）；沒有「的」、品名不在最後、只有「的」都不算', () => {
+    expect(storePrefix('克莉絲塔的蛋塔', '蛋塔')).toBe('克莉絲塔')
+    expect(storePrefix('冰無糖豆漿', '無糖豆漿')).toBeNull()
+    expect(storePrefix('蛋塔的皮', '蛋塔')).toBeNull()
+    expect(storePrefix('的蛋塔', '蛋塔')).toBeNull()
+  })
+  it('判斷關係不看份量字、「X的＋品名」算找得到；叫法收進別名時也拿掉份量字', () => {
+    expect(relationOf('肉圓一顆', { name: '肉圓', aliases: [] })).toBe('findable')
+    expect(relationOf('麵線糊半碗', { name: '麵線糊', aliases: [] })).toBe('findable')
+    expect(relationOf('克莉絲塔的蛋塔一顆', { name: '蛋塔', aliases: [] })).toBe('findable')
+    expect(relationOf('冬檸兩杯', { name: '冬瓜檸檬', aliases: [] })).toBe('alias')
+    expect(learnableAlias([], '冬檸兩杯')).toBe('冬檸')
+    // 名字本身帶份量（「白飯一碗」）：不拿掉份量比，「白飯半碗」不是同一樣（review：半碗勾一碗那筆會被當成找得到）
+    expect(relationOf('白飯半碗', { name: '白飯一碗', aliases: [] })).toBe('substitute')
+    expect(relationOf('白飯一碗', { name: '白飯一碗', aliases: [] })).toBe('findable')
+    expect(relationOf('阿明的白飯一碗', { name: '白飯一碗', aliases: [] })).toBe('findable')
+    expect(compareText('白飯半碗', '白飯一碗')).toBe('白飯半碗')
+    expect(compareText('麵線糊半碗', '麵線糊')).toBe('麵線糊')
+  })
+  it('框：「X的Y」只有 X 是記過的店家才拆（使用者 2026-12-02 選）；空白後只是份量不拆店名', () => {
+    const known = ['春陽', '全家']
+    expect(parseBox('春陽的冬瓜檸檬', known)).toEqual({ store: '春陽', item: '冬瓜檸檬', storeOnly: false })
+    expect(parseBox('家裡煮的飯', known)).toEqual({ store: null, item: '家裡煮的飯', storeOnly: false })
+    expect(parseBox('冰的紅茶', known)).toEqual({ store: null, item: '冰的紅茶', storeOnly: false })
+    expect(parseBox('一顆克莉絲塔的蛋塔', known)?.store).toBeNull()
+    expect(parseBox('春陽的冬瓜檸檬', known, '春陽')).toEqual({ store: null, item: '春陽的冬瓜檸檬', storeOnly: false })
+    expect(parseBox('麵線糊 半碗', known)).toEqual({ store: null, item: '麵線糊 半碗', storeOnly: false })
+    expect(parseBox('水餃 10 顆', known)).toEqual({ store: null, item: '水餃 10 顆', storeOnly: false })
+    expect(parseBox('全家 拿鐵', known)).toEqual({ store: '全家', item: '拿鐵', storeOnly: false })
+    expect(parseBox('10 顆', known)).toEqual({ store: null, item: '10 顆', storeOnly: false })
+    expect(parseBox('阿嬤的店', ['阿嬤', '阿嬤的店'])).toEqual({ store: '阿嬤的店', item: '阿嬤的店', storeOnly: true })
   })
 })
 

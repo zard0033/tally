@@ -8,7 +8,7 @@ import { isWeekend } from './dates'
 import { draftToFood, isManualDraft, MOD_CATEGORIES, type EstimateDraft } from './estimate'
 import { pickBest } from './foodMatch'
 import { num } from './formulas'
-import { foldKey, learnableAlias, relationOf, type BoxQuery, type LogRecord } from './logFind'
+import { compareText, foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
 import { clampVendor } from './mealVendor'
 import type { MealKey } from './meals'
 import { applyMods, normalizeMods, type Macros } from './portionMods'
@@ -132,7 +132,7 @@ export function foundItem(food: MealFood, row: FoundRow, query: BoxQuery | null)
   let alias: string | null = null
   if (query && !query.storeOnly && query.item && row.via !== 'store') {
     const rel = aliasRow ? relationOf(query.item, { name: row.name, vendor: row.vendor, aliases: [] }) : relationOf(query.item, food)
-    if (rel === 'substitute') name = query.item
+    if (rel === 'substitute') name = compareText(query.item, aliasRow ? row.name : food.name)
     else if (rel === 'alias' && !aliasRow) alias = learnableAlias(food.aliases, query.item)
   }
   const vendor = query?.store ?? (aliasRow || row.twin ? row.vendor : null)
@@ -234,7 +234,9 @@ export type SavePlan =
 export function savePlan<F extends Food>(item: DraftItem, meal: MealKey, foods: readonly F[], rank: ReadonlyMap<number, number>): SavePlan {
   const d = item.draft
   if (isManualDraft(d)) return { kind: 'create', food: draftToFood(d, meal), keep: false, mods: [] }
-  const name = d.name.trim() || item.typed || draftToFood(d, meal).name
+  /* 打的是半份（「麵線糊半碗」）：AI 給的是半份的數字，存進食品庫會被當成一份——跟只記熱量一樣建了就封存，只記這一次（v2.177） */
+  if (item.typed && hasHalfQty(item.typed)) return { kind: 'create', food: { ...draftToFood(d, meal), name: d.name.trim() || stripQty(item.typed) }, keep: false, mods: [] }
+  const name = d.name.trim() || (item.typed && stripQty(item.typed)) || draftToFood(d, meal).name
   const same = pickBest(foods.filter((f) => !f.archived && foldKey(f.name) === foldKey(name)), rank)
   const typed = item.typed && relationOf(item.typed, { name, aliases: same?.aliases ?? [] }) !== 'findable' ? item.typed : null
   if (same) return { kind: 'existing', foodId: same.id, alias: typed && learnableAlias(same.aliases, typed), mods: [] }
