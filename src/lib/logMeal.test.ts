@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
 import { applyFix, draftFromTier, draftsFromItems, settleKcal, withDraftMods, withKcalInput } from './estimate'
-import { parseBox, type LogRecord } from './logFind'
+import { parseBox, searchFoods, type LogRecord } from './logFind'
 import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, libItem, pairCandidates, pickKey, savePlan, unsettled, wantsPair, type DraftItem, type MealItem } from './logMeal'
 
 const food = (id: number, name: string, kcal: number, category: string | null, vendor: string | null = null, aliases: string[] = []): Food => ({
@@ -26,6 +26,21 @@ describe('勾了要記成什麼', () => {
     const it1 = foundItem(WINTER, { name: WINTER.name, vendor: WINTER.vendor, alias: null }, q('冬檸'))
     expect(it1.alias).toBe('冬檸')
     expect(it1.name).toBeNull()
+  })
+  it('同名的店家別名列（v2.175，「親子園食堂 蒜泥白肉便當」掛在通用的蒜泥白肉便當上）：叫法、代替照食物本身判斷，店家照列上的', () => {
+    const PORK = food(154, '蒜泥白肉便當', 942, '便當', null, ['親子園食堂 蒜泥白肉便當', '白肉飯'])
+    // 搜尋結果真的拿去勾（不手造列）：只有一列、帶店家
+    const pick = (typed: string) => {
+      const rows = searchFoods([PORK], typed)
+      expect(rows).toHaveLength(1)
+      return foundItem(PORK, rows[0], q(typed))
+    }
+    // 名字的一段：本來就找得到，什麼都不記，店家照列上的
+    expect([pick('蒜泥白肉').name, pick('蒜泥白肉').alias, pick('蒜泥白肉').vendor]).toEqual([null, null, '親子園食堂'])
+    // 已經記住的叫法：本來就找得到，不算代替（review：曾被當代替、品名寫成「白肉飯」）
+    expect([pick('白肉飯').name, pick('白肉飯').alias, pick('白肉飯').vendor]).toEqual([null, null, '親子園食堂'])
+    // 字照順序、不連續：照樣學成叫法（review：曾因為是別名列而不學）
+    expect([pick('蒜白便').name, pick('蒜白便').alias]).toEqual([null, '蒜白便'])
   })
   it('打「拿鐵」勾拿鐵：本來就完全符合，不記叫法', () => {
     expect(foundItem(LATTE, { name: '拿鐵', vendor: '全家', alias: null }, q('拿鐵')).alias).toBeNull()

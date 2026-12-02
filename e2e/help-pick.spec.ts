@@ -288,6 +288,28 @@ test('整張卡滑：翻頁落定那一刻新的那組就在原位（不等下�
   await expect(best.locator('.help-pg-n')).toHaveText('2/3')
 })
 
+test('整張卡滑：放手翻頁先滑完再換（v2.175，真機「像瞬移」）：整排接著滑到旁邊那張停在中間的位置，到位才換內容', async ({ page }) => {
+  await openHelp(page, SWIPE_FIX())
+  const best = card(page, 'best')
+  const w = (await best.boundingBox())!.width
+  // 記每一次寫進卡片 style 的位移（oldValue：滑完、清成 none 在同一個 task，回呼裡讀當下值只看得到 none），不逐幀取樣
+  await page.evaluate(() => {
+    const c = document.querySelector<HTMLElement>('[data-screen="log-sheet"] [data-group="best"]')!
+    const w = window as unknown as { __xs: number[] }
+    w.__xs = []
+    const px = (s: string | null) => Number(/translateX\((-?[\d.]+)px\)/.exec(s ?? '')?.[1] ?? 0)
+    new MutationObserver((ms) => {
+      for (const m of ms) w.__xs.push(px(m.oldValue))
+      w.__xs.push(px(c.getAttribute('style')))
+    }).observe(c, { attributes: true, attributeFilter: ['style'], attributeOldValue: true })
+  })
+  const held = await slowDrag(page, best, -(w * 0.6))
+  await expect(best.locator('.help-pg-n')).toHaveText('2/3')
+  await expect.poll(() => cardX(page, 'best')).toBe(0)
+  const xs = await page.evaluate(() => (window as unknown as { __xs: number[] }).__xs)
+  expect(Math.min(...xs), `放手時在 ${Math.round(held)}，要接著滑到約一整張卡寬（${Math.round(w)}）才換`).toBeLessThan(-w * 0.9)
+})
+
 test('整張卡滑：拖動中比較高的旁邊那張不蓋到下面不能翻的卡（review）', async ({ page }) => {
   // 炸排骨便當改成很長的品名：最剛好翻得到雞胸餐盒組與它，旁邊那張品項四行、比這張高；換換口味只有牛肉麵、是不能翻的靜態卡
   const LONG = '炸排骨便當加滷蛋加青菜加豆干加海帶加貢丸湯加辣椒醬加酸菜加白飯加大加玉米濃湯加泡菜加荷包蛋加香腸加肉鬆加小黃瓜'

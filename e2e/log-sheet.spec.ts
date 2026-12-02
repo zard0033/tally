@@ -415,6 +415,20 @@ test('食品庫頁：照類型分組、可搜尋、＋ 勾；底部「加 N 樣�
   await expect(sheet(page).locator('#f-name')).toBeVisible()
 })
 
+test('同名的店家別名（v2.175）：記一筆搜尋只出一列「蒜泥白肉便當 · 親子園食堂」；食品庫頁也搜得到它（review：曾被過濾掉）', async ({ page }) => {
+  const PORK = food(154, '蒜泥白肉便當', null, 942, 35, '便當', ['親子園食堂 蒜泥白肉便當'])
+  await open(page, { ...FIXTURE, foods: [...FOODS, PORK] } as unknown as typeof FIX)
+  await box(page).fill('蒜泥白肉')
+  const rows = sheet(page).locator('.find-row', { hasText: '蒜泥白肉便當' })
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('親子園食堂')
+  await box(page).fill('')
+  await sheet(page).locator('.log-tool', { hasText: '食品庫' }).click()
+  await sheet(page).getByLabel('找食品庫').fill('蒜泥白肉')
+  await expect(sheet(page).locator('.find-row', { hasText: '蒜泥白肉便當' })).toHaveCount(1)
+  await expect(sheet(page).locator('.find-empty')).toHaveCount(0)
+})
+
 test('搭配卡：這一餐有正餐類、沒有飲料時出，列一起吃過、放得進剩下額度的飲料點心；加了飲料後不出（AC 10）', async ({ page }) => {
   await open(page)
   await expect(sheet(page).locator('.pair-card')).toHaveCount(0)

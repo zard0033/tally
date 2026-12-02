@@ -4,7 +4,7 @@
    - 你在那家記過的：從紀錄找（紀錄記的店家，或食物本身的店家），照最近一次排、最多 8 樣。
    純邏輯，不沾 DOM。 */
 import { aliasProblem, vendorAliases } from './listRows'
-import { splitAlias } from './foodMatch'
+import { normalizeKey, splitAlias } from './foodMatch'
 import { monthDay } from './dates'
 import { clampVendor } from './mealVendor'
 
@@ -171,6 +171,8 @@ export interface FoodHit<F extends FindFood> {
   /** 怎麼對到的：name＝品名（別名列是品名段）、alias＝沒店家段的別名、store＝只靠店家（食物的店家、「店家 品名」別名的店家段）。
    *  只靠店家對到的一律當「本來就找得到」：不把打的字記成品名、不學叫法（打「八方」勾八方的鍋貼不是代替）。 */
   via: 'name' | 'alias' | 'store'
+  /** 代替食物自己那列的「店家 品名」別名列（品名段跟食物品名一樣，v2.175）：食品庫頁照樣列它、勾了照食物本身判斷叫法與代替。 */
+  twin?: boolean
 }
 
 /** 一筆食物（或它的一個「店家 品名」別名）對打的字的最好結果；對不到 null。 */
@@ -186,7 +188,8 @@ function bestOf(item: string, texts: readonly string[]): TextMatch | null {
 /**
  * 搜尋（spec AC 3）：不分段、完全符合排前面，其餘照對到的程度、再照傳進來的順序（呼叫端先排好吃得下的在前）。
  * - 品名、別名、食物的店家都比；店家只對到店家的列不標粗。
- * - 通用食物的「店家 品名」別名各自一列（照常運作，v2.162）；食物自己那列只在品名或沒店家的別名對到時出現。
+ * - 通用食物的「店家 品名」別名各自一列（照常運作，v2.162）；食物自己那列只在品名或沒店家的別名對到時出現，
+ *   別名的品名段跟食物品名一樣時只留帶店家那列（v2.175）。
  */
 export function searchFoods<F extends FindFood>(foods: readonly F[], item: string): FoodHit<F>[] {
   if (!foldKey(item)) return []
@@ -200,6 +203,7 @@ export function searchFoods<F extends FindFood>(foods: readonly F[], item: strin
     const viaAlias = bestOf(item, plain)
     const viaVendor = vendorRows.length ? null : f.vendor ? matchText(item, f.vendor) : null
     const cands = [named, viaAlias, viaVendor].filter((m): m is TextMatch => m !== null)
+    let own: (FoodHit<F> & { order: number }) | null = null
     if (cands.length) {
       const kind = cands.reduce((a, m) => (RANK[m.kind] < RANK[a] ? m.kind : a), cands[0].kind)
       // 完全符合（含叫法）整串標粗；其他只標品名上對到的字
@@ -207,16 +211,27 @@ export function searchFoods<F extends FindFood>(foods: readonly F[], item: strin
       // 只靠店家對到的不算完全符合（打「全家」不是在找叫全家的東西），排在對到品名的後面
       const k = viaVendor && cands.length === 1 && kind === 'exact' ? 'contains' : kind
       const via = !named && !viaAlias ? 'store' : named && (!viaAlias || RANK[named.kind] <= RANK[viaAlias.kind]) ? 'name' : 'alias'
-      out.push({ food: f, name: f.name, vendor: f.vendor, alias: null, kind: k, hits, order, via })
+      own = { food: f, name: f.name, vendor: f.vendor, alias: null, kind: k, hits, order, via }
     }
+    const rows: (FoodHit<F> & { order: number })[] = []
     for (const a of vendorRows) {
       const onItem = matchText(item, a.item)
       const m = bestOf(item, [a.item, a.alias])
       if (!m) continue
       const hits = m.kind === 'exact' ? [...a.item].map((_, i) => i) : (onItem?.hits ?? [])
       // 品名段對不到、只有整個別名（含店家段「麻古」）對得到：算靠店家對到
-      out.push({ food: f, name: a.item, vendor: a.vendor, alias: a.alias, kind: m.kind, hits, order, via: onItem ? 'name' : 'store' })
+      rows.push({ food: f, name: a.item, vendor: a.vendor, alias: a.alias, kind: m.kind, hits, order, via: onItem ? 'name' : 'store' })
     }
+    /* 品名段跟食物品名一樣的「店家 品名」別名（「親子園食堂 蒜泥白肉便當」掛在通用的蒜泥白肉便當上）：
+       兩列看起來是同一樣，只留帶店家的那列，排名取兩者較前的（v2.175，使用者 2026-12-02 選） */
+    const twins = rows.filter((r) => normalizeKey(r.name) === normalizeKey(f.name))
+    for (const t of twins) {
+      t.twin = true
+      // 對到的方式照食物自己那列（叫法對到的仍是叫法）；排名取較前的
+      if (own) Object.assign(t, RANK[own.kind] < RANK[t.kind] ? { kind: own.kind, hits: own.hits, via: own.via } : { via: own.via })
+    }
+    if (own && !twins.length) out.push(own)
+    out.push(...rows)
   })
   return out.sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.order - b.order).map(({ order: _order, ...h }) => h)
 }

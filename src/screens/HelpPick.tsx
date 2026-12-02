@@ -2,12 +2,12 @@
    頂端一句「{餐別}還能吃 N 卡」，下面三組各一個推薦（最剛好、換換口味、開心一下）：右上翻頁 ‹ n/N ›（v2.173，樣張 `help-pick-paging.html`）、
    底下熱量＋蛋白質＋一行理由、「就吃這個」＝整組加進這一餐並回到記一筆。排序、理由、三組不重複、翻頁全在 lib/helpPick.ts，這裡只接線。
    v2.174（樣張 `help-pick-pager2.html` 丙）：箭頭加圓底，翻得動的卡整張可以左右滑（判定在 lib/swipePhysics.pageSwipe）。 */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { animate, motion, useDragControls, useMotionValue, useReducedMotion } from 'motion/react'
 import { SheetGrabZone } from '@/components/SpringSheet'
 import { SETTLE_SPRING } from '@/lib/durations'
-import { CLICK_GRACE_MS, PAGE_EDGE_PX, PAGE_END_ELASTIC, pageSwipe } from '@/lib/swipePhysics'
+import { CLICK_GRACE_MS, clampReleaseVelocity, PAGE_EDGE_PX, PAGE_END_ELASTIC, PAGE_IDLE_MS, pageSwipe } from '@/lib/swipePhysics'
 import { comboLabel, GROUP_TITLES, nextPick, NO_CHOICE, pageOf, resolvePicks, turnTo, type Chosen, type Combo, type GroupKey, type HelpPick as Pick } from '@/lib/helpPick'
 
 interface Props {
@@ -77,6 +77,27 @@ function SwipeCard({
   const quick = useReducedMotion() === true
   /* 鎖成橫向到卡片落定之間：兩旁的上一組／下一組露出來、靜止時那條空白的邊收起（樣張乙③）。減少動態不跟手，也就不露 */
   const [dragging, setDragging] = useState(false)
+  const nextRef = useRef<HTMLDivElement>(null)
+  const prevRef = useRef<HTMLDivElement>(null)
+  /** 放手翻頁、整排正在滑到旁邊那張的位置。 */
+  const settling = useRef(false)
+  /* 滑完才翻，那時要用最新一次畫面的 onTurn（它記著別張卡正在看哪一組）；用放手那一刻的會把滑動途中別張卡翻過的頁寫回去（review） */
+  const onTurnRef = useRef(onTurn)
+  useLayoutEffect(() => {
+    onTurnRef.current = onTurn
+  })
+  /* 換成新的那組、收起兩旁、再把卡片放回原位：同一個 callback 裡做完——落定那一幀新的那組已經在中間，
+     兩旁換成再下一個（收著），不會有一幀是舊的那組被拉回來或空白（review） */
+  const finishTurn = (dir: 'next' | 'prev') => {
+    flushSync(() => {
+      setDragging(false)
+      onTurnRef.current(dir)
+    })
+    x.jump(0)
+    /* jump 寫進畫面要等下一幀、React 也不會重寫 transform：同一個 callback 裡直接把位移清掉，
+       不然這一幀是新的那組停在拖走的位置、旁邊已經空了（review） */
+    if (ref.current) ref.current.style.transform = 'none'
+  }
   const treat = group === 'treat'
   return (
     <div className={`help-deck${dragging ? ' is-dragging' : ''}`}>
@@ -84,12 +105,12 @@ function SwipeCard({
       {hasNext && <span className="help-peek is-r" aria-hidden="true" />}
       {/* 兩旁的上一組／下一組：跟卡片同一個 x 一起移，只在拖動中掛上（靜止時 DOM 裡沒有，讀屏、測試、版面都只看得到這一張） */}
       {dragging && prevCard && (
-        <motion.div className={`help-ghost is-prev${treat ? ' is-treat' : ''}`} style={{ x }} aria-hidden="true" inert>
+        <motion.div ref={prevRef} className={`help-ghost is-prev${treat ? ' is-treat' : ''}`} style={{ x }} aria-hidden="true" inert>
           {prevCard}
         </motion.div>
       )}
       {dragging && nextCard && (
-        <motion.div className={`help-ghost is-next${treat ? ' is-treat' : ''}`} style={{ x }} aria-hidden="true" inert>
+        <motion.div ref={nextRef} className={`help-ghost is-next${treat ? ' is-treat' : ''}`} style={{ x }} aria-hidden="true" inert>
           {nextCard}
         </motion.div>
       )}
@@ -107,8 +128,8 @@ function SwipeCard({
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={quick ? 0 : { left: hasNext ? 1 : PAGE_END_ELASTIC, right: hasPrev ? 1 : PAGE_END_ELASTIC }}
         onPointerDown={(e) => {
-          // 第二指不算：不然會蓋掉第一指的起手點與鎖定的軸，第一指放手永遠不翻（review）
-          if (!e.isPrimary) return
+          // 第二指不算：不然會蓋掉第一指的起手點與鎖定的軸，第一指放手永遠不翻（review）；翻頁滑出的那 ~0.3 秒不接新的拖
+          if (!e.isPrimary || settling.current) return
           gesture.current = { startX: e.clientX, axis: null }
           lastMoveAt.current = performance.now()
           if (e.clientX >= PAGE_EDGE_PX) controls.start(e)
@@ -132,10 +153,11 @@ function SwipeCard({
           if (gesture.current.axis === 'x') blockClickUntil.current = Date.now() + CLICK_GRACE_MS
           // 被系統取消（來電、捲動接手、手勢被搶）不是放手：不翻，照彈回（review）
           if (e.type === 'pointercancel') return
+          const idleMs = performance.now() - lastMoveAt.current
           const dir = pageSwipe({
             offset: info.offset.x,
             velocity: info.velocity.x,
-            idleMs: performance.now() - lastMoveAt.current,
+            idleMs,
             width: ref.current?.offsetWidth ?? 0,
             startX: gesture.current.startX,
             axis: gesture.current.axis,
@@ -144,22 +166,30 @@ function SwipeCard({
           })
           // 不翻：兩旁那張留著，等彈回落定（onDragTransitionEnd）才收，彈回途中旁邊不會空一塊
           if (dir === 'stay') return
-          /* 先同步換成新的那組、收起兩旁、再把卡片放回原位：同一個 callback 裡做完——落定那一幀新的那組已經在中間，
-             兩旁換成再下一個（收著），不會有一幀是舊的那組被拉回來或空白（review） */
-          flushSync(() => {
-            setDragging(false)
-            onTurn(dir)
+          /* 翻：先滑完（v2.175，使用者真機「像瞬移」）——接著放手的速度把整排推到旁邊那張停在中間的位置，
+             這一下會停掉 motion 自己往 0 彈回的那段；到位後才換內容、歸零，那一幀旁邊那張跟換上來的新內容在同一個位置 */
+          const ghost = dir === 'next' ? nextRef.current : prevRef.current
+          const card = ref.current
+          if (!ghost || !card) return finishTurn(dir)
+          settling.current = true
+          // 兩者 offsetLeft 不含 transform（同一個 x）：差值就是要推的距離，下一張在右＝負、上一張在左＝正
+          animate(x, card.offsetLeft - ghost.offsetLeft, {
+            ...SETTLE_SPRING,
+            // 停住再放手的速度當 0（同 pageSwipe）：motion 給的還是停住前那一甩的速度（review）
+            velocity: idleMs > PAGE_IDLE_MS ? 0 : clampReleaseVelocity(info.velocity.x),
+          }).then(() => {
+            settling.current = false
+            if (alive.current) finishTurn(dir)
           })
-          x.jump(0)
-          /* onDragEnd 跑在 motion 的 postRender，jump 寫進畫面要等下一幀、React 也不會重寫 transform：
-             同一個 callback 裡直接把位移清掉，不然這一幀是新的那組停在拖走的位置、旁邊已經空了（review） */
-          if (ref.current) ref.current.style.transform = 'none'
         }}
         onDragTransitionEnd={() => {
-          if (alive.current) setDragging(false)
+          /* 翻頁時 motion 自己往 0 的彈回被滑出那段停掉、這裡不會再呼叫（兩旁由 finishTurn 收）；守 settling 只是保險。
+             注意：motion 的動畫被停掉時 promise 不會 resolve——之後若在滑出途中停掉 x，要自己把 settling 清掉（review） */
+          if (alive.current && !settling.current) setDragging(false)
         }}
         onClickCapture={(e) => {
-          if (Date.now() >= blockClickUntil.current) return
+          // 翻頁滑出途中按箭頭不算（不然換完又被滑完的那一下再翻一次）
+          if (Date.now() >= blockClickUntil.current && !settling.current) return
           e.preventDefault()
           e.stopPropagation()
         }}

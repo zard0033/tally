@@ -84,6 +84,24 @@ describe('搜尋：一張清單、完全符合排前面（AC 3）', () => {
     expect(hits.map((h) => [h.name, h.vendor, h.alias])).toEqual([['紅萱波波', '麻古', '麻古 紅萱波波']])
     expect(searchFoods([TEA], '冬瓜')).toEqual([])
   })
+  it('別名的品名段跟食物品名一樣（「親子園食堂 蒜泥白肉便當」掛在通用的蒜泥白肉便當上）：只出帶店家那列（v2.175）', () => {
+    const PORK = f(154, '蒜泥白肉便當', null, ['親子園食堂 蒜泥白肉便當'])
+    expect(searchFoods([PORK], '蒜泥白肉').map((h) => [h.name, h.vendor])).toEqual([['蒜泥白肉便當', '親子園食堂']])
+    // 打全名：完全符合、整串粗
+    const [full] = searchFoods([PORK], '蒜泥白肉便當')
+    expect([full.kind, full.hits.length, full.vendor]).toEqual(['exact', 6, '親子園食堂'])
+    // 打店名也只有那一列
+    expect(searchFoods([PORK], '親子園').map((h) => [h.name, h.via])).toEqual([['蒜泥白肉便當', 'store']])
+    // 叫法（沒店家段的別名）完全符合時，排名跟著提前、整串粗
+    const [byAlias] = searchFoods([{ ...PORK, aliases: [...PORK.aliases, '白肉飯'] }], '白肉飯')
+    expect([byAlias.vendor, byAlias.kind, byAlias.via, byAlias.twin]).toEqual(['親子園食堂', 'exact', 'alias', true])
+    // 兩家都有同名別名：兩列都帶 twin、排名都提前
+    const two = searchFoods([{ ...PORK, aliases: [...PORK.aliases, '池上 蒜泥白肉便當', '白肉飯'] }], '白肉飯')
+    expect(two.map((h) => [h.vendor, h.kind, h.twin])).toEqual([['親子園食堂', 'exact', true], ['池上', 'exact', true]])
+    // 品名不一樣的照舊各自一列
+    const RICE = f(155, '燒臘油雞腿便當', null, ['十八燒 油雞腿飯'])
+    expect(searchFoods([RICE], '雞腿').map((h) => h.name)).toEqual(['燒臘油雞腿便當', '油雞腿飯'])
+  })
 })
 
 describe('框：店名＋品名', () => {

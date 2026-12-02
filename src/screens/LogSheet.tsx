@@ -620,7 +620,8 @@ export default function LogSheet(props: LogSheetProps) {
     const foodHits = searchFoods(sortedFoods, bq.item)
       .map((h) => {
         const it = foundItem(h.food, h, bq)
-        const prev = last.get(it.key)
+        // 同名別名列帶了店家、key 跟以前沒店家記的不同：照上次的微調退回食物本身那個 key
+        const prev = last.get(it.key) ?? (h.twin ? last.get(libItem(h.food, {}).key) : undefined)
         return { h, kind: h.kind, prev, item: prev?.mods.length ? { ...it, mods: prev.mods } : it }
       })
       .filter((x) => !taken.has(x.item.key))

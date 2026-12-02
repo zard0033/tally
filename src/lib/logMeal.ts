@@ -113,6 +113,8 @@ export interface FoundRow {
   alias: string | null
   /** 怎麼對到的（logFind.FoodHit.via）；store＝只靠店家對到，一律當「本來就找得到」。沒給當品名。 */
   via?: 'name' | 'alias' | 'store'
+  /** logFind.FoodHit.twin：代替食物自己那列的同名別名列——叫法、代替照食物本身判斷，店家照列上的。 */
+  twin?: boolean
 }
 
 /**
@@ -125,7 +127,7 @@ export interface FoundRow {
  * 打「麻古紅」勾麻古的紅萱波波）不學也不算代替；店家＋品名連著打（「全家豆漿」）看 relationOf。
  */
 export function foundItem(food: MealFood, row: FoundRow, query: BoxQuery | null): LibItem {
-  const aliasRow = row.alias !== null
+  const aliasRow = row.alias !== null && !row.twin
   let name = aliasRow ? row.name : null
   let alias: string | null = null
   if (query && !query.storeOnly && query.item && row.via !== 'store') {
@@ -133,7 +135,7 @@ export function foundItem(food: MealFood, row: FoundRow, query: BoxQuery | null)
     if (rel === 'substitute') name = query.item
     else if (rel === 'alias' && !aliasRow) alias = learnableAlias(food.aliases, query.item)
   }
-  const vendor = query?.store ?? (aliasRow ? row.vendor : null)
+  const vendor = query?.store ?? (aliasRow || row.twin ? row.vendor : null)
   return libItem(food, { name, vendor, alias })
 }
 

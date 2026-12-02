@@ -47,7 +47,8 @@ export default function LogLibrary({ close, mealLabel, foods, inMealFoods, added
   )
   let body
   if (query) {
-    const hits = searchFoods(foods, query).filter((h) => h.alias === null)
+    // 同名別名列（twin）代替食物自己那列；同一筆有好幾家同名別名時只列一次
+    const hits = searchFoods(foods, query).filter((h, i, all) => (h.alias === null || h.twin) && all.findIndex((o) => o.food.id === h.food.id && (o.alias === null || o.twin)) === i)
     body = hits.length ? <ul className="find-list">{hits.map((h) => row(h.food, h.hits))}</ul> : <p className="find-empty">食品庫沒有對到「{query}」的</p>
   } else {
     const groups = new Map<FoodCategory | null, Food[]>()
