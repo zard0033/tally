@@ -151,6 +151,28 @@ test('記一筆：健康餐盒加主菜可複選（＋雞胸＋蛋），寫入�
   expect(await writes(page, 'foods', 'PATCH'), '食品庫被動到了').toHaveLength(0)
 })
 
+test('記一筆：健康餐盒也有飯量（2026-12-03），半飯照碳水回推扣飯、跟加主菜並存', async ({ page }) => {
+  await openApp(page, {}, MODS_FIX)
+  await openDinner(page)
+  await search(page, '雞胸')
+  await page.locator('.find-row', { has: page.locator('.fr-vd', { hasText: '健康盒' }) }).click()
+  const row = page.locator('.meal-rows > li').first()
+  await row.locator('.mr-head').click()
+  await expect(tok(row, '飯量')).toHaveText('正常飯量')
+  await pick(row, '飯量', '半飯')
+  await expect(tok(row, '飯量')).toHaveText('半飯')
+  // 碳水 30 g ÷ 0.41 ＝ 73.2 g 飯（未到餐盒上限 150 g），半飯扣 36.6 g：420 − 67 ＝ 353
+  await expect(row.locator('.mr-kc')).toHaveText('353')
+  await pick(row, '加主菜', '蛋')
+  await expect(row.locator('.mr-kc')).toHaveText('432')
+  await page.locator('.pick-bar-btn', { hasText: '加入' }).click()
+  await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
+  const r = (await intakeRows(page))[0]
+  expect(r).toMatchObject({ food_id: 11, mods: ['rice:half', 'main:egg'], carb: 15.9 })
+  // 420 − 66.95 ＋ 79 ＝ 432.05，取一位小數
+  expect(Math.abs((r.kcal as number) - 432.05)).toBeLessThanOrEqual(0.06)
+})
+
 test('記一筆：沒有適用微調的食物（蛋白質補充）點開只有份數與拿掉', async ({ page }) => {
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)

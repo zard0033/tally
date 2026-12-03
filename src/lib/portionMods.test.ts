@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiMarked, applyMods, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
+import { aiMarked, applyMods, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
 
 const drink = { name: '手搖飲（無糖純茶＋珍珠，大杯）', category: '飲料' }
 const pearlTea = { kcal: 165, protein: 0, fat: 0, carb: 41 }
@@ -15,9 +15,9 @@ describe('groupsFor', () => {
     expect(groupsFor({ name: '水餃（10顆）', category: '麵食' })).toEqual([])
     expect(groupsFor({ name: '滷雞腿便當', category: '便當' })).toEqual(['rice', 'skin'])
     expect(groupsFor({ name: '燒鴨腿便當', category: '便當' })).toEqual(['rice', 'skin'])
-    // 健康餐盒整類出加主菜；品名含雞腿的同時出去皮
-    expect(groupsFor({ name: '雞胸餐盒', category: '健康餐盒' })).toEqual(['main'])
-    expect(groupsFor({ name: '雞腿餐盒', category: '健康餐盒' })).toEqual(['main', 'skin'])
+    // 健康餐盒整類出飯量（2026-12-03）與加主菜；品名含雞腿的同時出去皮
+    expect(groupsFor({ name: '雞胸餐盒', category: '健康餐盒' })).toEqual(['rice', 'main'])
+    expect(groupsFor({ name: '雞腿餐盒', category: '健康餐盒' })).toEqual(['rice', 'main', 'skin'])
     // review：鴨血不是帶皮的部位；壽司歸丼飯類但沒有可減的白飯
     expect(groupsFor({ name: '麻辣鴨血臭豆腐', category: '其他正餐' })).toEqual([])
     expect(groupsFor({ name: '鴨肉飯', category: '丼飯類' })).toEqual(['rice', 'skin'])
@@ -104,12 +104,62 @@ describe('健康餐盒加主菜', () => {
     expect(applyMods(z, ['main:pork'], box).result).toEqual({ kcal: 139, protein: 21.1, fat: 5.4, carb: 0 })
   })
   it('摘要與算式；跟去皮並存', () => {
-    expect(summaryOf([], box)).toBe('沒加主菜')
-    expect(summaryOf(['main:chicken', 'main:egg'], box)).toBe('＋雞胸・＋蛋')
+    expect(summaryOf([], box)).toBe('正常飯量・沒加主菜')
+    expect(summaryOf(['main:chicken', 'main:egg'], box)).toBe('正常飯量・＋雞胸・＋蛋')
     expect(calcLineOf(boxM, ['main:chicken'], box)).toBe('610 ＋ 雞胸 117 ＝ 727 卡')
     const thighBox = { name: '雞腿餐盒', category: '健康餐盒' }
-    expect(summaryOf(['skin:off'], thighBox)).toBe('沒加主菜・去皮')
+    expect(summaryOf(['skin:off'], thighBox)).toBe('正常飯量・沒加主菜・去皮')
     expect(suffixOf(['main:beef', 'skin:off'], thighBox)).toBe('（＋牛肉・去皮）')
+  })
+})
+
+describe('健康餐盒飯量（2026-12-03，白飯上限 150 g）', () => {
+  const box = { name: '雞胸餐盒', category: '健康餐盒' }
+  const poki = { name: '雞胸餐盒（糙米+萵苣）', category: '健康餐盒' }
+  const pokiM = { kcal: 555, protein: 25.5, fat: 9.9, carb: 91.1 }
+  it('白飯照碳水回推、最多 150 g（便當照舊 250 g）', () => {
+    expect(riceGramsOf(pokiM, HEALTH_BOX_RICE_MAX_G)).toBe(150)
+    expect(riceGramsOf({ kcal: 300, protein: 30, fat: 10, carb: 41 }, HEALTH_BOX_RICE_MAX_G)).toBeCloseTo(100, 6)
+    expect(riceGramsOf(bentoM)).toBe(250)
+  })
+  it('波奇「糙米+萵苣」不要飯＝扣 150 g 飯，跟同店「全萵苣」276／30.2 g 碳水對得上', () => {
+    const r = applyMods(pokiM, ['rice:none'], poki).result
+    expect(r.kcal).toBe(280.5)
+    expect(r.carb).toBe(29.6)
+  })
+  it('半飯扣 75 g、少飯扣 50 g；摘要、後綴、算式', () => {
+    const boxM = { kcal: 610, protein: 45, fat: 14, carb: 78 }
+    expect(applyMods(boxM, ['rice:half'], box).result.kcal).toBe(472.8) // 610 − 1.83 × 75
+    expect(applyMods(boxM, ['rice:less'], box).result.kcal).toBe(518.5) // 610 − 1.83 × 50
+    expect(summaryOf(['rice:half', 'main:egg'], box)).toBe('半飯・＋蛋')
+    expect(suffixOf(['main:egg', 'rice:half'], box)).toBe('（半飯・＋蛋）')
+    expect(calcLineOf(boxM, ['rice:half', 'main:egg'], box)).toBe('610 − 半飯 137 ＋ 蛋 79 ＝ 552 卡')
+  })
+  it('沒有飯的餐盒不出飯量：全萵苣、沙拉、無飯（「糙米+萵苣」有飯照出）', () => {
+    expect(groupsFor({ name: '雞胸餐盒（全萵苣）', category: '健康餐盒' })).toEqual(['main'])
+    expect(groupsFor({ name: '舒肥雞沙拉', category: '健康餐盒' })).toEqual(['main'])
+    expect(groupsFor({ name: '無飯雞胸餐盒', category: '健康餐盒' })).toEqual(['main'])
+    expect(groupsFor(poki)).toEqual(['rice', 'main'])
+  })
+  it('AI 原本的數字算不回去（說加雞胸、蛋白質卻比雞胸還少）：負的那欄夾 0，飯照 150 g 上限算', () => {
+    // 碳水 60 ＝ 基準 − 半飯（上限 150 g 的一半 75 g × 0.41 ＝ 30.75）＋ 雞胸 0.6 → 基準碳水 90.15（照 250 g 上限會是 110.65）
+    const c = invertModsClamped({ kcal: 500, protein: 10, fat: 10, carb: 60 }, ['rice:half', 'main:chicken'], box)
+    expect(c).not.toBeNull()
+    expect(c!.exact).toBe(false)
+    expect(c!.base.protein).toBe(0)
+    expect(Math.abs(c!.base.carb - 90.15)).toBeLessThanOrEqual(0.06)
+  })
+  it('反推：不要飯當成拿掉一整份 150 g；跟加主菜一起也算得回去', () => {
+    const base = invertMods({ kcal: 300, protein: 30, fat: 10, carb: 10 }, ['rice:none'], box)
+    expect(base).toEqual({ kcal: 574.5, protein: 34.7, fat: 10.5, carb: 71.5 })
+    const r = { kcal: 650, protein: 50, fat: 15, carb: 70 }
+    for (const c of ['rice:less', 'rice:half', 'rice:none']) {
+      const b = invertMods(r, [c, 'main:chicken'], box)
+      expect(b, c).not.toBeNull()
+      const back = applyMods(b!, [c, 'main:chicken'], box).result
+      expect(Math.abs(back.kcal - r.kcal), c).toBeLessThanOrEqual(1)
+      for (const k of ['protein', 'fat', 'carb'] as const) expect(Math.abs(back[k] - r[k]), `${c} ${k}`).toBeLessThanOrEqual(0.5)
+    }
   })
 })
 
@@ -225,8 +275,8 @@ describe('一句話的字（記一筆展開，樣張 ai-row.html 乙）', () => 
     expect(modTokens(['cup:m', 'sweet:full', 'top:pearl', 'top:jelly'], lemon).map((t) => t.label)).toEqual(['中杯', '全糖', '＋珍珠＋寒天'])
     expect(modTokens(['skin:off'], bento).map((t) => t.label)).toEqual(['正常飯量', '去皮'])
     expect(modTokens(['rice:half'], bento).map((t) => t.label)).toEqual(['半飯', '帶皮'])
-    expect(modTokens([], box).map((t) => [t.label, t.ghost])).toEqual([['＋主菜', true]])
-    expect(modTokens(['main:chicken', 'main:egg'], box)[0]).toMatchObject({ label: '＋雞胸＋蛋', ghost: false, codes: ['main:chicken', 'main:egg'] })
+    expect(modTokens([], box).map((t) => [t.label, t.ghost])).toEqual([['正常飯量', false], ['＋主菜', true]])
+    expect(modTokens(['main:chicken', 'main:egg'], box)[1]).toMatchObject({ label: '＋雞胸＋蛋', ghost: false, codes: ['main:chicken', 'main:egg'] })
     expect(modTokens(['noodle:more'], { name: '牛肉麵', category: '麵食' }).map((t) => t.label)).toEqual(['加麵'])
     expect(modTokens([], { name: '乳清', category: '蛋白質補充' })).toEqual([])
   })

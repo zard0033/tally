@@ -263,7 +263,9 @@ async function classify(foods: unknown, openrouterKey: string, cors: Record<stri
    第三段（AI 依類型給微調）多回 category 與 mods：2026-11-30 照 prereg-v2 實測，A 組（effort none）M1–M6 全過；
    開思考的 B 組沒過，所以 ESTIMATE_REQUEST 維持不思考。
    份數（「兩杯」）：同日照 prereg-v4 實測過——熱量與三大營養素給一份的、份數寫在 qty；規則 6 杯型那句（只有 "cup:m" 一個代碼）
-   是同一輪加的，修掉了沒講杯型也亂回杯型代碼的毛病。 */
+   是同一輪加的，修掉了沒講杯型也亂回杯型代碼的毛病。
+   健康餐盒也回飯量（2026-12-03 使用者要健康餐盒的飯量鈕）：照 prereg-v6 實測，不退步全過；M15 6/7（「加一份雞胸」被拆成第二樣，
+   線上舊提示詞也會拆，不是這次改出來的），使用者同日看結果同意上線。 */
 export const ESTIMATE_PROMPT = `你是台灣的營養估算助手。使用者會用一句話描述他吃了什麼，請估算熱量與三大營養素，並標出每一樣的類型與你假設的條件。
 
 規則：
@@ -285,7 +287,7 @@ export const ESTIMATE_PROMPT = `你是台灣的營養估算助手。使用者會
      甜度：一分糖 "sweet:one"、微糖 "sweet:slight"、半糖 "sweet:half"、少糖 "sweet:less"、全糖 "sweet:full"。沒講甜度＝全糖，回 "sweet:full"；品名或句子有「無糖」就不回甜度。
      配料（品名或句子提到才回，可以多個）：珍珠 "top:pearl"、寒天 "top:jelly"、白玉 "top:jade"、椰果 "top:coconut"、仙草 "top:grass"、愛玉 "top:aiyu"。
    - 包裝飲料（超商瓶裝、罐裝、鋁箔包、沖泡包）：固定商品，不回任何代碼。
-   - 便當、丼飯類：飯量照句子，少飯或飯少 "rice:less"、半飯 "rice:half"、不要飯 "rice:none"，沒講不回。品名有雞腿、雞排、鴨、鵝的，講去皮才回 "skin:off"。
+   - 便當、丼飯類、健康餐盒：飯量照句子，少飯或飯少 "rice:less"、半飯 "rice:half"、不要飯 "rice:none"，沒講不回。品名有雞腿、雞排、鴨、鵝的，講去皮才回 "skin:off"。
    - 麵食：麵少 "noodle:less"、加麵 "noodle:more"，沒講不回。
    - 健康餐盒：講加主菜才回：雞胸 "main:chicken"、雞腿 "main:thigh"、牛肉 "main:beef"、豬肉 "main:pork"、鮭魚 "main:salmon"、鯛魚 "main:fish"、蛋 "main:egg"。
    - 其他類型不回任何代碼；沒有條件就回空陣列。

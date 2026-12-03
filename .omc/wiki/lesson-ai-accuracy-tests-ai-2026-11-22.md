@@ -1,8 +1,8 @@
 ---
-title: "lesson-ai-accuracy-tests AI 準度測試的七條通則（2026-11-22）"
+title: "lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）"
 tags: ["ai", "estimate", "accuracy", "openrouter", "v2.151"]
 created: 2026-11-22T13:26:00.945Z
-updated: 2026-11-22T13:26:00.945Z
+updated: 2026-12-03T09:00:00.000Z
 sources: []
 links: []
 category: pattern
@@ -10,9 +10,9 @@ confidence: medium
 schemaVersion: 1
 ---
 
-# lesson-ai-accuracy-tests AI 準度測試的七條通則（2026-11-22）
+# lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）
 
-# lesson-ai-accuracy-tests AI 準度測試的七條通則（2026-11-22）
+# lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）
 
 出處：估一筆的修正（v2.151）與照片＋文字的準度測試，spec A2。明細在 `D:\Temp\tally-estimate-fix\`、`D:\Temp\tally-estimate-photo\`。
 
@@ -24,3 +24,4 @@ schemaVersion: 1
 
 6. **每題只跑 1 次，幾個百分點的差距分不出真假**（2026-11-30 第三段，`D:/Temp/tally-estimate-mods/`）：第一輪 A 單品比現行差 2.5、B 多品項比 A 差 6.8，兩組都判沒過；同一份提示詞每題跑 3 次（對錯多數決、誤差取每題中位數）重跑，A 單品反而比現行好 2.1、B 多品項跟 A 只差 0.4——方向整個翻過來。門檻在 2–3 個百分點的指標，**預先登記就寫每題 3 次**；成本很低（DeepSeek 609 次約 0.5 美元）。
 7. **開思考沒有讓估算變準**（同一輪，effort low 對 none）：類型與條件判讀一樣好，單品與多品項沒有變準（3 次重跑後單品還差 2.1），每次多等 2–3 秒（p90 7.8 秒、最慢 14 秒）、費用約 7 倍。11-15 看到的「關思考多品項變差」重跑後沒有再出現。估算維持 `effort: none`。
+8. **改提示詞後有一題沒過，先用新舊提示詞同題對照，再判斷是不是改出來的**（2026-12-03 prereg-v6，健康餐盒飯量）：「牛五花餐盒 加一份雞胸 少飯」新提示詞 3 次都漏了 `main:chicken`，對照後發現新舊兩份都會把「加一份雞胸」拆成第二樣另列，而判定只看第一樣。照預先登記仍記沒過、不改判準，但回報時要能說清楚這是改出來的，還是本來就這樣，使用者才能決定要不要上線。對照放在判定之後、另存檔案（`results-v6-diag74.jsonl`）。

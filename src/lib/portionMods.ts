@@ -49,6 +49,10 @@ const TOPPINGS: { code: string; label: string; m: Macros }[] = [
 /** 白飯：食藥署 A0550601 每 100 g；一個便當最多 250 g。 */
 const RICE_PER_100: Macros = { kcal: 183, protein: 3.1, fat: 0.3, carb: 41 }
 export const RICE_MAX_G = 250
+/** 健康餐盒的飯最多 150 g（假設，使用者 2026-12-03 要飯量鈕）：餐盒的碳水有一部分是地瓜、玉米、南瓜，照便當 250 g 會扣太多。
+    唯一對照是波奇波奇同一盒「糙米+萵苣」555／91.1 g 碳水 對「全萵苣」276／30.2 g，差 61 g 碳水≈150 g 飯。 */
+export const HEALTH_BOX_RICE_MAX_G = 150
+const riceMaxOf = (f: ModTarget): number => (f.category === '健康餐盒' ? HEALTH_BOX_RICE_MAX_G : RICE_MAX_G)
 const RICE: { code: string; label: string; frac: number }[] = [
   { code: 'rice:less', label: '少飯', frac: 1 / 3 },
   { code: 'rice:half', label: '半飯', frac: 1 / 2 },
@@ -92,12 +96,13 @@ const DEF = new Map(DEFS.map((d) => [d.code, d]))
     兩份由 handler.test.ts 比對，改這裡要一起改那裡。 */
 export const MOD_CODES: readonly string[] = DEFS.map((d) => d.code)
 
-/** 飯量適用的類型（壓縮後的名字）。 */
-const RICE_CATEGORIES = ['便當', '丼飯類']
+/** 飯量適用的類型（壓縮後的名字）。健康餐盒 2026-12-03 加（白飯上限另計，見 HEALTH_BOX_RICE_MAX_G）。 */
+const RICE_CATEGORIES = ['便當', '丼飯類', '健康餐盒']
 /* 只認帶皮的部位（v2.156 review：原本 /鴨/ 會讓「麻辣鴨血臭豆腐」出去皮鈕） */
 const SKIN_RE = /雞腿|雞排|鴨腿|鴨肉|烤鴨|燒鴨|鵝肉|鵝腿/
-/** 歸在飯類卻沒有可減的白飯：壽司、飯糰（v2.156 review） */
-const NO_RICE_RE = /壽司|飯糰/
+/** 歸在飯類卻沒有可減的白飯：壽司、飯糰（v2.156 review）；沒有飯的餐盒：全萵苣、沙拉、無飯（v2.178 review，食品庫有「雞胸餐盒（全萵苣）」；
+    不寫「萵苣」——「糙米+萵苣」是有飯的） */
+const NO_RICE_RE = /壽司|飯糰|全萵苣|沙拉|無飯/
 
 /** 這樣食物有哪幾組微調（照顯示順序）。 */
 export function groupsFor(f: ModTarget): Group[] {
@@ -161,8 +166,8 @@ const add = (a: Macros, b: Macros, k = 1): Macros => ({
   carb: a.carb + b.carb * k,
 })
 
-/** 這筆的白飯克數：碳水大多來自飯，用碳水回推，最多 250 g。 */
-export const riceGramsOf = (base: Macros): number => Math.min(RICE_MAX_G, Math.max(0, base.carb) / (RICE_PER_100.carb / 100))
+/** 這筆的白飯克數：碳水大多來自飯，用碳水回推，最多 maxG（便當 250 g、健康餐盒 150 g）。 */
+export const riceGramsOf = (base: Macros, maxG: number = RICE_MAX_G): number => Math.min(maxG, Math.max(0, base.carb) / (RICE_PER_100.carb / 100))
 /** 這碗的熟麵克數：同理，最多 300 g。 */
 export const noodleGramsOf = (base: Macros): number => Math.min(NOODLE_MAX_G, Math.max(0, base.carb) / (NOODLE_PER_100.carb / 100))
 
@@ -178,12 +183,12 @@ export interface ModStep {
 
 /** 套用微調：順序固定——杯型（整筆乘）→ 甜度（加糖）→ 配料（加，不縮）→ 飯量 → 麵量 → 加主菜 → 去皮。結果不低於 0、取到一位小數。 */
 export function applyMods(base: Macros, codes: readonly string[], f: ModTarget): { result: Macros; steps: ModStep[] } {
-  const { value, steps } = applyRaw(base, normalizeMods(codes, f))
+  const { value, steps } = applyRaw(base, normalizeMods(codes, f), riceMaxOf(f))
   return { result: clamp(value), steps }
 }
 
-/** applyMods 還沒夾 0、還沒取位數的那一段（反推要用連續的值，夾過的算不出該往哪調）。mods 已正規化。 */
-function applyRaw(base: Macros, mods: readonly string[]): { value: Macros; steps: ModStep[] } {
+/** applyMods 還沒夾 0、還沒取位數的那一段（反推要用連續的值，夾過的算不出該往哪調）。mods 已正規化；riceMax＝這類的白飯上限。 */
+function applyRaw(base: Macros, mods: readonly string[], riceMax: number): { value: Macros; steps: ModStep[] } {
   let v: Macros = { ...base }
   const steps: ModStep[] = []
   const medium = mods.includes('cup:m')
@@ -204,7 +209,7 @@ function applyRaw(base: Macros, mods: readonly string[]): { value: Macros; steps
   }
   for (const r of RICE) {
     if (!mods.includes(r.code)) continue
-    const g = riceGramsOf(base) * r.frac
+    const g = riceGramsOf(base, riceMax) * r.frac
     v = add(v, RICE_PER_100, -g / 100)
     steps.push({ label: r.label, kind: 'add', value: (-g * RICE_PER_100.kcal) / 100 })
   }
@@ -235,13 +240,13 @@ const INVERT_G_TOL = 0.5
  * 反推基準（spec「AI 依類型給微調」）：AI 給的是「照它假設的條件」估出來的數字，要找一個基準，
  * 讓 applyMods(基準, codes) 算回同一組數字——使用者改條件時才能從這個基準重算。
  * 做法：從 result 出發逐步修正（每一欄照它自己的斜率修，斜率用差分量；微調都是乘倍數、加常數、或按碳水比例加減飯麵，
- * 所以幾步就收斂）。不要飯的那份飯從結果看不出有多少，當成拿掉了一整份 RICE_MAX_G（250 g）的飯。
+ * 所以幾步就收斂）。不要飯的那份飯從結果看不出有多少，當成拿掉了一整份上限的飯（便當 250 g、健康餐盒 150 g）。
  * 找不到合理的基準（任一欄要小於 −0.5，例如 AI 說全糖、熱量卻比糖本身還少）或不收斂 → null。沒有條件就是 result 本身。
  */
 export function invertMods(result: Macros, codes: readonly string[], f: ModTarget): Macros | null {
   const mods = normalizeMods(codes, f)
   if (!mods.length) return { ...result }
-  const solved = solveBase(result, mods)
+  const solved = solveBase(result, mods, riceMaxOf(f))
   if (!solved) return null
   const b = solved.base
   if (KEYS.some((k) => b[k] < -INVERT_G_TOL)) return null
@@ -254,14 +259,14 @@ export function invertMods(result: Macros, codes: readonly string[], f: ModTarge
 
 /** 反推的迭代本身（不夾 0、不驗算）：每一欄照它自己的斜率修，斜率用差分量。斜率是 0（拿掉的量看不出來）回 null；
  *  converged＝50 步內算回 result（差 1e-6 內）。mods 已正規化、非空。 */
-function solveBase(result: Macros, mods: readonly string[]): { base: Macros; converged: boolean } | null {
-  let b: Macros = mods.includes('rice:none') ? add(result, RICE_PER_100, RICE_MAX_G / 100) : { ...result }
+function solveBase(result: Macros, mods: readonly string[], riceMax: number): { base: Macros; converged: boolean } | null {
+  let b: Macros = mods.includes('rice:none') ? add(result, RICE_PER_100, riceMax / 100) : { ...result }
   for (let i = 0; i < 50; i++) {
-    const out = applyRaw(b, mods).value
+    const out = applyRaw(b, mods, riceMax).value
     if (KEYS.every((k) => Math.abs(result[k] - out[k]) < 1e-6)) return { base: b, converged: true }
     const next = { ...b }
     for (const k of KEYS) {
-      const bumped = applyRaw({ ...b, [k]: b[k] + 1 }, mods).value[k]
+      const bumped = applyRaw({ ...b, [k]: b[k] + 1 }, mods, riceMax).value[k]
       const slope = bumped - out[k]
       if (!(Math.abs(slope) > 1e-9)) return null
       next[k] = b[k] + (result[k] - out[k]) / slope
@@ -281,7 +286,7 @@ function solveBase(result: Macros, mods: readonly string[]): { base: Macros; con
 export function invertModsClamped(result: Macros, codes: readonly string[], f: ModTarget): { base: Macros; exact: boolean } | null {
   const exact = invertMods(result, codes, f)
   if (exact) return { base: exact, exact: true }
-  const solved = solveBase(result, normalizeMods(codes, f))
+  const solved = solveBase(result, normalizeMods(codes, f), riceMaxOf(f))
   if (!solved || !solved.converged || !KEYS.every((k) => Number.isFinite(solved.base[k]))) return null
   return { base: clamp(solved.base), exact: false }
 }
