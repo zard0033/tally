@@ -204,3 +204,7 @@ schemaVersion: 1
 2026-12-02 v2.177 第三輪 review 補（半份不換成食品庫那一筆、半份認法放寬）：`--list` 709 條。vitest 1470 全過；`estimate.ts` 不在挑檔表 → FULL → smoke 58 過，另跑 log-sheet／estimate／portion-mods／meal-vendor 59 過。mutation：resolveAfterAi 的 half、半糖排除、LogSheet 傳半份旗標，拿掉都紅。
 
 2026-12-02 v2.177 CI（`65e39b3`，run 46827755773）：**8 份 709 過、0 flaky、burn-in 15 過、已部署**。
+
+2026-12-03 v2.178 健康餐盒飯量（本機，push 前）：新增 1 條（portion-mods：健康餐盒半飯＋加蛋）。vitest 1476 全過；e2e:affected 15 檔 293 全過；review 修完重跑 portion-mods 8 條全過。mutation：健康餐盒白飯上限改回 250（vitest 3 條紅）、健康餐盒拿掉飯量（新 e2e 紅）。WebKit 393×745 截圖：「正常飯量 ＋主菜 帶皮 1 份」排一行不折。
+
+2026-12-03 v2.178 CI（`4699599`，run 47078210804）：**8 份 710 過、0 flaky、burn-in 過、已部署**。

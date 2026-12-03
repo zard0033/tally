@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-12-03）：v2.178 健康餐盒飯量（白飯上限 150 g、估一筆提示詞同步，prereg-v6 使用者同意上線）。v2.176 待真機。
+現況（2026-12-03）：v2.178 健康餐盒飯量（白飯上限 150 g、估一筆提示詞同步）CI 710 全綠已部署、read-label 已部署。v2.176 待真機。
 下一步（全表在 MANUAL「待辦 2026-12-03」）：①滷味／鹽水雞挑料，等使用者給料單再寫 spec ②使用者量體重湊滿 4 筆後回推 ③真機看 v2.176／v2.178 ④食品庫合併等他提
 
 ## Working Memory
