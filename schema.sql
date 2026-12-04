@@ -95,6 +95,9 @@ create table weight (
   muscle_pct   numeric(4,1),
   waist_cm     numeric(5,1),
   hip_cm       numeric(5,1),
+  -- 體脂量法斷點（2026-11-14 建，11-20 改成只切體脂）：換電池／換秤後第一筆標 true，體脂趨勢在這裡重新起算。
+  -- 既有資料庫補這欄：alter table weight add column method_break boolean not null default false;
+  method_break boolean not null default false,
   created_at   timestamptz not null default now(),
   unique (user_id, measured_on)
 );
@@ -177,3 +180,94 @@ create table meal_skip (
 );
 alter table meal_skip enable row level security;
 create policy owner_all on meal_skip for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- ── 訓練記錄（2026-10-13 建；2026-12-04 從 spec 搬來，欄位已對過線上 information_schema）──
+-- 主鍵 uuid 由客戶端產生、不給 default：離線寫入用 upsert 才冪等（與上面四表的 identity id 不同，是刻意的）。
+-- 預設動作的 id 由 user_id＋動作 key 算（uuid v5），Safari 分頁與主畫面各自預填也只會 upsert 到同一列。
+-- 刻意不加 unique (workout_exercise_id, set_no)：離線編輯／重排會短暫撞號，排序用 set_no、created_at。
+create table exercises (
+  id           uuid primary key,
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name         text not null check (length(btrim(name)) > 0),
+  muscle_group text not null check (muscle_group in
+                 ('chest','back','legs','shoulder','arms','core','other')),   -- 胸部／背部／下半身／肩膀／手臂／腹肌／其他
+  tips         text,                                   -- 動作要點：唯一的文字欄
+  archived     boolean not null default false,         -- 不真刪，歷史才不爛
+  -- 2026-10-22 有氧併入動作：'strength'／'incline_walk'／'boxing'，意義由客戶端 CARDIO_KINDS 定
+  kind         text not null default 'strength' check (length(btrim(kind)) > 0),
+  created_at   timestamptz not null default now()
+);
+
+create table routines (                                -- 課表
+  id         uuid primary key,
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name       text not null check (length(btrim(name)) > 0),
+  archived   boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table routine_exercises (                       -- 課表只存動作、順序、預設組數次數，不存重量
+  id          uuid primary key,
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  routine_id  uuid not null references routines(id) on delete cascade,
+  exercise_id uuid not null references exercises(id) on delete restrict,
+  position    smallint not null check (position >= 0),
+  target_sets smallint not null default 3 check (target_sets between 1 and 20),        -- 只在該動作沒有歷史時才用
+  target_reps smallint check (target_reps is null or (target_reps between 1 and 999)),
+  created_at  timestamptz not null default now()
+);
+create index routine_exercises_routine_idx on routine_exercises (routine_id);
+
+create table workouts (
+  id           uuid primary key,
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  performed_on date not null,                          -- 本機日期；跨午夜算開始那天
+  started_at   timestamptz not null,
+  ended_at     timestamptz,                            -- null＝進行中
+  routine_id   uuid references routines(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  check (ended_at is null or ended_at >= started_at)
+);
+create index workouts_user_date_idx on workouts (user_id, performed_on);
+
+create table workout_exercises (
+  id          uuid primary key,
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  workout_id  uuid not null references workouts(id) on delete cascade,
+  exercise_id uuid not null references exercises(id) on delete restrict,
+  position    smallint not null check (position >= 0),
+  -- 有氧卡（2026-10-22）：一張卡＝一列、沒有組。est_kcal 只存不算，欄名刻意不叫 burned
+  minutes     numeric(5,1) check (minutes is null or (minutes > 0 and minutes <= 1440)),
+  speed_kmh   numeric(4,1) check (speed_kmh is null or (speed_kmh > 0 and speed_kmh <= 40)),
+  incline_pct numeric(3,1) check (incline_pct is null or (incline_pct >= 0 and incline_pct <= 40)),
+  est_kcal    numeric(6,1) check (est_kcal is null or (est_kcal >= 0 and est_kcal <= 10000)),
+  created_at  timestamptz not null default now()
+);
+create index workout_exercises_workout_idx  on workout_exercises (workout_id);
+create index workout_exercises_exercise_idx on workout_exercises (exercise_id);
+
+create table workout_sets (
+  id                  uuid primary key,
+  user_id             uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  workout_exercise_id uuid not null references workout_exercises(id) on delete cascade,
+  set_no              smallint not null check (set_no >= 1),
+  weight_kg           numeric(6,2) not null check (weight_kg >= 0 and weight_kg <= 1000),
+  reps                smallint not null check (reps >= 0 and reps <= 999),
+  done                boolean not null default false,
+  rpe                 smallint check (rpe is null or rpe between 5 and 10),   -- 2026-10-21：10 − 還能再做幾下；選填
+  created_at          timestamptz not null default now()
+);
+create index workout_sets_we_idx on workout_sets (workout_exercise_id);
+
+alter table exercises         enable row level security;
+alter table routines          enable row level security;
+alter table routine_exercises enable row level security;
+alter table workouts          enable row level security;
+alter table workout_exercises enable row level security;
+alter table workout_sets      enable row level security;
+create policy owner_all on exercises         for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy owner_all on routines          for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy owner_all on routine_exercises for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy owner_all on workouts          for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy owner_all on workout_exercises for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy owner_all on workout_sets      for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
