@@ -151,14 +151,18 @@ describe('只對到兩個字的要跟整串對到的同類（地基重做段 1�
   })
 })
 
-describe('打店名：那家的東西排最前（地基重做段 1，v2.179）', () => {
+describe('打店名：只列那家的東西（地基重做段 1，v2.179；使用者 2026-12-04）', () => {
   const MILK = f(31, '無糖豆漿', '全家', [], '飲料')
   const SOY = f(32, '豆漿', null, [], '飲料')
   const SHAKE = f(33, '手搖飲', null, ['全家 濃豆漿'], '飲料')
   const STORE_EGG = f(34, '茶葉蛋', null, [], '配菜')
-  it('店名＋品名：屬於那家、有那家的「店家 品名」別名的先，再來才是完全符合的別家', () => {
+  it('店名＋品名：只列屬於那家、有那家的「店家 品名」別名的，完全符合的別家也不列', () => {
     const hits = searchFoods([SOY, MILK, SHAKE], '豆漿', { store: '全家' })
-    expect(hits.map((x) => [x.food.id, x.atStore])).toEqual([[31, true], [33, true], [32, false]])
+    expect(hits.map((x) => [x.food.id, x.atStore])).toEqual([[31, true], [33, true]])
+  })
+  it('那家一樣都對不到（第一次去、還沒記過這個）才照一般搜尋，挑一樣記成那家', () => {
+    const hits = searchFoods([SOY, MILK], '豆漿', { store: '新開的店' })
+    expect(hits.map((x) => [x.food.id, x.atStore])).toEqual([[32, false], [31, false]])
   })
   it('在那家記過的也算那家的；整串只是店名時那家的東西沒對到字也列', () => {
     expect(searchFoods([SOY, STORE_EGG], '茶葉蛋', { store: '全家', storeIds: new Set([34]) }).map((x) => x.atStore)).toEqual([true])

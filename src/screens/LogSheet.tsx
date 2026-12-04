@@ -230,6 +230,8 @@ export default function LogSheet(props: LogSheetProps) {
   const removeKey = (key: string) => setItems((prev) => prev.filter((i) => !(i.kind === 'lib' && i.key === key)))
   /** 找東西的列：沒在這一餐＝加（make 才組那一樣，叫法、店家照當下的框），已經在＝拿掉。 */
   const toggleRow = (key: string, make: () => LibItem) => (inMeal.has(key) ? removeKey(key) : add(make()))
+  /** 搜尋結果一樣東西一列：這一餐已經有這樣（不管從哪加的、記成哪家）就算加了，再按＝拿掉（使用者 2026-12-04） */
+  const removeFood = (foodId: number) => setItems((prev) => prev.filter((i) => !(i.kind === 'lib' && i.foodId === foodId)))
 
   function removeItem(id: string) {
     const i = items.findIndex((x) => x.id === id)
@@ -662,9 +664,9 @@ export default function LogSheet(props: LogSheetProps) {
                   vendor={bq.store ? (h.atStore ? bq.store : null) : h.food.vendor}
                   sub={`蛋白 ${Math.round(u.protein)}g${was}${aka}`}
                   kcal={u.kcal}
-                  added={inMeal.has(item.key)}
+                  added={inMealFoods.has(h.food.id)}
                   over={overOf(u)}
-                  onToggle={() => toggleRow(item.key, () => ({ ...item, id: newItemId() }))}
+                  onToggle={() => (inMealFoods.has(h.food.id) ? removeFood(h.food.id) : add({ ...item, id: newItemId() }))}
                 />
               )
             })}

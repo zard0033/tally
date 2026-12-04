@@ -232,7 +232,7 @@ function bestText(item: string, texts: readonly string[]): { text: string; m: Te
  * 搜尋（地基重做段 1，v2.179）：一樣東西一列，列上是食物本身的名字。
  * - 品名、叫法（別名、「店家 品名」別名、舊紀錄的品名）、店家都比；排名取這筆所有對法裡最好的。
  * - 同級時品名先於叫法、叫法先於店家；只靠店家對到的不算完全符合（打「全家」不是在找叫全家的東西）。
- * - 打了店名：那家的東西排最前；其餘照對到的程度、再照傳進來的順序（呼叫端先排好吃得下的在前）。
+ * - 打了店名：只列那家的東西；那家一樣都對不到才照一般搜尋。排序照對到的程度、再照傳進來的順序（呼叫端先排好吃得下的在前）。
  * - 最後照 dropStrayPairs 拿掉只對到兩個字、又跟整串對到的不同類的。
  * 封存的不列，除非紀錄指著它：在那家記過的照常比；只有舊紀錄品名的只比那些品名（不比它自己的品名、叫法、店家）。
  */
@@ -268,7 +268,9 @@ export function searchFoods<F extends FindFood>(foods: readonly F[], item: strin
   const sorted = out
     .sort((a, b) => Number(b.atStore) - Number(a.atStore) || RANK[a.kind] - RANK[b.kind] || a.order - b.order)
     .map(({ order: _order, ...h }) => h)
-  return dropStrayPairs(sorted)
+  // 打了店名就只列那家的東西（使用者 2026-12-04）；那家一樣都對不到（第一次去、還沒記過這個）才照一般搜尋，挑一樣記成那家
+  const own = sorted.filter((h) => h.atStore)
+  return own.length ? own : dropStrayPairs(sorted)
 }
 
 /* ── 紀錄：在那家記過的、舊紀錄的品名 ── */

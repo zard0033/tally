@@ -498,8 +498,15 @@ test('一樣東西一列（v2.179，真機截圖）：搜「油雞腿」燒臘�
   await box(page).fill('日光食堂 滷雞腿')
   await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')
   await expect(sheet(page).locator('.find-row').first().locator('.fr-vd')).toHaveText('日光食堂')
-  // 不是那家的東西不掛那家的店名（看起來會像那家有賣）；記下去照樣算那家，框下「在 X 買」提醒
-  await expect(findRow(page, '燒臘油雞腿便當').locator('.fr-vd')).toHaveCount(0)
+  // 打了店名就只列那家的東西（使用者 2026-12-04）：別家的雞腿便當不出
+  await expect(sheet(page).locator('.find-row')).toHaveCount(1)
+  // 這一餐已經有滷雞腿便當（記成日光食堂），再搜不帶店名的「滷雞腿」那一列也是已加（一樣東西一列，使用者 2026-12-04）
+  await sheet(page).locator('.find-row').first().click()
+  await box(page).fill('滷雞腿')
+  await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'true')
+  // 再按一次＝拿掉（記成日光食堂的那一樣也一起拿掉）
+  await findRow(page, '滷雞腿便當').click()
+  await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('搭配卡：這一餐有正餐類、沒有飲料時出，列一起吃過、放得進剩下額度的飲料點心；加了飲料後不出（AC 10）', async ({ page }) => {
