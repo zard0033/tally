@@ -49,6 +49,8 @@ schemaVersion: 1
 
 ## 歷次跑測紀錄
 
+2026-12-04 v2.179 食品庫地基重做段 1＋條件字（`ba55e4f`，run 47306244890）：**8 份 710 過＋1 flaky＝711**、已部署。flaky 是 shard 2 `food-library:438`「sheet 的 top 吃 --vvtop」，這批只動搜尋邏輯沒碰 sheet 定位，第一次記到，再紅才查。本機 push 前：vitest 1501、smoke 58、log-sheet＋meal-vendor＋portion-mods 57 過；review 三輪 mutation 共 18 處全紅。`log-sheet`「故事二」原本偶發紅（打「711」那一刻還是常吃清單、兩列茶葉蛋撞 strict mode，strict mode 違規不重試），改成先 `toHaveCount(1)` 再取文字，重複 4 次過。**通則：清單會換內容的地方，先斷言條數再取單列文字。**
+
 2026-11-23 v2.160 訓練分頁改版（本機 push 前）：vitest 1293；改版前 training.spec 147 條紅 29（首頁課表段、舊完成 sheet、空狀態字——都是結構換了，0 條刪除，全改走新流程並抽 helper `openRoutines`／`endWorkout`／`finishWorkout`）；修完 training 147、新檔 `training-home.spec.ts` 19（主對話重跑同樣 19 過）、rest-timer 34（＋1 條小條休息倒數）、interaction 64、analysis 17、spring-sheet 28、sync-sheet 14、recovery-foreground 1 全過；e2e:affected 印 FULL → `e2e:smoke` 55 過。新增 20 條都做 mutation（飲食提示「同一餐第二樣不提示」第一版測不到——提示比畫面晚到，改用 MutationObserver 記每個掛上的提示＋點心當屏障才紅得起來）。`e2e-affected.mjs` 表上加 training-home、FinishCelebration、TodayScene、trainingHome.ts。全量交 CI。
 
 2026-11-23 v2.156 份量微調＋類型壓縮（本機 push 前）：vitest 1266；新檔 `portion-mods.spec.ts` 6 條；review 修正後 portion-mods＋meal-suggest＋intake-detail＋food-library＋estimate 154 過（修正前那批 146 過 2 紅＝寫入多帶 `mods: []`，改成沒調不帶）；smoke 55 過（修正前）。mutation：寫入不套微調 → 2 紅；拿掉今日頁後綴 → 紅（第一次拿掉 `{suffix}` 讓變數沒用到、tsc 擋 build，webServer 起不來、看起來像沒結果——mutation 要保持能編譯）。
