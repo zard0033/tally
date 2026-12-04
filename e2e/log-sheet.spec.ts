@@ -494,6 +494,11 @@ test('一樣東西一列（v2.179，真機截圖）：搜「油雞腿」燒臘�
   await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')
   await expect(braised.locator('.fr-sub')).toContainText('也叫 滷雞腿飯')
   await expect(braised.locator('.fr-vd')).toHaveCount(0)
+  // 條件字（使用者 2026-12-04）：打「去皮滷雞腿便當」找滷雞腿便當，列上小字是勾了會記的「去皮」、熱量照去皮算
+  await box(page).fill('去皮滷雞腿便當')
+  await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')
+  await expect(braised.locator('.fr-sub')).toContainText('去皮')
+  await expect(braised).not.toContainText('885')
   // 打店名＋品名：那家的店名灰字，排最前
   await box(page).fill('日光食堂 滷雞腿')
   await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')

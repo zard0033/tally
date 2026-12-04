@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiMarked, applyMods, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
+import { aiMarked, applyMods, modsInText, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
 
 const drink = { name: '手搖飲（無糖純茶＋珍珠，大杯）', category: '飲料' }
 const pearlTea = { kcal: 165, protein: 0, fat: 0, carb: 41 }
@@ -292,5 +292,23 @@ describe('一句話的字（記一筆展開，樣張 ai-row.html 乙）', () => 
     expect(pickInGroup(['cup:m', 'sweet:full', 'top:pearl'], 'sweet', 'sweet:slight', lemon)).toEqual(['cup:m', 'sweet:slight', 'top:pearl'])
     expect(pickInGroup(['cup:m', 'sweet:full'], 'sweet', null, lemon)).toEqual(['cup:m'])
     expect(pickInGroup(['skin:off'], 'rice', 'rice:half', bento)).toEqual(['rice:half', 'skin:off'])
+  })
+})
+
+describe('打的字裡的條件字（使用者 2026-12-04）', () => {
+  it('stripModWords：拿掉杯型、甜度、飯量、麵量、去皮；配料與主菜名不拿；拿完是空的回原字', () => {
+    expect(stripModWords('去皮雞腿便當')).toBe('雞腿便當')
+    expect(stripModWords('紅茶半糖')).toBe('紅茶')
+    expect(stripModWords('一分糖綠茶')).toBe('綠茶')
+    expect(stripModWords('珍珠奶茶')).toBe('珍珠奶茶')
+    expect(stripModWords('雞腿便當')).toBe('雞腿便當')
+    expect(stripModWords('半糖')).toBe('半糖')
+  })
+  it('modsInText：只選這樣食物適用、它品名本身沒有的', () => {
+    const leg: ModTarget = { name: '雞腿便當', category: '便當' }
+    expect(modsInText('去皮雞腿便當', leg)).toEqual({ mods: ['skin:off'], rest: '雞腿便當' })
+    expect(modsInText('去皮雞腿便當', { name: '去皮雞腿便當', category: '便當' })).toEqual({ mods: [], rest: '去皮雞腿便當' })
+    expect(modsInText('去皮雞胸', { name: '雞胸', category: '便當' })).toEqual({ mods: [], rest: '去皮雞胸' })
+    expect(modsInText('紅茶 半糖', { name: '紅茶', category: '飲料' })).toEqual({ mods: ['sweet:half'], rest: '紅茶' })
   })
 })

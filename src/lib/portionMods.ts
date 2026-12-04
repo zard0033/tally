@@ -119,6 +119,30 @@ export function groupsFor(f: ModTarget): Group[] {
 
 export const hasMods = (f: ModTarget): boolean => groupsFor(f).length > 0
 
+/* 打的字裡的條件字（使用者 2026-12-04：打「去皮雞腿便當」是雞腿便當＋去皮，不是它的另一個名字）。
+   只認杯型、甜度、飯量、麵量、去皮；配料與加主菜的名字本身是食材（「雞腿便當」含「雞腿」），不從字認。長的先比（「一分糖」先於「半糖」之類）。 */
+const TEXT_DEFS = DEFS.filter((d) => ['cup', 'sweet', 'rice', 'noodle', 'skin'].includes(d.group)).sort((a, b) => b.label.length - a.label.length)
+const tidy = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+/** 找東西時拿掉條件字（「去皮雞腿便當」找雞腿便當）；拿完是空的回原字。 */
+export function stripModWords(text: string): string {
+  const rest = tidy(TEXT_DEFS.reduce((s, d) => s.split(d.label).join(' '), text))
+  return rest || text
+}
+
+/** 打的字裡、這樣食物適用、它品名本身沒有的條件字 → 勾它時直接選好的條件；rest＝拿掉那些字後剩下的（收叫法用，可能是空字串）。 */
+export function modsInText(text: string, f: ModTarget): { mods: string[]; rest: string } {
+  const groups = groupsFor(f)
+  let rest = text
+  const codes: string[] = []
+  for (const d of TEXT_DEFS) {
+    if (!groups.includes(d.group) || f.name.includes(d.label) || !rest.includes(d.label)) continue
+    codes.push(d.code)
+    rest = rest.split(d.label).join(' ')
+  }
+  return { mods: normalizeMods(codes, f), rest: tidy(rest) }
+}
+
 /** 各組的選項（給畫面排鈕）。 */
 export function optionsOf(group: Group): { code: string; label: string }[] {
   return DEFS.filter((d) => d.group === group).map(({ code, label }) => ({ code, label }))

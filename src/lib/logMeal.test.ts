@@ -94,6 +94,18 @@ describe('勾了要記成什麼', () => {
     expect(foundItem(RICE, {}, q('白飯兩碗')).alias).toBeNull()
     expect(aiLibItem(RICE, null, null, '白飯兩碗').alias).toBeNull()
   })
+  it('打的字有條件字（使用者 2026-12-04）：「去皮雞腿便當」勾雞腿便當＝直接選好去皮、不學叫法；「冬瓜檸檬半糖」勾冬瓜茶＝半糖、只學「冬瓜檸檬」', () => {
+    const LEG = food(41, '雞腿便當', 850, '便當')
+    const it0 = foundItem(LEG, {}, q('去皮雞腿便當'))
+    expect([it0.mods, it0.alias]).toEqual([['skin:off'], null])
+    expect(aiLibItem(LEG, null, null, '去皮雞腿便當').alias).toBeNull()
+    // 少飯也是條件字；兩個一起打兩個都選
+    expect(foundItem(LEG, {}, q('雞腿便當少飯去皮')).mods).toEqual(['rice:less', 'skin:off'])
+    const it1 = foundItem(WTEA, {}, q('冬瓜檸檬半糖'))
+    expect([it1.mods, it1.alias]).toEqual([['sweet:half'], '冬瓜檸檬'])
+    // 這樣食物不適用的條件字不選、照原字學（雞胸沒有皮可去）
+    expect(foundItem(BOX, {}, q('去皮雞胸')).mods).toEqual([])
+  })
   it('只打店名（整串是店名）：店家照記，不學叫法', () => {
     const it4 = foundItem(MILK, {}, q('全家'))
     expect([it4.name, it4.alias, it4.vendor]).toEqual([null, null, null])

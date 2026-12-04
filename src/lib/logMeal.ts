@@ -11,7 +11,7 @@ import { num } from './formulas'
 import { foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
 import { clampVendor } from './mealVendor'
 import type { MealKey } from './meals'
-import { applyMods, normalizeMods, type Macros } from './portionMods'
+import { applyMods, modsInText, normalizeMods, type Macros } from './portionMods'
 import { normalizeQty } from './quantity'
 
 /** 這一餐用到的食物欄位（Food 的子集，測試不用造整筆）。 */
@@ -117,14 +117,18 @@ export function libItem(
 export function foundItem(food: MealFood, row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): LibItem {
   const typed = query && !query.storeOnly && row.via !== 'store' ? query.item : ''
   const learn = typed !== '' && !hasHalfQty(typed)
-  return libItem(food, { vendor: query?.store ?? null, alias: learn ? newAlias(food, typed) : null })
+  // 打的字裡有這樣食物的條件字（「去皮雞腿便當」）就直接選好（使用者 2026-12-04）
+  const mods = typed ? modsInText(typed, food).mods : []
+  return libItem(food, { vendor: query?.store ?? null, alias: learn ? newAlias(food, typed) : null, mods })
 }
 
-/** 打的字要收成哪個叫法：打的本來就找得到不學；收的那段（拿掉份量字）本來就找得到也不學——
+/** 打的字要收成哪個叫法：先拿掉這樣食物適用的條件字（「去皮雞腿便當」是雞腿便當＋去皮，不是另一個名字，使用者 2026-12-04）；
+ *  打的本來就找得到不學；收的那段（拿掉份量字）本來就找得到也不學——
  *  「白飯兩碗」勾白飯一碗收成「白飯」，那是它名字的一段（v2.179 review）。其餘照 learnableAlias 的規則。 */
-function newAlias(food: Pick<MealFood, 'name' | 'aliases'> & { vendor?: string | null }, typed: string): string | null {
-  if (relationOf(typed, food) === 'findable') return null
-  const a = learnableAlias(food.aliases, typed)
+function newAlias(food: Pick<MealFood, 'name' | 'aliases' | 'category'> & { vendor?: string | null }, typed: string): string | null {
+  const t = modsInText(typed, food).rest
+  if (!t || relationOf(t, food) === 'findable') return null
+  const a = learnableAlias(food.aliases, t)
   return a && relationOf(a, food) !== 'findable' ? a : null
 }
 
@@ -224,7 +228,7 @@ export function savePlan<F extends Food>(item: DraftItem, meal: MealKey, foods: 
   if (isManualDraft(d)) return { kind: 'create', food: draftToFood(d, meal), keep: false, mods: [] }
   const name = d.name.trim() || (item.typed && stripQty(item.typed)) || draftToFood(d, meal).name
   const same = pickBest(foods.filter((f) => !f.archived && foldKey(f.name) === foldKey(name)), rank)
-  const alias = item.typed ? newAlias({ name, aliases: same?.aliases ?? [] }, item.typed) : null
+  const alias = item.typed ? newAlias({ name, aliases: same?.aliases ?? [], category: same?.category ?? d.category ?? null }, item.typed) : null
   if (same) return { kind: 'existing', foodId: same.id, alias, mods: [] }
   /* 打的是半份（「麵線糊半碗」）：AI 給的是半份的數字，存進食品庫會被當成一份——跟只記熱量一樣建了就封存，只記這一次（v2.177）。
      食品庫已有同名的照上一行掛到那一筆、記 AI 的數字（不動那一筆，也不會多一筆封存的） */
