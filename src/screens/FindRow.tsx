@@ -1,5 +1,5 @@
-/* 記一筆「找東西的列」（spec「記一筆重做：兩個情境」，v2.167）：常吃、整組、搜尋結果、你在那家記過的、食品庫頁共用這一種列。
-   名字（對到的字深藍粗體）＋店家灰字（或店名小標）；小字「蛋白 Ng · 上次 …」；熱量；右邊一顆 ＋，加了變 ✓，再按一次從這一餐拿掉。
+/* 記一筆「找東西的列」（spec「記一筆重做：兩個情境」，v2.167）：常吃、整組、搜尋結果、食品庫頁共用這一種列。
+   名字（對到的字深藍粗體）＋店家灰字（v2.179 起店家一律灰字）；小字「蛋白 Ng · 上次 … · 也叫 …」；熱量；右邊一顆 ＋，加了變 ✓，再按一次從這一餐拿掉。
    整列是一顆鈕（aria-pressed），命中區不只右邊那顆圈。 */
 import type { ReactNode } from 'react'
 import { highlightRuns } from '@/lib/logFind'
@@ -11,8 +11,6 @@ export interface FindRowProps {
   /** 品名上對到的字（碼位）；完全符合＝整串。 */
   hits?: readonly number[]
   vendor?: string | null
-  /** 店家畫成小標（你在那家記過的）而不是灰字。 */
-  vendorTag?: boolean
   /** 名字前面的小標（「整組」）。 */
   lead?: string
   sub: string
@@ -29,7 +27,7 @@ export function NameRuns({ name, hits }: { name: string; hits?: readonly number[
   return highlightRuns(name, hits).map((r, i) => (r.hit ? <b key={i} className="hl">{r.text}</b> : <span key={i}>{r.text}</span>))
 }
 
-export default function FindRow({ rowKey, name, hits, vendor, vendorTag, lead, sub, kcal, added, over, onToggle }: FindRowProps) {
+export default function FindRow({ rowKey, name, hits, vendor, lead, sub, kcal, added, over, onToggle }: FindRowProps) {
   const k = Math.round(kcal)
   return (
     <li>
@@ -45,7 +43,7 @@ export default function FindRow({ rowKey, name, hits, vendor, vendorTag, lead, s
           <span className="fr-nm">
             {lead && <span className="fr-lead">{lead}</span>}
             <span className="fr-name"><NameRuns name={name} hits={hits} /></span>
-            {vendor && <span className={vendorTag ? 'fr-tag' : 'fr-vd'}>{vendor}</span>}
+            {vendor && <span className="fr-vd">{vendor}</span>}
           </span>
           {sub && <span className="fr-sub">{sub}</span>}
         </span>

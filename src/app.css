@@ -1638,10 +1638,8 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .fr-nm { font-size: var(--t-base); line-height: 1.35; overflow-wrap: anywhere; }
 .fr-nm .hl { color: var(--accent); font-weight: 700; }
 .fr-vd { margin-left: var(--s-1); font-size: var(--t-sm); color: var(--ink-muted); }
-.fr-tag, .fr-lead { display: inline-block; padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent);
-  font-size: var(--t-xs); font-weight: 700; vertical-align: 1px; }
-.fr-tag { margin-left: var(--s-1); }
-.fr-lead { margin-right: var(--s-1); }
+.fr-lead { display: inline-block; padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent);
+  font-size: var(--t-xs); font-weight: 700; vertical-align: 1px; margin-right: var(--s-1); }
 .fr-sub { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
 .fr-kc-wrap { flex-shrink: 0; text-align: right; }
 .fr-kc { display: block; font-size: var(--t-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }

@@ -329,7 +329,7 @@ export interface RecentIntakeRow {
 /** listRecentIntake 的回看天數（spec：常吃、搭配卡都是「近 60 天」）。今日頁晚餐建議（幫我想最剛好，v2.173）撈同一份。 */
 export const RECENT_INTAKE_DAYS = 60
 
-/** 記一筆用（spec「記一筆重做」，v2.167）：from～to（檢視日往前 60 天到檢視日）的紀錄、由新到舊——常吃、整組、你在那家記過的、搭配卡都看這份。
+/** 記一筆用（spec「記一筆重做」，v2.167）：from～to（檢視日往前 60 天到檢視日）的紀錄、由新到舊——常吃、整組、在那家記過的、舊紀錄的品名、搭配卡都看這份。
  *  to 要擋：先記的明天、後天不能變成「上次」。limit 只是保險（一天十幾筆，60 天也遠不到）。 */
 export async function listRecentIntake(from: string, to: string, limit = 1500): Promise<RecentIntakeRow[]> {
   return unwrap(await supabase
@@ -391,11 +391,11 @@ export async function updateIntakeMeal(id: number, meal: MealKey): Promise<void>
   if (error) throw new Error(error.message)
 }
 
-/** 這一筆自己的品名與營養值（「今天這份雞排便當去了皮」）。**只動 intake 這一列，
+/** 這一筆自己的營養值與份量微調（「今天這份雞排便當去了皮」）。**只動 intake 這一列，
  *  絕不碰 foods**——那正是這個功能存在的理由：調整當天實際吃的量，不污染食品庫的標準值。
  *  呼叫端一次只送一欄（編輯區各欄 blur 時各自 commit），與 updateIntakeQty/Meal 同慣例。
- *  name 送 null＝清掉快照、顯示退回 foods 的品名。 */
-export type IntakeDetailPatch = Partial<Pick<IntakeRow, 'name' | 'kcal' | 'protein' | 'fat' | 'carb' | 'mods'>>
+ *  品名不在這裡（v2.179 拿掉今日頁改品名）。 */
+export type IntakeDetailPatch = Partial<Pick<IntakeRow, 'kcal' | 'protein' | 'fat' | 'carb' | 'mods'>>
 
 export async function updateIntakeDetail(id: number, patch: IntakeDetailPatch): Promise<void> {
   const { error } = await supabase.from('intake').update(patch).eq('id', id).abortSignal(dbSignal())

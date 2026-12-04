@@ -1,15 +1,15 @@
 /* 記一筆的「找」（spec「記一筆重做：兩個情境」，v2.167）。 */
 import { describe, expect, it } from 'vitest'
-import { foldKey, highlightRuns, knownStores, lastSeenText, learnableAlias, matchText, mergeResults, nameHistory, parseBox, relationOf, searchFoods, storeHistory, compareText, storePrefix, stripQty, type LogRecord } from './logFind'
+import { dropStrayPairs, foldKey, highlightRuns, knownStores, learnableAlias, matchText, parseBox, recordNames, relationOf, searchFoods, storeFoodIds, compareText, storePrefix, stripQty, type LogRecord, type MatchKind } from './logFind'
 
-const f = (id: number, name: string, vendor: string | null = null, aliases: string[] = []) => ({ id, name, vendor, aliases, archived: false })
-const WINTER = f(1, '冬瓜檸檬', '清心')
-const WTEA = f(2, '冬瓜茶')
-const LEMON = f(3, '檸檬綠茶', '清心')
-const RIB = f(4, '炸排骨便當')
-const EGG = f(5, '茶葉蛋', '7-11')
-const LATTE = f(6, '拿鐵', '全家')
-const TEA = f(7, '手搖飲（無糖純茶＋寒天，大杯）', null, ['麻古 紅萱波波'])
+const f = (id: number, name: string, vendor: string | null = null, aliases: string[] = [], category: string | null = null) => ({ id, name, vendor, aliases, archived: false, category })
+const WINTER = f(1, '冬瓜檸檬', '清心', [], '飲料')
+const WTEA = f(2, '冬瓜茶', null, [], '飲料')
+const LEMON = f(3, '檸檬綠茶', '清心', [], '飲料')
+const RIB = f(4, '炸排骨便當', null, [], '便當')
+const EGG = f(5, '茶葉蛋', '7-11', [], '配菜')
+const LATTE = f(6, '拿鐵', '全家', [], '飲料')
+const TEA = f(7, '手搖飲（無糖純茶＋寒天，大杯）', null, ['麻古 紅萱波波'], '飲料')
 
 describe('比對（AC 3）', () => {
   it('忽略空白、全半形、大小寫與「-」「・」「.」：711＝7-11＝７－１１', () => {
@@ -45,62 +45,127 @@ describe('比對（AC 3）', () => {
 
 describe('搜尋：一張清單、完全符合排前面（AC 3）', () => {
   const foods = [RIB, WTEA, LEMON, WINTER, EGG, LATTE]
+  const names = (hs: { food: { name: string } }[]) => hs.map((h) => h.food.name)
   it('「冬瓜檸檬」：完全符合的排第一（整串粗），名字有對到的接著', () => {
     const hits = searchFoods(foods, '冬瓜檸檬')
-    expect(hits.map((h) => h.name)).toEqual(['冬瓜檸檬', '冬瓜茶', '檸檬綠茶'])
+    expect(names(hits)).toEqual(['冬瓜檸檬', '冬瓜茶', '檸檬綠茶'])
     expect(hits[0].kind).toBe('exact')
     expect(hits[0].hits).toEqual([0, 1, 2, 3])
     expect(hits[1].hits).toEqual([0, 1])
   })
   it('「排骨飯」對到炸排骨便當；「冬檸」只有冬瓜檸檬', () => {
-    expect(searchFoods(foods, '排骨飯').map((h) => h.name)).toEqual(['炸排骨便當'])
-    expect(searchFoods(foods, '冬檸').map((h) => h.name)).toEqual(['冬瓜檸檬'])
+    expect(names(searchFoods(foods, '排骨飯'))).toEqual(['炸排骨便當'])
+    expect(names(searchFoods(foods, '冬檸'))).toEqual(['冬瓜檸檬'])
   })
   it('「711」對得到 7-11 的東西（比店家），只靠店家對到的不標粗、不算完全符合', () => {
     const [h] = searchFoods(foods, '711')
-    expect(h.name).toBe('茶葉蛋')
+    expect(h.food.name).toBe('茶葉蛋')
     expect(h.hits).toEqual([])
     expect(h.kind).not.toBe('exact')
   })
-  it('叫法（別名）完全符合也排第一、整串粗', () => {
+  it('叫法（別名）完全符合也排第一；列上是食物本身的名字、不標粗，小字「也叫」那個叫法（v2.179）', () => {
     const learned = { ...WINTER, aliases: ['冬檸'] }
     const hits = searchFoods([WTEA, learned], '冬檸')
-    expect(hits[0].food.id).toBe(1)
-    expect(hits[0].kind).toBe('exact')
-    expect(hits[0].hits).toEqual([0, 1, 2, 3])
+    expect([hits[0].food.id, hits[0].kind, hits[0].hits, hits[0].aka]).toEqual([1, 'exact', [], '冬檸'])
+    // 品名本身對得最好：標粗、不出「也叫」
+    expect(searchFoods([WINTER], '冬瓜').map((h) => [h.hits, h.aka])).toEqual([[[0, 1], null]])
   })
-  it('每一列標怎麼對到的：品名、沒店家段的別名、只靠店家（食物的店家、「店家 品名」別名的店家段）', () => {
+  it('每一列標怎麼對到的：品名、叫法（沒店家段的別名、「店家 品名」別名的品名段）、只靠店家（食物的店家、別名整串）', () => {
     const GUOTIE = f(30, '鍋貼', '八方')
     const MILK = f(31, '無糖豆漿', '全家')
     expect(searchFoods([GUOTIE], '八方').map((h) => h.via)).toEqual(['store'])
     expect(searchFoods([MILK], '全').map((h) => h.via)).toEqual(['store'])
-    expect(searchFoods([TEA], '麻古紅').map((h) => [h.name, h.via])).toEqual([['紅萱波波', 'store']])
-    expect(searchFoods([TEA], '紅萱').map((h) => [h.name, h.via])).toEqual([['紅萱波波', 'name']])
+    expect(searchFoods([TEA], '麻古紅').map((h) => [h.food.id, h.via, h.aka])).toEqual([[7, 'store', null]])
+    expect(searchFoods([TEA], '紅萱').map((h) => [h.food.id, h.via, h.aka])).toEqual([[7, 'alias', '紅萱波波']])
     expect(searchFoods([WINTER], '冬檸').map((h) => h.via)).toEqual(['name'])
     expect(searchFoods([{ ...WTEA, aliases: ['冬茶'] }], '冬茶').map((h) => h.via)).toEqual(['alias'])
   })
-  it('「店家 品名」別名照常是一列（品名段＋店家段）；封存的不列', () => {
-    const hits = searchFoods([TEA, { ...WTEA, archived: true }], '紅萱')
-    expect(hits.map((h) => [h.name, h.vendor, h.alias])).toEqual([['紅萱波波', '麻古', '麻古 紅萱波波']])
+  it('封存的不列；對不到的不列', () => {
+    expect(searchFoods([TEA, { ...WTEA, archived: true }], '紅萱').map((h) => h.food.id)).toEqual([7])
     expect(searchFoods([TEA], '冬瓜')).toEqual([])
   })
-  it('別名的品名段跟食物品名一樣（「親子園食堂 蒜泥白肉便當」掛在通用的蒜泥白肉便當上）：只出帶店家那列（v2.175）', () => {
-    const PORK = f(154, '蒜泥白肉便當', null, ['親子園食堂 蒜泥白肉便當'])
-    expect(searchFoods([PORK], '蒜泥白肉').map((h) => [h.name, h.vendor])).toEqual([['蒜泥白肉便當', '親子園食堂']])
-    // 打全名：完全符合、整串粗
-    const [full] = searchFoods([PORK], '蒜泥白肉便當')
-    expect([full.kind, full.hits.length, full.vendor]).toEqual(['exact', 6, '親子園食堂'])
-    // 打店名也只有那一列
-    expect(searchFoods([PORK], '親子園').map((h) => [h.name, h.via])).toEqual([['蒜泥白肉便當', 'store']])
-    // 叫法（沒店家段的別名）完全符合時，排名跟著提前、整串粗
-    const [byAlias] = searchFoods([{ ...PORK, aliases: [...PORK.aliases, '白肉飯'] }], '白肉飯')
-    expect([byAlias.vendor, byAlias.kind, byAlias.via, byAlias.twin]).toEqual(['親子園食堂', 'exact', 'alias', true])
-    // 兩家都有同名別名：兩列都帶 twin、排名都提前
-    const two = searchFoods([{ ...PORK, aliases: [...PORK.aliases, '池上 蒜泥白肉便當', '白肉飯'] }], '白肉飯')
-    expect(two.map((h) => [h.vendor, h.kind, h.twin])).toEqual([['親子園食堂', 'exact', true], ['池上', 'exact', true]])
-    // 品名不一樣的照舊各自一列
-    const RICE = f(155, '燒臘油雞腿便當', null, ['十八燒 油雞腿飯'])
-    expect(searchFoods([RICE], '雞腿').map((h) => h.name)).toEqual(['燒臘油雞腿便當', '油雞腿飯'])
+})
+
+describe('一樣東西一列（地基重做段 1，v2.179）', () => {
+  const PORK = f(154, '蒜泥白肉便當', null, ['親子園食堂 蒜泥白肉便當', '池上 蒜泥白肉便當', '白肉飯'], '便當')
+  const OIL = f(155, '燒臘油雞腿便當', null, ['十八燒 油雞腿飯'], '便當')
+  const BRAISED = f(145, '滷雞腿便當', null, ['日光食堂 滷雞腿飯', '楓之味食堂 滷雞腿飯'], '便當')
+  const FRIED = f(146, '炸雞腿便當', null, ['本便當 炸雞腿飯'], '便當')
+  const BURGER = f(200, '炭燒醬烤雞腿堡', '麥當勞', [], '速食')
+  const BRUNCH = f(201, '嫩煎雞腿排早午餐拼盤', 'AOZA', [], '早餐店')
+  const LIB = [BURGER, BRUNCH, BRAISED, FRIED, OIL]
+  it('品名、「店家 品名」別名、叫法怎麼對到都只有食物那一列', () => {
+    expect(searchFoods([PORK], '蒜泥白肉').map((h) => [h.food.id, h.via])).toEqual([[154, 'name']])
+    expect(searchFoods([PORK], '白肉飯').map((h) => [h.kind, h.via, h.aka])).toEqual([['exact', 'alias', '白肉飯']])
+    expect(searchFoods([PORK], '親子園').map((h) => [h.food.id, h.via])).toEqual([[154, 'store']])
+    expect(searchFoods([OIL], '雞腿')).toHaveLength(1)
+    expect(searchFoods([OIL], '油雞腿飯').map((h) => [h.kind, h.via, h.aka, h.hits])).toEqual([['exact', 'alias', '油雞腿飯', []]])
+  })
+  it('舊紀錄自己的品名（以前代替記的）當叫法：併進食物那一列、小字也叫', () => {
+    const plain = { ...OIL, aliases: [] }
+    const hits = searchFoods([FRIED, plain], '油雞腿飯', { names: new Map([[155, ['油雞腿飯']]]) })
+    expect(hits.map((h) => [h.food.id, h.kind, h.aka])).toEqual([[155, 'exact', '油雞腿飯'], [146, 'pair', null]])
+    // 紀錄指著的封存食物照樣找得到
+    expect(searchFoods([{ ...plain, archived: true }], '油雞腿飯', { names: new Map([[155, ['油雞腿飯']]]) })).toHaveLength(1)
+  })
+  it('封存的只靠舊紀錄的品名找得到：它自己的品名、叫法、店家對到不列；在那家記過的照常比（review）', () => {
+    const gone = { ...OIL, vendor: '燒臘店', archived: true }
+    const names = new Map([[155, ['油雞腿飯']]])
+    expect(searchFoods([gone], '油雞腿飯', { names })).toHaveLength(1)
+    expect(searchFoods([gone], '燒臘', { names })).toEqual([])
+    expect(searchFoods([gone], '十八燒', { names })).toEqual([])
+    expect(searchFoods([gone], '燒臘店', { names })).toEqual([])
+    expect(searchFoods([gone], '燒臘店', { names, store: '燒臘店', storeOnly: true })).toEqual([])
+    expect(searchFoods([gone], '燒臘', { names, store: '燒臘店', storeIds: new Set([155]) }).map((h) => [h.food.id, h.atStore])).toEqual([[155, true]])
+  })
+  it('真機截圖：搜「油雞腿」→ 燒臘油雞腿便當一列在前，滷／炸雞腿便當各一列在後，麥當勞、AOZA 不出現', () => {
+    expect(searchFoods(LIB, '油雞腿').map((h) => h.food.id)).toEqual([155, 145, 146])
+  })
+  it('搜「滷雞腿飯」→ 滷雞腿便當一列排第一、小字也叫滷雞腿飯；只對到「雞腿」的速食、早餐店不出現', () => {
+    const hits = searchFoods(LIB, '滷雞腿飯')
+    expect(hits.map((h) => h.food.id)).toEqual([145, 146, 155])
+    expect([hits[0].kind, hits[0].aka]).toEqual(['exact', '滷雞腿飯'])
+  })
+})
+
+describe('只對到兩個字的要跟整串對到的同類（地基重做段 1，v2.179）', () => {
+  const h = (kind: MatchKind, category: string | null) => ({ kind, food: { category } })
+  it('有整串對到的：pair 只留同 13 類的；order 不受影響；順序不變', () => {
+    const rows = [h('contains', '便當'), h('pair', '速食'), h('order', '速食'), h('pair', '便當')]
+    expect(dropStrayPairs(rows)).toEqual([rows[0], rows[2], rows[3]])
+  })
+  it('沒有整串對到的：pair 全留', () => {
+    const rows = [h('order', '便當'), h('pair', '速食')]
+    expect(dropStrayPairs(rows)).toEqual(rows)
+  })
+  it('沒有類型的不算同類（整串對到的沒類型，也不讓沒類型的 pair 留下）', () => {
+    expect(dropStrayPairs([h('exact', null), h('pair', null), h('pair', '飲料')])).toEqual([h('exact', null)])
+    expect(dropStrayPairs([h('exact', '飲料'), h('pair', null)])).toEqual([h('exact', '飲料')])
+  })
+  it('打了店名時那家的東西（atStore）只對到兩個字也留，不看類型（review）', () => {
+    const own = { kind: 'pair' as MatchKind, food: { category: null }, atStore: true }
+    const ownOther = { kind: 'pair' as MatchKind, food: { category: '速食' }, atStore: true }
+    const stray = { kind: 'pair' as MatchKind, food: { category: '速食' }, atStore: false }
+    const strong = { kind: 'contains' as MatchKind, food: { category: '便當' }, atStore: false }
+    expect(dropStrayPairs([own, ownOther, strong, stray])).toEqual([own, ownOther, strong])
+  })
+})
+
+describe('打店名：那家的東西排最前（地基重做段 1，v2.179）', () => {
+  const MILK = f(31, '無糖豆漿', '全家', [], '飲料')
+  const SOY = f(32, '豆漿', null, [], '飲料')
+  const SHAKE = f(33, '手搖飲', null, ['全家 濃豆漿'], '飲料')
+  const STORE_EGG = f(34, '茶葉蛋', null, [], '配菜')
+  it('店名＋品名：屬於那家、有那家的「店家 品名」別名的先，再來才是完全符合的別家', () => {
+    const hits = searchFoods([SOY, MILK, SHAKE], '豆漿', { store: '全家' })
+    expect(hits.map((x) => [x.food.id, x.atStore])).toEqual([[31, true], [33, true], [32, false]])
+  })
+  it('在那家記過的也算那家的；整串只是店名時那家的東西沒對到字也列', () => {
+    expect(searchFoods([SOY, STORE_EGG], '茶葉蛋', { store: '全家', storeIds: new Set([34]) }).map((x) => x.atStore)).toEqual([true])
+    const only = searchFoods([SOY, MILK, STORE_EGG, SHAKE], '全家', { store: '全家', storeIds: new Set([34]), storeOnly: true })
+    expect(only.map((x) => [x.food.id, x.via])).toEqual([[31, 'store'], [34, 'store'], [33, 'store']])
+    // 不是只打店名：沒對到字的不列
+    expect(searchFoods([STORE_EGG], '全家', { store: '全家', storeIds: new Set([34]) })).toEqual([])
   })
 })
 
@@ -170,77 +235,18 @@ describe('框：店名＋品名', () => {
   })
 })
 
-describe('你在那家記過的（AC 4a、4b）', () => {
-  const foodOf = (id: number) => [EGG, LATTE, WTEA, f(8, '無糖豆漿', null)].find((x) => x.id === id)
-  const rec = (eaten_on: string, food_id: number, vendor: string | null, name: string | null = null): LogRecord => ({ eaten_on, meal: 'dinner', food_id, qty: 1, mods: [], name, vendor })
-  const records = [
-    rec('2026-11-30', 5, '全家'),
-    rec('2026-11-24', 2, '春陽', '冬瓜檸檬'),
-    rec('2026-11-20', 8, '全家'),
-    rec('2026-11-18', 5, '全家'),
-    rec('2026-11-12', 6, null),
-  ]
-  it('紀錄記的店家、或食物本身的店家；最近的在前、同一樣只留最近那次', () => {
-    const hits = storeHistory(records, '全家', foodOf)
-    expect(hits.map((h) => [h.foodId, h.date])).toEqual([[5, '2026-11-30'], [8, '2026-11-20'], [6, '2026-11-12']])
+describe('紀錄：在那家記過的、舊紀錄的品名', () => {
+  const foodOf = (id: number) => [EGG, LATTE, WTEA, RIB, f(8, '無糖豆漿', null)].find((x) => x.id === id)
+  const rec = (food_id: number, vendor: string | null, name: string | null = null): LogRecord => ({ eaten_on: '2026-11-30', meal: 'dinner', food_id, qty: 1, mods: [], name, vendor })
+  it('在那家記過的：紀錄記的店家、沒記看食物本身的店家；食品庫沒有的略過', () => {
+    const records = [rec(5, '全家'), rec(2, '春陽', '冬瓜檸檬'), rec(8, '全家'), rec(6, null), rec(99, '全家')]
+    expect([...storeFoodIds(records, '全家', foodOf)]).toEqual([5, 8, 6])
+    // 同一顆茶葉蛋（食物本身是 7-11 的）：打「711」照食物的店家
+    expect([...storeFoodIds([rec(5, null)], '711', foodOf)]).toEqual([5])
   })
-  it('同一顆茶葉蛋（食物本身是 7-11 的）在全家記過：打「全家」有它，打「711」也有它（照食物的店家）', () => {
-    expect(storeHistory([rec('2026-11-30', 5, '全家')], '全家', foodOf).map((h) => h.vendor)).toEqual(['全家'])
-    expect(storeHistory([rec('2026-11-30', 5, null)], '711', foodOf).map((h) => h.vendor)).toEqual(['7-11'])
-  })
-  it('代替記的品名留著（冬瓜檸檬 · 春陽）；最多 max 樣；食品庫沒有的略過', () => {
-    expect(storeHistory(records, '春陽', foodOf)).toEqual([{ foodId: 2, name: '冬瓜檸檬', vendor: '春陽', qty: 1, mods: [], date: '2026-11-24' }])
-    expect(storeHistory(records, '全家', foodOf, 1)).toHaveLength(1)
-    expect(storeHistory([rec('2026-11-30', 99, '全家')], '全家', foodOf)).toEqual([])
-  })
-  it('上次：今天、昨天、這週內星期幾、更早月/日', () => {
-    expect(lastSeenText('2026-11-25', '2026-11-25')).toBe('今天')
-    expect(lastSeenText('2026-11-24', '2026-11-25')).toBe('昨天')
-    expect(lastSeenText('2026-11-23', '2026-11-25')).toBe('週一')
-    expect(lastSeenText('2026-11-12', '2026-11-25')).toBe('11/12')
-    // 記在未來的（先記明天的）不說今天
-    expect(lastSeenText('2026-11-26', '2026-11-25')).toBe('11/26')
-  })
-})
-
-describe('你記過的品名：代替記的「排骨飯」再打時浮上來（spec 情境一「拿差不多的代替」）', () => {
-  const foodOf = (id: number) => [RIB, f(11, '雞胸餐盒', '減醣廚房')].find((x) => x.id === id)
-  const rec = (eaten_on: string, food_id: number, name: string | null, vendor: string | null = null, qty = 1): LogRecord => ({ eaten_on, meal: 'lunch', food_id, qty, mods: [], name, vendor })
-  const records = [
-    rec('2026-11-24', RIB.id, '排骨便當小份'),
-    rec('2026-11-22', RIB.id, '排骨飯', '池上', 2),
-    rec('2026-11-20', RIB.id, '排骨飯'),
-    rec('2026-11-19', 11, null),
-    rec('2026-11-18', RIB.id, '炸排骨便當'),
-  ]
-  it('打「排骨飯」：完全符合的那筆排第一（整串粗），照最近那次記（份量、店家）；同一樣只留最近那次', () => {
-    const hits = nameHistory(records, '排骨飯', foodOf)
-    expect(hits.map((h) => [h.name, h.kind, h.qty, h.vendor])).toEqual([
-      ['排骨飯', 'exact', 2, '池上'],
-      ['排骨便當小份', 'pair', 1, null],
-    ])
-    expect(hits[0].hits).toEqual([0, 1, 2])
-  })
-  it('打「排骨」也找得到；打「雞胸」沒有（沒記品名、或品名跟食物一樣的不算）', () => {
-    expect(nameHistory(records, '排骨', foodOf).map((h) => h.name)).toEqual(['排骨便當小份', '排骨飯'])
-    expect(nameHistory(records, '雞胸', foodOf)).toEqual([])
-    expect(nameHistory(records, '炸排骨便當', foodOf).map((h) => h.name)).not.toContain('炸排骨便當')
-  })
-  it('食品庫沒有那筆的略過；最多 max 樣', () => {
-    expect(nameHistory([rec('2026-11-24', 99, '排骨飯')], '排骨飯', foodOf)).toEqual([])
-    expect(nameHistory(records, '排骨', foodOf, 1)).toHaveLength(1)
-  })
-})
-
-describe('你記過的品名與食品庫合成一張清單', () => {
-  const n = (name: string, kind: 'exact' | 'contains' | 'order' | 'pair') => ({ name, kind })
-  it('記過的品名完全符合或整串出現：放最上面', () => {
-    const rows = mergeResults([n('排骨飯', 'exact')], [n('炸排骨便當', 'pair')])
-    expect(rows.map((r) => [r.src, r.hit.name])).toEqual([['name', '排骨飯'], ['food', '炸排骨便當']])
-  })
-  it('只對到一部分的記過品名跟食品庫一起照程度排：打「牛肉麵」，食品庫完全符合的牛肉麵在記過的「牛肉飯」前面', () => {
-    const rows = mergeResults([n('牛肉飯', 'pair')], [n('牛肉麵', 'exact'), n('牛肉湯', 'pair')])
-    expect(rows.map((r) => [r.src, r.hit.name])).toEqual([['food', '牛肉麵'], ['food', '牛肉湯'], ['name', '牛肉飯']])
+  it('舊紀錄的品名：每筆食物去重；跟食物品名一樣的、食品庫沒有的略過', () => {
+    const records = [rec(4, null, '排骨飯'), rec(4, '池上', '排骨飯'), rec(4, null, '排骨便當小份'), rec(4, null, '炸排骨便當'), rec(2, null, null), rec(99, null, '排骨飯')]
+    expect([...recordNames(records, foodOf)]).toEqual([[4, ['排骨飯', '排骨便當小份']]])
   })
 })
 
@@ -281,5 +287,11 @@ describe('系統學兩件事（AC 4、4b）', () => {
     expect(learnableAlias([], '冬'.repeat(41))).toBeNull()
     expect(learnableAlias([], '冬、檸')).toBeNull()
     expect(learnableAlias(['冬檸'], '冬檸')).toBeNull()
+  })
+  it('含空白的不學：會被當成「店家 品名」別名、前一段變成記過的店家（「大杯 拿鐵」，review）', () => {
+    expect(learnableAlias([], '大杯 拿鐵')).toBeNull()
+    expect(learnableAlias([], '大杯　拿鐵')).toBeNull()
+    // 只有結尾份量字前的空白：拿掉份量字後沒有空白，照收
+    expect(learnableAlias([], '冬檸 兩杯')).toBe('冬檸')
   })
 })

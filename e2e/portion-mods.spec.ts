@@ -53,14 +53,15 @@ async function addAndOpen(page: Page, name: string | RegExp) {
   return row
 }
 
-test('記一筆：搜得到沒有店家段的舊式別名（那筆食物）；「店家 品名」別名自己是一列（v2.162 照常）', async ({ page }) => {
+test('記一筆：沒有店家段的別名、「店家 品名」別名都搜得到那筆食物，只有它一列、小字也叫（v2.179）', async ({ page }) => {
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '紅萱')
-  await expect(page.locator('.find-row', { has: page.locator('.fr-name', { hasText: TEA.name }) })).toHaveCount(1)
-  const aliasRow = page.locator('.find-row', { has: page.locator('.fr-name', { hasText: /^紅萱波波$/ }) })
-  await expect(aliasRow.locator('.fr-vd')).toHaveText('麻古')
-  await expect(aliasRow.locator('b.hl')).toHaveText('紅萱')
+  const row = page.locator('.find-row', { has: page.locator('.fr-name', { hasText: TEA.name }) })
+  await expect(row).toHaveCount(1)
+  await expect(page.locator('.find-row', { has: page.locator('.fr-name', { hasText: /^紅萱波波$/ }) })).toHaveCount(0)
+  await expect(row.locator('.fr-sub')).toContainText('也叫 紅萱波波')
+  await expect(row.locator('b.hl')).toHaveCount(0)
 })
 
 test('記一筆：飲料按中杯＋微糖，寫入調整後的單份快照與 mods；那一句話跟著變', async ({ page }) => {
@@ -191,9 +192,10 @@ test('今日頁：調過的紀錄品名後接「（半飯）」；就地編輯�
   await page.locator(`${ROW} .item-content`).click()
   const ed = page.locator(`${ROW} .item-editor`)
   await expect(ed).toBeVisible()
-  // 就地編輯的品名欄是原名，不帶後綴（沒改就關不會把後綴存成品名）；品名收在「改餐別、品名、營養」裡（v2.162）
+  // 就地編輯沒有品名欄（v2.179），「改餐別、營養」裡第一欄是熱量
   await openEditMore(page, ROW)
-  await expect(ed.locator('.ed-detail input').first()).toHaveValue('排骨便當（滷）')
+  await expect(ed.getByLabel('品名')).toHaveCount(0)
+  await expect(ed.locator('.ed-detail input').first()).toHaveValue('629.3')
   await ed.locator('.pmods-sum').click()
   await expect(ed.locator('.pmods-calc').first()).toHaveText('用食品庫現在的數字重算')
   await ed.locator('.seg[aria-label^="飯量"] button', { hasText: '正常' }).click()

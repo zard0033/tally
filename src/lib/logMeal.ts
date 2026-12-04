@@ -1,6 +1,6 @@
 /* 記一筆的「這一餐」（spec「記一筆重做：兩個情境」，v2.167）：每一樣是一列，三種來源——
-   食品庫的（常吃、整組、搜尋、你在那家記過的、食品庫頁、搭配卡）、AI 估的、只記熱量的。
-   這裡管：同一樣的身分（key）、勾了要記成什麼（叫法、店家、代替）、加入時寫什麼、估好的存進食品庫怎麼存，
+   食品庫的（常吃、整組、搜尋、食品庫頁、搭配卡）、AI 估的、只記熱量的。
+   這裡管：同一樣的身分（key）、勾了要記成什麼（叫法、店家）、加入時寫什麼、估好的存進食品庫怎麼存，
    以及常吃、整組（上次這一餐）、搭配卡的候選。純邏輯，不沾 DOM。 */
 import type { Food, NewFood, NewIntake } from './api'
 import { categoryOf, isMealType, type FoodCategory } from './categories'
@@ -8,7 +8,7 @@ import { isWeekend } from './dates'
 import { draftToFood, isManualDraft, MOD_CATEGORIES, type EstimateDraft } from './estimate'
 import { pickBest } from './foodMatch'
 import { num } from './formulas'
-import { compareText, foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
+import { foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
 import { clampVendor } from './mealVendor'
 import type { MealKey } from './meals'
 import { applyMods, normalizeMods, type Macros } from './portionMods'
@@ -28,7 +28,7 @@ export interface LibItem {
   /** 份量框正在打的字（打到一半的「1.」不馬上正規化）。 */
   qtyDraft: string
   mods: string[]
-  /** 紀錄的品名：null＝沿用食物的；代替時是你打的那個。 */
+  /** 紀錄的品名：null＝沿用食物的。只有照搬舊紀錄的列（常吃、整組、搭配卡、幫我想）會帶——以前「代替」記的；搜尋、AI 估的一律 null（v2.179）。 */
   name: string | null
   /** 紀錄的店家：null＝沿用食物的。 */
   vendor: string | null
@@ -106,51 +106,39 @@ export function libItem(
   }
 }
 
-/** 搜尋結果的一列（logFind.searchFoods）：品名、店家、別名列的別名。 */
-export interface FoundRow {
-  name: string
-  vendor: string | null
-  alias: string | null
-  /** 怎麼對到的（logFind.FoodHit.via）；store＝只靠店家對到，一律當「本來就找得到」。沒給當品名。 */
-  via?: 'name' | 'alias' | 'store'
-  /** logFind.FoodHit.twin：代替食物自己那列的同名別名列——叫法、代替照食物本身判斷，店家照列上的。 */
-  twin?: boolean
+/**
+ * 從搜尋結果勾一樣（spec「記一筆」背景學習，判定見 logFind.relationOf；地基重做段 1，v2.179）：
+ * - 品名一律不寫：一樣東西一列，紀錄沿用食物的名字；
+ * - 本來就找得到（完全符合、整串是它名字的一段、店家＋品名連著打）、只靠店家對到（row.via＝store）、整串只是店名 → 不學；
+ * - 其餘（字照順序出現、只對到一部分、對不上）→ 加入成功後把打的字收成這筆的叫法（以前只對到一部分的記成紀錄品名「代替」）；
+ *   打的是半份（「白飯半碗」勾白飯一碗）不收：半份不是它的另一個名字；
+ * - 店家：框裡有店名就記店名，沒有就不寫（顯示時退回食物本身的）。
+ */
+export function foundItem(food: MealFood, row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): LibItem {
+  const typed = query && !query.storeOnly && row.via !== 'store' ? query.item : ''
+  const learn = typed !== '' && !hasHalfQty(typed)
+  return libItem(food, { vendor: query?.store ?? null, alias: learn ? newAlias(food, typed) : null })
 }
 
-/**
- * 從搜尋結果勾一樣（spec「系統學兩件事」「拿差不多的代替」，判定見 logFind.relationOf）：
- * - 本來就找得到（完全符合、或整串是它名字的一段）→ 什麼都不記；
- * - 你的叫法：字照順序出現但不連續 → 加入成功後記成別名；
- * - 代替：只對到一部分或對不上 → 紀錄品名寫你打的、數字照它、不記別名；
- * - 店家：框裡有店名就記店名，沒有才用列上的（別名列的店家；食物本身有店家的不寫，顯示時退回它）。
- * 「店家 品名」別名列（v2.162）照常運作：不另外學叫法，對不上才算代替。整串只是店名、或只靠店家對到的（打「八方」勾八方的鍋貼、
- * 打「麻古紅」勾麻古的紅萱波波）不學也不算代替；店家＋品名連著打（「全家豆漿」）看 relationOf。
- */
-export function foundItem(food: MealFood, row: FoundRow, query: BoxQuery | null): LibItem {
-  const aliasRow = row.alias !== null && !row.twin
-  let name = aliasRow ? row.name : null
-  let alias: string | null = null
-  if (query && !query.storeOnly && query.item && row.via !== 'store') {
-    const rel = aliasRow ? relationOf(query.item, { name: row.name, vendor: row.vendor, aliases: [] }) : relationOf(query.item, food)
-    if (rel === 'substitute') name = compareText(query.item, aliasRow ? row.name : food.name)
-    else if (rel === 'alias' && !aliasRow) alias = learnableAlias(food.aliases, query.item)
-  }
-  const vendor = query?.store ?? (aliasRow || row.twin ? row.vendor : null)
-  return libItem(food, { name, vendor, alias })
+/** 打的字要收成哪個叫法：打的本來就找得到不學；收的那段（拿掉份量字）本來就找得到也不學——
+ *  「白飯兩碗」勾白飯一碗收成「白飯」，那是它名字的一段（v2.179 review）。其餘照 learnableAlias 的規則。 */
+function newAlias(food: Pick<MealFood, 'name' | 'aliases'> & { vendor?: string | null }, typed: string): string | null {
+  if (relationOf(typed, food) === 'findable') return null
+  const a = learnableAlias(food.aliases, typed)
+  return a && relationOf(a, food) !== 'findable' ? a : null
 }
 
 /**
  * AI 回的品名完全對到食品庫、照舊換成那一筆（spec「AI 估」）：店家照框裡的店名；
  * 打的品名跟它不同、又不是它名字或別名的一段（找不到）就記成叫法（spec「估好一律存」：同名已有時別名加到那一筆）。
- * aliasRow：靠「店家 品名」別名對上的（v2.162），照別名記品名與店家、不另學叫法。
+ * aliasRow：靠「店家 品名」別名對上的（v2.162）：店家照別名的（框裡的店名優先）、不另學叫法；品名不寫（v2.179）。
  * typed：AI 一次回好幾樣時是 null。
  * mods：AI 假設的條件（第三段，estimate.LibLink.mods）：食品庫那一筆當基準，照它正規化後記（不適用的丟掉）。
  * qty：AI 回的份數（「兩杯」＝2）：食品庫那一筆是一份，份數照 AI 的。
  */
 export function aiLibItem(food: MealFood, aliasRow: { item: string; vendor: string } | null, store: string | null, typed: string | null, mods: readonly string[] = [], qty = 1): LibItem {
-  if (aliasRow) return libItem(food, { name: aliasRow.item, vendor: store ?? aliasRow.vendor, mods, qty })
-  const alias = typed && relationOf(typed, food) !== 'findable' ? learnableAlias(food.aliases, typed) : null
-  return libItem(food, { vendor: store, alias, mods, qty })
+  if (aliasRow) return libItem(food, { vendor: store ?? aliasRow.vendor, mods, qty })
+  return libItem(food, { vendor: store, alias: typed ? newAlias(food, typed) : null, mods, qty })
 }
 
 /** AI 的列按「改用」換成食品庫那一筆時帶過去的條件：那一筆的類型有給 AI 微調（estimate.MOD_CATEGORIES）才帶，照它正規化。
@@ -236,12 +224,11 @@ export function savePlan<F extends Food>(item: DraftItem, meal: MealKey, foods: 
   if (isManualDraft(d)) return { kind: 'create', food: draftToFood(d, meal), keep: false, mods: [] }
   const name = d.name.trim() || (item.typed && stripQty(item.typed)) || draftToFood(d, meal).name
   const same = pickBest(foods.filter((f) => !f.archived && foldKey(f.name) === foldKey(name)), rank)
-  const typed = item.typed && relationOf(item.typed, { name, aliases: same?.aliases ?? [] }) !== 'findable' ? item.typed : null
-  if (same) return { kind: 'existing', foodId: same.id, alias: typed && learnableAlias(same.aliases, typed), mods: [] }
+  const alias = item.typed ? newAlias({ name, aliases: same?.aliases ?? [] }, item.typed) : null
+  if (same) return { kind: 'existing', foodId: same.id, alias, mods: [] }
   /* 打的是半份（「麵線糊半碗」）：AI 給的是半份的數字，存進食品庫會被當成一份——跟只記熱量一樣建了就封存，只記這一次（v2.177）。
      食品庫已有同名的照上一行掛到那一筆、記 AI 的數字（不動那一筆，也不會多一筆封存的） */
   if (item.typed && hasHalfQty(item.typed)) return { kind: 'create', food: { ...draftToFood(d, meal), name: d.name.trim() || stripQty(item.typed), ...(d.category ? { category: d.category } : {}) }, keep: false, mods: [] }
-  const alias = typed && learnableAlias([], typed)
   const target = { name, category: d.category }
   const mods = d.base ? normalizeMods(d.mods, target) : []
   /* 基準跟要記的對不起來就退回照畫面上的數字存、不記條件：存的品名讓某個條件不適用了（改了品名、不再有「麵」），

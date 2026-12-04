@@ -1,4 +1,4 @@
-/* 就地編輯區的品名與營養值（v2.31）。這一組鎖的核心命題只有一句：
+/* 就地編輯區的營養值（v2.31；品名欄 v2.179 拿掉——地基重做段 1，一樣東西一個名字）。這一組鎖的核心命題只有一句：
    **改的是那一筆 intake，不是食品庫**——所以每條都順帶斷言 foods 表零寫入。
 
    v2.20 的 DESIGN.md 曾把「改品名」判為做不到（intake 沒有自己的名字，品名是 join
@@ -17,7 +17,7 @@ const ROW = '.item[data-row="102"]'
 async function expand(page: Page) {
   await page.locator(`${ROW} .item-content`).click()
   await expect(page.locator(`${ROW} .item-editor`)).toBeVisible()
-  // 品名與營養收在「改餐別、品名、營養」裡（v2.162）
+  // 營養收在「改餐別、營養」裡（v2.162；品名 v2.179 拿掉）
   await openEditMore(page, ROW)
 }
 
@@ -80,36 +80,14 @@ test('編輯區改的是單份值，列上顯示的是 ×qty 總值；小數捨�
   await expect(page.locator(`${ROW} input#${await editorId(page)}-fat`)).toHaveValue('12.35')
 })
 
-test('改品名只動這一筆的 name 快照，時間軸換成新名字，食品庫仍是舊名', async ({ page }) => {
+test('今日頁不能改品名（v2.179）：「改餐別、營養」裡沒有品名欄，列上照舊是食品庫的品名', async ({ page }) => {
   await openApp(page)
   await expand(page)
 
-  await fill(page, 'name', '雞胸餐盒（去皮）')
-
-  const sent = await writes(page, 'intake', 'PATCH')
-  expect(sent).toHaveLength(1)
-  expect(sent[0].body).toEqual({ name: '雞胸餐盒（去皮）' })
-  await expect(page.locator(`${ROW} .nm`)).toContainText('雞胸餐盒（去皮）')
-  await foodsUntouched(page)
-})
-
-test('品名清空＝清掉快照，顯示退回食品庫的品名', async ({ page }) => {
-  await openApp(page)
-  await expand(page)
-
-  await fill(page, 'name', '雞胸餐盒（去皮）')
-  await expect(page.locator(`${ROW} .nm`)).toContainText('（去皮）')
-
-  await fill(page, 'name', '   ') // 只有空白也算清空
-  const sent = await writes(page, 'intake', 'PATCH')
-  expect(sent[sent.length - 1].body, '清空要送 null，不是空字串').toEqual({ name: null })
+  await expect(page.locator(`${ROW} .ed-more`)).toContainText('改餐別、營養')
+  await expect(page.locator(`${ROW} .item-editor`).getByLabel('品名')).toHaveCount(0)
+  await expect(page.locator(`${ROW} input#${await editorId(page)}-name`)).toHaveCount(0)
   await expect(page.locator(`${ROW} .nm`)).toHaveText('雞胸餐盒')
-
-  /* 播報要唸「還原成食品庫的**雞胸餐盒**」，不是剛被清掉的那個改名。參照點是 foods 的
-     品名，不是有效品名——後者在上一次改名成功後就已經被換成新快照（review 抓到）。 */
-  await expect(page.locator(`${ROW} .item-editor [role="status"]`)).toHaveText('品名已還原成食品庫的 雞胸餐盒')
-  // 欄位本身也要同步回去，不能停在空字串
-  await expect(page.locator(`${ROW} input#${await editorId(page)}-name`)).toHaveValue('雞胸餐盒')
 })
 
 test('數字欄填負數或空白：不送請求，該欄當場還原成原值', async ({ page }) => {
@@ -131,13 +109,13 @@ test('數字欄填負數或空白：不送請求，該欄當場還原成原值',
   await expect(page.locator(`${ROW} .kc`)).toHaveText('420')
 })
 
-test('展開編輯區但什麼都沒改就收合：零寫入（品名草稿是 foods 帶來的，不可白白寫成快照）', async ({ page }) => {
+test('展開編輯區但什麼都沒改就收合：零寫入', async ({ page }) => {
   await openApp(page)
   await expand(page)
 
   const id = await editorId(page)
   // 逐欄聚焦再離開，模擬使用者用 iOS 鍵盤上下鈕掃過整組欄位
-  for (const f of ['name', 'kcal', 'protein', 'fat', 'carb']) {
+  for (const f of ['kcal', 'protein', 'fat', 'carb']) {
     const input = page.locator(`${ROW} input#${id}-${f}`)
     await input.focus()
     await input.blur()
@@ -147,20 +125,7 @@ test('展開編輯區但什麼都沒改就收合：零寫入（品名草稿是 f
   await foodsUntouched(page)
 })
 
-/* 下面三條是 v2.31 push 前 review 抓到的 no-op 與殘值路徑。共同的病灶都是
-   「草稿預填的是有效品名／使用者打的原始字面」與「DB 實際存的值」不是同一個東西。 */
-test('從沒改過名的列直接清空品名：不送空包彈（DB 本來就是 null）', async ({ page }) => {
-  await openApp(page)
-  await expand(page)
-
-  await fill(page, 'name', '') // 欄位預填的是 foods 的品名，清掉它語意上沒有變化
-  expect(await writes(page, 'intake', 'PATCH'), 'name 本來就是 null，不該送 PATCH').toHaveLength(0)
-
-  // 把原本的品名一字不差打回去，同樣是 no-op
-  await fill(page, 'name', '雞胸餐盒')
-  expect(await writes(page, 'intake', 'PATCH'), '打回 foods 原名等於沿用，不該送').toHaveLength(0)
-})
-
+/* 下面兩條是 v2.31 push 前 review 抓到的 no-op 與殘值路徑：「使用者打的原始字面」與「DB 實際存的值」不是同一個東西。 */
 test('數字打成與現值等價的字面（420.00）：不送請求，但欄位正規化回 420', async ({ page }) => {
   await openApp(page)
   await expand(page)
@@ -188,14 +153,12 @@ test('數字超過 DB 上界（numeric 6,2）：本地擋下，不讓 Postgres �
 test('改完切到別天再切回來（走快取）：新值還在，不會被舊快照蓋回去', async ({ page }) => {
   await openApp(page)
   await expand(page)
-  await fill(page, 'name', '雞胸餐盒（去皮）')
   await fill(page, 'kcal', '500')
 
   await prevDay(page)
   await expect(page.locator(ROW)).toHaveCount(0)
   await nextDay(page) // 回今天
 
-  await expect(page.locator(`${ROW} .nm`)).toContainText('（去皮）')
   await expect(page.locator(`${ROW} .kc`)).toHaveText('500')
 })
 
@@ -210,7 +173,7 @@ test('編輯區四排控件同一個填色，欄位底線是 --rule-field，編�
     page.locator(`${ROW} ${sel}`).first().evaluate((el, p) => getComputedStyle(el)[p as 'backgroundColor'], prop)
 
   const FILL = 'rgb(227, 231, 230)' // --fill #E3E7E6（v2.122）
-  const [editor, stepper, seg, nameField, macroField] = await Promise.all([
+  const [editor, stepper, seg, kcalField, macroField] = await Promise.all([
     styleOf('.item-editor', 'backgroundColor'),
     styleOf('.qty-stepper', 'backgroundColor'),
     styleOf('.seg', 'backgroundColor'),
@@ -218,13 +181,13 @@ test('編輯區四排控件同一個填色，欄位底線是 --rule-field，編�
     styleOf('.ed-detail .field-row input', 'backgroundColor'),
   ])
   expect(editor, '編輯區底不是 --card（填色對 --raised 會隱形）').toBe('rgb(255, 255, 255)')
-  expect([stepper, seg, nameField, macroField], '四排控件該是 --fill #E3E7E6').toEqual([FILL, FILL, FILL, FILL])
+  expect([stepper, seg, kcalField, macroField], '四排控件該是 --fill #E3E7E6').toEqual([FILL, FILL, FILL, FILL])
 
-  const [lineName, lineMacro] = await Promise.all([
+  const [lineKcal, lineMacro] = await Promise.all([
     styleOf('.ed-detail .field-float input', 'backgroundImage'),
     styleOf('.ed-detail .field-row input', 'backgroundImage'),
   ])
-  for (const line of [lineName, lineMacro]) {
+  for (const line of [lineKcal, lineMacro]) {
     expect(line, '欄位底線該是 2px --rule-field #6E7B8E').toContain('rgb(110, 123, 142)')
   }
 

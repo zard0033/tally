@@ -143,7 +143,7 @@ test('搜尋：一張清單、完全符合排前面、對到的字粗體；不�
   await expect(sheet(page).locator('.meal-sect')).toHaveCount(0)
 })
 
-test('故事一：打「冬檸」勾冬瓜檸檬、加入 → 冬瓜檸檬多一個別名「冬檸」，畫面上沒有提示；再打「冬檸」它排第一、整串粗；打「拿鐵」勾拿鐵、打「冬瓜」勾冬瓜茶不加別名（AC 4）', async ({ page }) => {
+test('故事一：打「冬檸」勾冬瓜檸檬、加入 → 冬瓜檸檬多一個別名「冬檸」，畫面上沒有提示；再打「冬檸」它排第一、小字「也叫 冬檸」；打「拿鐵」勾拿鐵、打「冬瓜」勾冬瓜茶不加別名（AC 4）', async ({ page }) => {
   await open(page, FIXTURE, { intakePersist: true })
   await box(page).fill('冬檸')
   await findRow(page, '冬瓜檸檬').click()
@@ -162,11 +162,13 @@ test('故事一：打「冬檸」勾冬瓜檸檬、加入 → 冬瓜檸檬多一
   await reopen(page)
   await box(page).fill('冬檸')
   const first = sheet(page).locator('.find-row').first()
-  await expect(first).toContainText('冬瓜檸檬')
-  await expect(first.locator('b.hl')).toHaveText('冬瓜檸檬')
+  await expect(first.locator('.fr-name')).toHaveText('冬瓜檸檬')
+  // 靠叫法對到：列上是食物本身的名字、不標粗，小字補「也叫」（v2.179）
+  await expect(first.locator('b.hl')).toHaveCount(0)
+  await expect(first.locator('.fr-sub')).toContainText('也叫 冬檸')
 })
 
-test('故事二：打「全家 茶葉蛋」勾茶葉蛋 → 紀錄店家＝全家、食品庫沒變；打「全家」有「茶葉蛋 · 全家 上次…」；再用「7-11 茶葉蛋」記之後打「711」也有它（AC 4a）', async ({ page }) => {
+test('故事二：打「全家 茶葉蛋」勾茶葉蛋 → 紀錄店家＝全家、食品庫沒變；打「全家」茶葉蛋跟全家的東西排在一起、店家灰字；再用「7-11 茶葉蛋」記之後打「711」也有它（AC 4a、v2.179）', async ({ page }) => {
   await open(page, FIXTURE, { intakePersist: true })
   await box(page).fill('全家 茶葉蛋')
   await findRow(page, '茶葉蛋').click()
@@ -174,24 +176,25 @@ test('故事二：打「全家 茶葉蛋」勾茶葉蛋 → 紀錄店家＝全�
   await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.vendor, r.name])).toEqual([[25, '全家', null]])
   await reopen(page)
   await box(page).fill('全家')
-  await expect(sheet(page).locator('h3.sect-lb', { hasText: '你在全家吃過的' })).toBeVisible()
+  // 不再分「你在全家吃過的」一段（v2.179）：在全家記過的茶葉蛋跟全家的東西同一張清單，店家一律灰字
+  await expect(sheet(page).locator('h3.sect-lb')).toHaveCount(0)
   const egg = findRow(page, '茶葉蛋')
-  await expect(egg.locator('.fr-tag')).toHaveText('全家')
-  await expect(egg.locator('.fr-sub')).toHaveText('上次 今天')
+  await expect(egg.locator('.fr-vd')).toHaveText('全家')
+  // 全家的東西：店家是全家的兩樣＋在全家記過的茶葉蛋，同一張清單
+  await expect(sheet(page).locator('.find-row')).toHaveCount(3)
   await box(page).fill('7-11 茶葉蛋')
   await findRow(page, '茶葉蛋').first().click()
   await addBtn(page).click()
   await expect.poll(async () => (await intakeRows(page)).map((r) => r.vendor)).toEqual(['全家', '7-11'])
   await reopen(page)
   await box(page).fill('711')
-  await expect(sheet(page).locator('h3.sect-lb', { hasText: '你在7-11吃過的' })).toBeVisible()
-  await expect(findRow(page, '茶葉蛋').locator('.fr-tag')).toHaveText('7-11')
+  await expect(findRow(page, '茶葉蛋').locator('.fr-vd')).toHaveText('7-11')
   // 食品庫始終只有一筆茶葉蛋：沒有新建、沒有改
   expect(await writes(page, 'foods')).toEqual([])
   expect(await writes(page, 'foods', 'PATCH')).toEqual([])
 })
 
-test('「X的＋品名＋份量」（v2.177）：X 是記過的店家才記店家；份量字不影響找、勾了是同一樣（不算代替、不學別名）；AI 鈕送的是店名以外的原字', async ({ page }) => {
+test('「X的＋品名＋份量」（v2.177）：X 是記過的店家才記店家；份量字不影響找、勾了是同一樣（不學別名）；AI 鈕送的是店名以外的原字', async ({ page }) => {
   await open(page, FIXTURE, { intakePersist: true })
   // 全家是記過的店家：拆成店名＋品名，AI 送「炸排骨便當一個」
   await box(page).fill('全家的炸排骨便當一個')
@@ -200,7 +203,7 @@ test('「X的＋品名＋份量」（v2.177）：X 是記過的店家才記店�
   await expect(meal(page).first()).not.toContainText('照炸排骨便當算')
   await addBtn(page).click()
   await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name, r.vendor, r.kcal])).toEqual([[24, null, '全家', 820]])
-  // 阿明不是記過的店家：不記店家，也不算代替、不學別名
+  // 阿明不是記過的店家：不記店家，也不學別名
   await reopen(page)
   await box(page).fill('阿明的炸排骨便當一個')
   await expect(aiBtn(page)).toHaveText('用 AI 估「阿明的炸排骨便當一個」')
@@ -210,46 +213,47 @@ test('「X的＋品名＋份量」（v2.177）：X 是記過的店家才記店�
   expect(await writes(page, 'foods', 'PATCH')).toEqual([])
 })
 
-test('故事三：打「春陽 冬瓜檸檬」勾冬瓜茶代替 → 紀錄品名＝冬瓜檸檬、店家＝春陽、熱量照冬瓜茶，不加別名；之後打「春陽」有「冬瓜檸檬 · 春陽」（AC 4b）', async ({ page }) => {
+test('故事三改 v2.179：打「春陽 冬瓜檸檬」勾冬瓜茶 → 不再代替：紀錄沒有自己的品名、店家＝春陽、熱量照冬瓜茶，冬瓜茶多一個叫法「冬瓜檸檬」；之後打「春陽」冬瓜茶一列、再打「冬瓜檸檬」它排第一', async ({ page }) => {
   await open(page, NO_WINTER, { intakePersist: true })
   await box(page).fill('春陽 冬瓜檸檬')
   await expect(aiBtn(page)).toHaveText('用 AI 估「冬瓜檸檬」')
   await findRow(page, '冬瓜茶').click()
-  await expect(meal(page).first()).toContainText('冬瓜檸檬')
-  await expect(meal(page).first()).toContainText('照冬瓜茶算')
+  await expect(meal(page).first().locator('.mr-nm')).toHaveText('冬瓜茶春陽')
+  await expect(meal(page).first()).not.toContainText('照冬瓜茶算')
   await addBtn(page).click()
-  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name, r.vendor, r.kcal])).toEqual([[22, '冬瓜檸檬', '春陽', 130]])
-  expect(await writes(page, 'foods', 'PATCH')).toEqual([])
+  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name, r.vendor, r.kcal])).toEqual([[22, null, '春陽', 130]])
+  await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['冬瓜檸檬'] }])
   await reopen(page)
   await box(page).fill('春陽')
-  const row = findRow(page, '冬瓜檸檬')
-  await expect(row.locator('.fr-tag')).toHaveText('春陽')
-  await expect(row.locator('.fr-sub')).toContainText('照冬瓜茶算')
+  const row = findRow(page, '冬瓜茶')
+  await expect(row).toHaveCount(1)
+  await expect(row.locator('.fr-vd')).toHaveText('春陽')
+  await box(page).fill('冬瓜檸檬')
+  const first = sheet(page).locator('.find-row').first()
+  await expect(first.locator('.fr-name')).toHaveText('冬瓜茶')
+  await expect(first.locator('.fr-sub')).toContainText('也叫 冬瓜檸檬')
 })
 
-test('代替記的品名再打一次浮在最上面：打「排骨飯」勾炸排骨便當代替 → 下次打「排骨飯」第一列就是它（照炸排骨便當算），點了照上次記、不加別名', async ({ page }) => {
-  await open(page, FIXTURE, { intakePersist: true })
+test('舊紀錄的品名（以前代替記的「排骨飯」）併進食物那一列：打「排骨飯」只有炸排骨便當一列、排第一、小字「也叫 排骨飯」；點了不寫品名、學成叫法（v2.179）', async ({ page }) => {
+  const OLD = { ...FIXTURE, history: [rec('2026-11-23', 'dinner', 24, { name: '排骨飯' }), ...HISTORY] } as unknown as typeof FIX
+  // 不開 intakePersist：stub 那時回的是這次寫進去的紀錄，不是 fixture 的舊紀錄
+  await open(page, OLD)
   await box(page).fill('排骨飯')
-  await findRow(page, '炸排骨便當').click()
-  await addBtn(page).click()
-  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name, r.kcal])).toEqual([[24, '排骨飯', 820]])
-  await reopen(page)
-  await box(page).fill('排骨飯')
+  await expect(sheet(page).locator('.find-row')).toHaveCount(1)
   const first = sheet(page).locator('.find-row').first()
-  await expect(first.locator('.fr-name')).toHaveText('排骨飯')
-  await expect(first.locator('b.hl')).toHaveText('排骨飯')
-  await expect(first.locator('.fr-sub')).toHaveText('上次 今天 · 照炸排骨便當算')
+  await expect(first.locator('.fr-name')).toHaveText('炸排骨便當')
+  await expect(first.locator('b.hl')).toHaveCount(0)
+  await expect(first.locator('.fr-sub')).toContainText('也叫 排骨飯')
   await first.click()
   const row = meal(page).first()
-  await expect(row.locator('.mr-nm')).toHaveText('排骨飯')
-  await expect(row.locator('.mr-kc')).toHaveText('820')
-  await expect(row.locator('.mr-sub')).toContainText('照炸排骨便當算')
+  await expect(row.locator('.mr-nm')).toHaveText('炸排骨便當')
+  await expect(row.locator('.mr-sub')).not.toContainText('照炸排骨便當算')
   await addBtn(page).click()
-  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name, r.kcal])).toEqual([[24, '排骨飯', 820], [24, '排骨飯', 820]])
-  expect(await writes(page, 'foods', 'PATCH')).toEqual([])
+  await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name, r.kcal])).toEqual([[24, null, 820]])
+  await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['排骨飯'] }])
 })
 
-test('框裡第一段被當成店名時，框下看得到「在 大杯 買」；按掉（不是店名）就整串當品名，勾拿鐵不記店家大杯', async ({ page }) => {
+test('框裡第一段被當成店名時，框下看得到「在 大杯 買」；按掉（不是店名）就整串當品名，勾拿鐵不記店家大杯、也不學「大杯 拿鐵」這個叫法（含空白會變成「店家 品名」別名，v2.179 review）', async ({ page }) => {
   await open(page)
   await box(page).fill('大杯 拿鐵')
   const chip = sheet(page).locator('.store-chip')
@@ -264,9 +268,12 @@ test('框裡第一段被當成店名時，框下看得到「在 大杯 買」；
   const [row] = await intakeRows(page)
   expect(row.food_id).toBe(18)
   expect(row).not.toHaveProperty('vendor')
+  // 叫法在加入成功後才送：等 sheet 收起（加入成功）再看
+  await expect(sheet(page)).toHaveCount(0)
+  expect(await writes(page, 'foods', 'PATCH')).toEqual([])
 })
 
-test('只打店名（「全家」）：列你在那家記過的與店家對到的，沒有「用 AI 估『全家』」', async ({ page }) => {
+test('只打店名（「全家」）：列那家的東西（店家對到的、在那家記過的），沒有「用 AI 估『全家』」', async ({ page }) => {
   await open(page)
   await box(page).fill('全家')
   await expect(findRow(page, '無糖豆漿')).toHaveCount(1)
@@ -450,18 +457,49 @@ test('sheet 開著時整頁不回彈、關掉恢復（v2.176：清單短到捲�
   expect(await page.evaluate(() => [...document.styleSheets].some((ss) => [...ss.cssRules].some((r) => r instanceof CSSStyleRule && r.selectorText.includes('html:has(.spring-sheet)'))))).toBe(true)
 })
 
-test('同名的店家別名（v2.175）：記一筆搜尋只出一列「蒜泥白肉便當 · 親子園食堂」；食品庫頁也搜得到它（review：曾被過濾掉）', async ({ page }) => {
+test('同名的店家別名（v2.175）：記一筆搜尋只出一列「蒜泥白肉便當」（沒打店名不帶別名的店家，v2.179）；食品庫頁也搜得到它（review：曾被過濾掉）', async ({ page }) => {
   const PORK = food(154, '蒜泥白肉便當', null, 942, 35, '便當', ['親子園食堂 蒜泥白肉便當'])
   await open(page, { ...FIXTURE, foods: [...FOODS, PORK] } as unknown as typeof FIX)
   await box(page).fill('蒜泥白肉')
   const rows = sheet(page).locator('.find-row', { hasText: '蒜泥白肉便當' })
   await expect(rows).toHaveCount(1)
-  await expect(rows).toContainText('親子園食堂')
+  await expect(rows.locator('.fr-vd')).toHaveCount(0)
   await box(page).fill('')
   await sheet(page).locator('.log-tool', { hasText: '食品庫' }).click()
   await sheet(page).getByLabel('找食品庫').fill('蒜泥白肉')
   await expect(sheet(page).locator('.find-row', { hasText: '蒜泥白肉便當' })).toHaveCount(1)
   await expect(sheet(page).locator('.find-empty')).toHaveCount(0)
+})
+
+test('一樣東西一列（v2.179，真機截圖）：搜「油雞腿」燒臘油雞腿便當一列在前、滷／炸雞腿便當各一列在後，只對到「雞腿」的麥當勞、AOZA 不出；搜「滷雞腿飯」滷雞腿便當一列、小字也叫；店家一律灰字', async ({ page }) => {
+  const LEG = [
+    food(200, '炭燒醬烤雞腿堡', '麥當勞', 510, 25, '速食'),
+    food(201, '嫩煎雞腿排早午餐拼盤', 'AOZA', 780, 35, '早餐店'),
+    food(145, '滷雞腿便當', null, 885, 40, '便當', ['日光食堂 滷雞腿飯', '楓之味食堂 滷雞腿飯']),
+    food(146, '炸雞腿便當', null, 980, 38, '便當', ['本便當 炸雞腿飯']),
+    food(155, '燒臘油雞腿便當', null, 900, 42, '便當', ['十八燒 油雞腿飯']),
+  ]
+  // 以前代替記的「油雞腿飯 · 十八燒」：搜尋時併進燒臘油雞腿便當那一列
+  const SHOT_FIX = { ...FIXTURE, foods: [...FOODS, ...LEG], history: [rec('2026-11-23', 'lunch', 155, { name: '油雞腿飯', vendor: '十八燒' }), ...HISTORY] } as unknown as typeof FIX
+  await open(page, SHOT_FIX)
+  await box(page).fill('油雞腿')
+  const rows = sheet(page).locator('.find-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.first().locator('.fr-name')).toHaveText('燒臘油雞腿便當')
+  for (const n of ['燒臘油雞腿便當', '滷雞腿便當', '炸雞腿便當']) await expect(findRow(page, n)).toHaveCount(1)
+  await expect(sheet(page).locator('.find-row', { hasText: /麥當勞|AOZA|雞腿堡|早午餐/ })).toHaveCount(0)
+  await box(page).fill('滷雞腿飯')
+  const braised = findRow(page, '滷雞腿便當')
+  await expect(braised).toHaveCount(1)
+  await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')
+  await expect(braised.locator('.fr-sub')).toContainText('也叫 滷雞腿飯')
+  await expect(braised.locator('.fr-vd')).toHaveCount(0)
+  // 打店名＋品名：那家的店名灰字，排最前
+  await box(page).fill('日光食堂 滷雞腿')
+  await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')
+  await expect(sheet(page).locator('.find-row').first().locator('.fr-vd')).toHaveText('日光食堂')
+  // 不是那家的東西不掛那家的店名（看起來會像那家有賣）；記下去照樣算那家，框下「在 X 買」提醒
+  await expect(findRow(page, '燒臘油雞腿便當').locator('.fr-vd')).toHaveCount(0)
 })
 
 test('搭配卡：這一餐有正餐類、沒有飲料時出，列一起吃過、放得進剩下額度的飲料點心；加了飲料後不出（AC 10）', async ({ page }) => {

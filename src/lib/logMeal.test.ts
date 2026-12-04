@@ -23,70 +23,87 @@ const q = (text: string) => parseBox(text, stores)
 
 describe('勾了要記成什麼', () => {
   it('故事一：打「冬檸」勾冬瓜檸檬＝記你的叫法（加入成功後才加），品名不寫', () => {
-    const it1 = foundItem(WINTER, { name: WINTER.name, vendor: WINTER.vendor, alias: null }, q('冬檸'))
+    const it1 = foundItem(WINTER, {}, q('冬檸'))
     expect(it1.alias).toBe('冬檸')
     expect(it1.name).toBeNull()
   })
-  it('同名的店家別名列（v2.175，「親子園食堂 蒜泥白肉便當」掛在通用的蒜泥白肉便當上）：叫法、代替照食物本身判斷，店家照列上的', () => {
-    const PORK = food(154, '蒜泥白肉便當', 942, '便當', null, ['親子園食堂 蒜泥白肉便當', '白肉飯'])
-    // 搜尋結果真的拿去勾（不手造列）：只有一列、帶店家
+  it('有「店家 品名」別名的通用食物（蒜泥白肉便當＋親子園食堂、池上）：一列、叫法照食物本身判斷，沒打店名不記店家（v2.179）', () => {
+    const PORK = food(154, '蒜泥白肉便當', 942, '便當', null, ['親子園食堂 蒜泥白肉便當', '池上 蒜泥白肉便當', '白肉飯'])
+    // 搜尋結果真的拿去勾（不手造列）：只有一列
     const pick = (typed: string) => {
       const rows = searchFoods([PORK], typed)
       expect(rows).toHaveLength(1)
-      return foundItem(PORK, rows[0], q(typed))
+      const it0 = foundItem(PORK, rows[0], q(typed))
+      return [it0.name, it0.alias, it0.vendor]
     }
-    // 名字的一段：本來就找得到，什麼都不記，店家照列上的
-    expect([pick('蒜泥白肉').name, pick('蒜泥白肉').alias, pick('蒜泥白肉').vendor]).toEqual([null, null, '親子園食堂'])
-    // 已經記住的叫法：本來就找得到，不算代替（review：曾被當代替、品名寫成「白肉飯」）
-    expect([pick('白肉飯').name, pick('白肉飯').alias, pick('白肉飯').vendor]).toEqual([null, null, '親子園食堂'])
-    // 字照順序、不連續：照樣學成叫法（review：曾因為是別名列而不學）
-    expect([pick('蒜白便').name, pick('蒜白便').alias]).toEqual([null, '蒜白便'])
+    // 名字的一段、已經記住的叫法：本來就找得到，什麼都不記
+    expect(pick('蒜泥白肉')).toEqual([null, null, null])
+    expect(pick('白肉飯')).toEqual([null, null, null])
+    // 字照順序、不連續：學成叫法
+    expect(pick('蒜白便')).toEqual([null, '蒜白便', null])
+    // 只打店家對到：不學
+    expect(pick('親子園')).toEqual([null, null, null])
   })
   it('打「拿鐵」勾拿鐵：本來就完全符合，不記叫法', () => {
-    expect(foundItem(LATTE, { name: '拿鐵', vendor: '全家', alias: null }, q('拿鐵')).alias).toBeNull()
+    expect(foundItem(LATTE, {}, q('拿鐵')).alias).toBeNull()
   })
-  it('只靠店家對到的（「八方」勾八方的鍋貼、「全」勾全家的豆漿、「麻古紅」勾麻古的紅萱波波）、店家＋品名連著打（「全家豆漿」）：不把打的字記成品名、不學叫法', () => {
+  it('只靠店家對到的（「八方」勾八方的鍋貼、「全」勾全家的豆漿、「麻古紅」勾麻古別名的手搖飲）、店家＋品名連著打（「全家豆漿」）：不學叫法', () => {
     const GUOTIE = food(30, '鍋貼', 300, '其他正餐', '八方')
-    const g = foundItem(GUOTIE, { name: '鍋貼', vendor: '八方', alias: null, via: 'store' }, q('八方'))
+    const g = foundItem(GUOTIE, { via: 'store' }, q('八方'))
     expect([g.name, g.alias]).toEqual([null, null])
-    const m = foundItem(MILK, { name: '無糖豆漿', vendor: '全家', alias: null, via: 'store' }, q('全'))
+    const m = foundItem(MILK, { via: 'store' }, q('全'))
     expect([m.name, m.alias, m.vendor]).toEqual([null, null, null])
-    const t = foundItem(TEA, { name: '紅萱波波', vendor: '麻古', alias: '麻古 紅萱波波', via: 'store' }, q('麻古紅'))
-    expect([t.name, t.vendor, t.alias]).toEqual(['紅萱波波', '麻古', null])
-    const d = foundItem(MILK, { name: '無糖豆漿', vendor: '全家', alias: null, via: 'name' }, q('全家豆漿'))
+    const t = foundItem(TEA, { via: 'store' }, q('麻古紅'))
+    expect([t.name, t.vendor, t.alias]).toEqual([null, null, null])
+    const d = foundItem(MILK, { via: 'name' }, q('全家豆漿'))
     expect([d.name, d.alias]).toEqual([null, null])
   })
-  it('打「冬瓜」勾冬瓜茶、打「雞胸」勾雞胸餐盒：整串是它名字的一段、本來就找得到，不記叫法也不算代替', () => {
+  it('打「冬瓜」勾冬瓜茶、打「雞胸」勾雞胸餐盒：整串是它名字的一段、本來就找得到，不記叫法', () => {
     for (const [typed, f] of [['冬瓜', WTEA], ['雞胸', BOX]] as const) {
-      const it0 = foundItem(f, { name: f.name, vendor: f.vendor, alias: null }, q(typed))
+      const it0 = foundItem(f, {}, q(typed))
       expect([it0.alias, it0.name]).toEqual([null, null])
     }
   })
   it('故事二：打「全家 茶葉蛋」勾茶葉蛋＝紀錄店家記全家（食物本身沒店家也照記），食品庫不動、不記叫法', () => {
-    const it2 = foundItem(EGG, { name: '茶葉蛋', vendor: null, alias: null }, q('全家 茶葉蛋'))
+    const it2 = foundItem(EGG, {}, q('全家 茶葉蛋'))
     expect([it2.vendor, it2.name, it2.alias]).toEqual(['全家', null, null])
   })
   it('改 v2.161：食物本身有店家（7-11 的）時，框裡打的店家照樣記在紀錄上', () => {
     const seven = { ...EGG, vendor: '7-11' }
-    expect(foundItem(seven, { name: '茶葉蛋', vendor: '7-11', alias: null }, q('全家 茶葉蛋')).vendor).toBe('全家')
+    expect(foundItem(seven, {}, q('全家 茶葉蛋')).vendor).toBe('全家')
     // 跟食物本身一樣的店家不重複寫
-    expect(foundItem(seven, { name: '茶葉蛋', vendor: '7-11', alias: null }, q('711 茶葉蛋')).vendor).toBeNull()
+    expect(foundItem(seven, {}, q('711 茶葉蛋')).vendor).toBeNull()
   })
-  it('故事三：打「春陽 冬瓜檸檬」勾冬瓜茶＝代替：品名寫打的、店家記春陽、不記叫法', () => {
-    const it3 = foundItem(WTEA, { name: '冬瓜茶', vendor: null, alias: null }, q('春陽 冬瓜檸檬'))
-    expect([it3.name, it3.vendor, it3.alias]).toEqual(['冬瓜檸檬', '春陽', null])
+  it('故事三改 v2.179：打「春陽 冬瓜檸檬」勾冬瓜茶＝不再代替，打的字收成冬瓜茶的叫法、紀錄不寫品名、店家記春陽', () => {
+    const it3 = foundItem(WTEA, {}, q('春陽 冬瓜檸檬'))
+    expect([it3.name, it3.vendor, it3.alias]).toEqual([null, '春陽', '冬瓜檸檬'])
     const row = libIntake(it3, WTEA, 'dinner', '2026-11-25')
-    expect([row.name, row.vendor, row.kcal, row.food_id]).toEqual(['冬瓜檸檬', '春陽', 130, 2])
+    expect([row.name, row.vendor, row.kcal, row.food_id]).toEqual([null, '春陽', 130, 2])
+    // 叫法的規則照收：滿 10 個、含頓號的不收
+    expect(foundItem({ ...WTEA, aliases: Array.from({ length: 10 }, (_, i) => `a${i}`) }, {}, q('冬瓜檸檬')).alias).toBeNull()
+    expect(foundItem(WTEA, {}, q('冬瓜、檸檬')).alias).toBeNull()
   })
-  it('只打店名（整串是店名）：店家照記，不學叫法也不算代替', () => {
-    const it4 = foundItem(MILK, { name: '無糖豆漿', vendor: '全家', alias: null }, q('全家'))
+  it('打的字含空白不學（review）：按掉「在 大杯 買」勾拿鐵、「全家 大杯 拿鐵」勾拿鐵——學了「大杯」會變成記過的店家', () => {
+    expect(foundItem(LATTE, {}, parseBox('大杯 拿鐵', stores, '大杯')).alias).toBeNull()
+    const it0 = foundItem(LATTE, {}, q('全家 大杯 拿鐵'))
+    expect([it0.vendor, it0.alias]).toEqual([null, null])
+    expect(aiLibItem(LATTE, null, null, '大杯 拿鐵').alias).toBeNull()
+  })
+  it('收的那段（拿掉份量字）本來就找得到不學（review）：「白飯兩碗」勾白飯一碗不收「白飯」', () => {
+    const RICE = food(40, '白飯一碗', 280, '其他正餐')
+    expect(foundItem(RICE, {}, q('白飯兩碗')).alias).toBeNull()
+    expect(aiLibItem(RICE, null, null, '白飯兩碗').alias).toBeNull()
+  })
+  it('只打店名（整串是店名）：店家照記，不學叫法', () => {
+    const it4 = foundItem(MILK, {}, q('全家'))
     expect([it4.name, it4.alias, it4.vendor]).toEqual([null, null, null])
-    const it5 = foundItem(EGG, { name: '茶葉蛋', vendor: null, alias: null }, q('全家'))
+    const it5 = foundItem(EGG, {}, q('全家'))
     expect(it5.vendor).toBe('全家')
   })
-  it('「店家 品名」別名列照常：記品名段與店家段，不另外學叫法', () => {
-    const it6 = foundItem(TEA, { name: '紅萱波波', vendor: '麻古', alias: '麻古 紅萱波波' }, q('紅萱'))
-    expect([it6.name, it6.vendor, it6.alias]).toEqual(['紅萱波波', '麻古', null])
+  it('靠「店家 品名」別名的品名段對到：本來就找得到，不學、不寫品名；沒打店名不記別名的店家（v2.179）', () => {
+    const [row] = searchFoods([TEA], '紅萱')
+    const it6 = foundItem(TEA, row, q('紅萱'))
+    expect([it6.name, it6.vendor, it6.alias]).toEqual([null, null, null])
   })
   it('身分：同一樣東西同一個 key（品名、店家跟食物一樣的當沒寫）', () => {
     expect(pickKey(LATTE, '拿鐵', '全家')).toBe(pickKey(LATTE, null, null))
@@ -105,9 +122,9 @@ describe('AI 回的品名完全對到食品庫（照舊換成那一筆）', () =
     expect(aiLibItem(WINTER, null, null, '冬瓜').alias).toBeNull()
     expect(aiLibItem(WINTER, null, null, null).alias).toBeNull()
   })
-  it('靠「店家 品名」別名對上的：照別名記品名與店家，框裡的店名優先', () => {
+  it('靠「店家 品名」別名對上的：照別名記店家（框裡的店名優先），品名不寫（v2.179）', () => {
     const a = aiLibItem(TEA, { item: '紅萱波波', vendor: '麻古' }, null, '紅萱')
-    expect([a.name, a.vendor, a.alias]).toEqual(['紅萱波波', '麻古', null])
+    expect([a.name, a.vendor, a.alias]).toEqual([null, '麻古', null])
     expect(aiLibItem(TEA, { item: '紅萱波波', vendor: '麻古' }, '青山', null).vendor).toBe('青山')
   })
   it('改用相近那一筆時帶過去的條件：那一筆的類型有給 AI 微調才帶，照它正規化', () => {
@@ -195,21 +212,22 @@ describe('估好一律存進食品庫（AC 5）', () => {
     for (const t of ['半碗麵線糊', '半個便當', '麵線糊0.5碗', '麵線糊 1/2 碗', '滷肉飯一碗半', '珍奶喝一半']) expect(hasHalfQty(t), t).toBe(true)
     for (const t of ['珍奶大杯半糖', '紅茶一杯半冰', '半筋半肉牛肉麵', '半糖綠茶', '麵線糊一碗']) expect(hasHalfQty(t), t).toBe(false)
   })
-  it('「X的＋品名」：X 是記過的店家才記店家，不認得的不記店家、也不學別名、不算代替；份量字不進代替的品名（v2.177）', () => {
+  it('「X的＋品名」：X 是記過的店家才記店家，不認得的不記店家、也不學別名；份量字不進叫法，半份不學（v2.177、v2.179）', () => {
     const TART = food(40, '蛋塔', 180, '點心')
-    const pick = foundItem(TART, { name: '蛋塔', vendor: null, alias: null }, q('克莉絲塔的蛋塔一顆'))
+    const pick = foundItem(TART, {}, q('克莉絲塔的蛋塔一顆'))
     expect([pick.name, pick.vendor, pick.alias]).toEqual([null, null, null])
     const ai = aiLibItem(TART, null, null, '克莉絲塔的蛋塔一顆')
     expect([ai.vendor, ai.alias]).toEqual([null, null])
     // 記過的店家：照「店名 品名」那套記
-    expect(foundItem(TART, { name: '蛋塔', vendor: null, alias: null }, q('春陽的蛋塔')).vendor).toBe('春陽')
-    expect(foundItem(TART, { name: '蛋塔', vendor: null, alias: null }, q('全家 克莉絲塔的蛋塔')).vendor).toBe('全家')
-    // 代替：品名寫打的、但不含份量字
-    const sub = foundItem(WTEA, { name: WTEA.name, vendor: null, alias: null }, q('冬瓜鮮奶兩杯'))
-    expect(sub.name).toBe('冬瓜鮮奶')
-    // 食物名字本身帶份量：代替的品名照原字留著份量（「白飯半碗」勾白飯一碗，不能只剩「白飯」，review）
+    expect(foundItem(TART, {}, q('春陽的蛋塔')).vendor).toBe('春陽')
+    expect(foundItem(TART, {}, q('全家 克莉絲塔的蛋塔')).vendor).toBe('全家')
+    // 對不上收成叫法：不含份量字、不寫品名
+    const sub = foundItem(WTEA, {}, q('冬瓜鮮奶兩杯'))
+    expect([sub.name, sub.alias]).toEqual([null, '冬瓜鮮奶'])
+    // 半份不是它的另一個名字：「白飯半碗」勾白飯一碗不學（否則「白飯」會變成一碗那筆的叫法）
     const RICE = food(129, '白飯一碗', 280, '配菜')
-    expect(foundItem(RICE, { name: RICE.name, vendor: null, alias: null }, q('白飯半碗')).name).toBe('白飯半碗')
+    const half = foundItem(RICE, {}, q('白飯半碗'))
+    expect([half.name, half.alias]).toEqual([null, null])
   })
   it('同一次加入兩樣同名的：第一樣建好後放進比對清單，第二樣照同名已有、不另建', () => {
     const first = savePlan(draft(null), 'dinner', [WTEA], new Map())

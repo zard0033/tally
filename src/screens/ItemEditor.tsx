@@ -90,7 +90,7 @@ export default function ItemEditor({
   async function commitQty(next: number) {
     setLocalQty(next)
     setDraft(String(next))
-    if (next === sentQty.current) return // 只送有變的，同品名與營養欄
+    if (next === sentQty.current) return // 只送有變的，同營養欄
     sentQty.current = next
     inFlight.current += 1
     try {
@@ -118,40 +118,16 @@ export default function ItemEditor({
     if (n !== null) setLocalQty(n)
   }
 
-  /* 品名與四個營養數字：**改的是這一筆，不是食品庫**（去皮、少醬、店家給多了）。
+  /* 四個營養數字：**改的是這一筆，不是食品庫**（去皮、少醬、店家給多了）。
      每欄 blur 時各自 commit 一次、只送有變的那一欄，份量欄的 onBlur 也是同一套（與 savedQty 比對，沒變不送）——
      不做「儲存」按鈕，編輯區沒有送出的概念，每個動作都是即時的。
-     草稿初始值用**有效品名**（可能來自 foods），所以「打開沒改就關掉」要靠下面那個
-     相等比對擋掉，否則會把 foods 的品名白白複製進 name 快照欄、無謂地讓它脫鉤。 */
+     品名不能改（地基重做段 1，v2.179）：一樣東西一個名字，叫法由記一筆背景學；舊紀錄的品名照樣顯示。 */
   const [detail, setDetail] = useState({
-    name,
     kcal: String(num(row.kcal)),
     protein: String(num(row.protein)),
     fat: String(num(row.fat)),
     carb: String(num(row.carb)),
   })
-
-  /* 播報與「還原」的參照點一律是 **foods 的品名**，不是 `name` prop：後者是有效品名
-     （`row.name ?? foods.name`），改名成功後父層會把它換成新快照，於是「改名 → 再清空」
-     這條路徑上唸出來的會是剛剛被清掉的那個名字（review 抓到）。 */
-  const foodsName = row.foods?.name ?? null
-
-  async function commitName(raw: string) {
-    /* 打進來的字若正好等於 foods 的品名，語意就是「沿用食品庫」＝ null，與清空同一件事。
-       這一步把三條路徑（沒改、清空、打回原名）收斂成同一個值，下面才有辦法用一次相等
-       比對擋掉全部的 no-op：草稿預填的是有效品名，少了這層正規化，一筆從沒改過名的列
-       只要被清空就會送出一個 `{ name: null }` 的空包彈（review 抓到）。 */
-    const trimmed = raw.trim()
-    const next = !trimmed || trimmed === foodsName ? null : trimmed
-    if (next === row.name) return
-    try {
-      await onDetail({ name: next })
-      setDetail((d) => ({ ...d, name: next ?? foodsName ?? '' }))
-      setSaid(next ? `品名已改為 ${next}` : `品名已還原成食品庫的 ${foodsName ?? '（食物已刪除）'}`)
-    } catch {
-      setDetail((d) => ({ ...d, name }))
-    }
-  }
 
   /* 本地驗證失敗（空白、負數、打錯字）**不走「存不進去」那條錯誤訊息**——那句是 PATCH
      失敗專用的，借來說「你打錯了」會讓兩種完全不同的狀況長得一樣。改成當場還原該欄並
@@ -228,7 +204,7 @@ export default function ItemEditor({
     }
   }
 
-  /* 點開只露常用的（v2.162，spec「記店家改版」D）：份量、刪除、份量微調那一行；餐別、品名、營養收成一行，點了才在原地展開。
+  /* 點開只露常用的（v2.162，spec「記店家改版」D）：份量、刪除、份量微調那一行；餐別、營養收成一行，點了才在原地展開。
      每次點開都收著（這個元件跟著點開掛載，初始值就是收著）。店家沒有入口：店家跟著記一筆勾的那一列，要換就刪掉重勾。 */
   const [moreOpen, setMoreOpen] = useState(false)
   const moreId = `${id}-more`
@@ -294,7 +270,7 @@ export default function ItemEditor({
         aria-controls={moreId}
         onClick={() => setMoreOpen((o) => !o)}
       >
-        <span className="ed-more-lb">改餐別、品名、營養</span>
+        <span className="ed-more-lb">改餐別、營養</span>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M9 6l6 6-6 6" />
         </svg>
@@ -315,21 +291,10 @@ export default function ItemEditor({
                 失敗時焦點就掉到 body 再也回不來（a11y 稽核抓到）；改用 busy 邏輯守衛。 */}
             <SegmentedControl label="餐別" items={MEALS} value={localMeal} onPick={(k) => void pickMeal(k)} />
           </div>
-          {/* 品名與營養值。欄位版型照新增食物表單（DESIGN.md「新增食物表單欄位」）：品名整行、
-              熱量整行、三大營養素三欄並排——同一組數字在兩個地方長得一樣，使用者不必重學。
-              店家不在這裡：通用食物的店家跟著記一筆勾的那一列（「紅萱波波 · 麻古」，spec「記店家改版」），有店家的食物店家是食品庫的屬性。 */}
+          {/* 營養值。欄位版型照新增食物表單（DESIGN.md「新增食物表單欄位」）：熱量整行、三大營養素三欄並排——
+              同一組數字在兩個地方長得一樣，使用者不必重學。品名、店家不在這裡：品名不能改（v2.179），
+              店家跟著記一筆勾的那一列（spec「記店家改版」），有店家的食物店家是食品庫的屬性。 */}
           <div className="ed-line ed-detail">
-            <div className="field-float">
-              <input
-                id={`${id}-name`}
-                type="text"
-                placeholder=" "
-                value={detail.name}
-                onChange={(e) => setDetail((d) => ({ ...d, name: e.target.value }))}
-                onBlur={(e) => void commitName(e.target.value)}
-              />
-              <label htmlFor={`${id}-name`}>品名</label>
-            </div>
             {macroField('kcal')}
             <div className="field-row">
               {macroField('protein')}

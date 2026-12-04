@@ -1,7 +1,7 @@
 /* 記一筆的「食品庫」頁（spec「記一筆重做：兩個情境」，v2.167，樣張 `_design-sample/logsheet-c5.html` 一、`logsheet-c3.html` 1-6）：
    工具列「食品庫」換到這一頁。可搜尋（同主畫面的比對：一張清單、完全符合排前面）、沒搜尋時照類型分組（組標小灰字）、＋ 加進這一餐；
    最上面「＋ 新增食物（自己填營養標示）」＝原本的新增食物表單；底部「加 N 樣，回到{餐別}」。
-   列跟主畫面「找東西的列」同一種（FindRow）；勾的是食物本身那一列（不記品名、店家）。這一樣已經在這一餐（從哪裡加、記成什麼都算）就是 ✓。 */
+   列跟主畫面「找東西的列」同一種（FindRow），搜尋同主畫面一樣東西一列（v2.179）；勾的是食物本身那一列（不記品名、店家）。這一樣已經在這一餐（從哪裡加、記成什麼都算）就是 ✓。 */
 import { useRef, useState, type ReactNode } from 'react'
 import { SheetGrabZone } from '@/components/SpringSheet'
 import type { Food } from '@/lib/api'
@@ -15,7 +15,9 @@ interface Props {
   mealLabel: string
   /** 已排好（吃得下的在前、再照品名）的使用中食物。 */
   foods: Food[]
-  /** 這一餐裡有哪些食物：決定 ＋ 還是 ✓（從搜尋加的、記了店名或代替品名的也算，不重複加）。 */
+  /** 舊紀錄自己的品名（logFind.recordNames）：搜尋時當那筆食物的叫法，跟主畫面一樣（「油雞腿飯」找得到燒臘油雞腿便當）。 */
+  oldNames: ReadonlyMap<number, readonly string[]>
+  /** 這一餐裡有哪些食物：決定 ＋ 還是 ✓（從搜尋加的、記了店名的、照搬舊紀錄品名的也算，不重複加）。 */
   inMealFoods: ReadonlySet<number>
   /** 這次進來加了幾樣（還在這一餐的）。 */
   added: number
@@ -26,20 +28,20 @@ interface Props {
 
 const groupOrder = (c: FoodCategory | null) => (c === null ? FOOD_CATEGORIES.length : FOOD_CATEGORIES.indexOf(c))
 
-export default function LogLibrary({ close, mealLabel, foods, inMealFoods, added, onToggle, onNewFood, onBack }: Props) {
+export default function LogLibrary({ close, mealLabel, foods, oldNames, inMealFoods, added, onToggle, onNewFood, onBack }: Props) {
   /* 框裡的字（受控）與拿去找的字分開：注音組字中不找，組字結束那一刻才補上（同主畫面的框） */
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
   const composingRef = useRef(false)
   const query = filter.trim()
-  const row = (f: Food, hits?: number[]) => (
+  const row = (f: Food, hits?: number[], aka?: string | null) => (
     <FindRow
       key={f.id}
       rowKey={`lib:${f.id}`}
       name={f.name}
       hits={hits}
       vendor={f.vendor}
-      sub={`蛋白 ${Math.round(Number(f.protein))}g`}
+      sub={`蛋白 ${Math.round(Number(f.protein))}g${aka ? ` · 也叫 ${aka}` : ''}`}
       kcal={Number(f.kcal)}
       added={inMealFoods.has(f.id)}
       onToggle={() => onToggle(f)}
@@ -47,9 +49,8 @@ export default function LogLibrary({ close, mealLabel, foods, inMealFoods, added
   )
   let body
   if (query) {
-    // 同名別名列（twin）代替食物自己那列；同一筆有好幾家同名別名時只列一次
-    const hits = searchFoods(foods, query).filter((h, i, all) => (h.alias === null || h.twin) && all.findIndex((o) => o.food.id === h.food.id && (o.alias === null || o.twin)) === i)
-    body = hits.length ? <ul className="find-list">{hits.map((h) => row(h.food, h.hits))}</ul> : <p className="find-empty">食品庫沒有對到「{query}」的</p>
+    const hits = searchFoods(foods, query, { names: oldNames })
+    body = hits.length ? <ul className="find-list">{hits.map((h) => row(h.food, h.hits, h.aka))}</ul> : <p className="find-empty">食品庫沒有對到「{query}」的</p>
   } else {
     const groups = new Map<FoodCategory | null, Food[]>()
     for (const f of foods) {

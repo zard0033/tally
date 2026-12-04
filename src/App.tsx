@@ -860,7 +860,7 @@ export default function App() {
     (id: number, meal: MealKey) => patchIntakeRow(id, { meal }, () => apiUpdateIntakeMeal(id, meal)),
     [patchIntakeRow],
   )
-  /* 品名／營養值的就地調整（去皮、少醬）。patch 直接就是要寫進那一列的形狀，
+  /* 營養值、份量微調的就地調整（去皮、少醬）。patch 直接就是要寫進那一列的形狀，
    * 所以本地套用與送出用同一個物件——不像 qty/meal 需要各自組。 */
   const handleUpdateIntakeDetail = useCallback(
     (id: number, patch: IntakeDetailPatch) => patchIntakeRow(id, patch, () => apiUpdateIntakeDetail(id, patch)),

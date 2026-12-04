@@ -69,7 +69,7 @@ test('按餐別分段控制器把午餐那筆改成晚餐：換區段、編輯�
   const lunchNode = page.locator('.node', { has: page.locator('.node-name', { hasText: '午餐' }) })
   await expect(lunchNode.locator(ROW)).toHaveCount(1)
 
-  // 餐別收在「改餐別、品名、營養」裡（v2.162）
+  // 餐別收在「改餐別、營養」裡（v2.162）
   await openEditMore(page, ROW)
   await page.locator(`${ROW} .seg button`, { hasText: '晚餐' }).click()
 

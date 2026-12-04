@@ -31,7 +31,7 @@ import { BLANK_FOOD_FORM, byFoodName, validateFoodForm, vendorOptionsOf, type Fo
 import { duplicateCheck, foodLabel, recencyRank } from '@/lib/foodMatch'
 import { byQuotaFit, overQuotaAmounts } from '@/lib/foodPicks'
 import { formatOverAria, formatOverDelta, macroExceeds, pickBarRight, roundTo1, rowOverage, sumIntake, type IntakeTotals } from '@/lib/formulas'
-import { foldKey, hasHalfQty, knownStores, lastSeenText, matchText, mergeResults, nameHistory, parseBox, searchFoods, storeHistory, stripQty, type BoxQuery } from '@/lib/logFind'
+import { foldKey, hasHalfQty, knownStores, parseBox, recordNames, searchFoods, storeFoodIds, stripQty, type BoxQuery } from '@/lib/logFind'
 import {
   adoptMods,
   aiLibItem,
@@ -94,7 +94,7 @@ export default function LogSheet(props: LogSheetProps) {
   const [foodForm, setFoodForm] = useState<FoodForm>(BLANK_FOOD_FORM)
   /** 辨識中鎖住關閉（關閉鈕＋下滑）——誤關的代價是那張照片白拍。 */
   const [scanBusy, setScanBusy] = useState(false)
-  /** 近 60 天的紀錄（由新到舊）：常吃、整組、你在那家記過的、搭配卡、同名挑最近記過的都看它。撈不到就是空的，那幾段不出、搜尋照常。 */
+  /** 近 60 天的紀錄（由新到舊）：常吃、整組、在那家記過的、舊紀錄的品名、搭配卡、同名挑最近記過的都看它。撈不到就是空的，那幾段不出、搜尋照常。 */
   const [hist, setHist] = useState<RecentIntakeRow[]>([])
   /** 紀錄撈到了沒：幫我想要分得出「還在讀／讀不到」跟「真的沒有吃過的整餐」。 */
   const [histState, setHistState] = useState<'loading' | 'done' | 'error'>('loading')
@@ -330,14 +330,13 @@ export default function LogSheet(props: LogSheetProps) {
     void runEstimate(next)
   }
 
-  /** AI 的列「食品庫有『X』N 卡　改用」：換成食品庫那一筆，照勾它的規則（叫法、代替、店家）。 */
+  /** AI 的列「食品庫有『X』N 卡　改用」：換成食品庫那一筆。店家照框裡打的；不寫品名、不學叫法——送去估的是一句話，不是它的名字（v2.179）。 */
   function adoptNear(id: string, foodId: number) {
     const it = items.find((x) => x.id === id)
     const f = libById.get(foodId)
     if (it?.kind !== 'draft' || !f) return
     // 份數照那一列（AI 回的「兩杯」，或使用者改過的）；條件照那一列現在選的，換成那一筆能用的（logMeal.adoptMods）
-    const found = foundItem(f, { name: f.name, vendor: f.vendor, alias: null }, { store: it.vendor, item: it.typed ?? it.draft.name, storeOnly: false })
-    const item = { ...found, qty: it.qty, qtyDraft: it.qtyDraft, mods: adoptMods(it.draft, f) }
+    const item = { ...libItem(f, { vendor: it.vendor, qty: it.qty, mods: adoptMods(it.draft, f) }), qtyDraft: it.qtyDraft }
     setItems((prev) => prev.map((x) => (x.id === id ? item : x)))
     setOpenId((o) => (o === id ? null : o))
     focusLater(headOf(item.id))
@@ -567,7 +566,7 @@ export default function LogSheet(props: LogSheetProps) {
     const parts = [r.qty !== 1 ? `×${r.qty}` : '', r.mods.length ? summaryOf(r.mods, r.food) : ''].filter(Boolean)
     return parts.length ? ` · 上次 ${parts.join(' ')}` : ''
   }
-  const recordRow = (r: RecordRow, sub: string, opts: { tag?: boolean; hits?: number[] } = {}) => {
+  const recordRow = (r: RecordRow, sub: string) => {
     const u = unitOf(r)
     const name = r.name ?? r.food.name
     return (
@@ -575,9 +574,7 @@ export default function LogSheet(props: LogSheetProps) {
         key={r.key}
         rowKey={r.key}
         name={name}
-        hits={opts.hits}
         vendor={r.vendor ?? r.food.vendor}
-        vendorTag={opts.tag}
         sub={sub}
         kcal={u.kcal}
         added={inMeal.has(r.key)}
@@ -594,45 +591,25 @@ export default function LogSheet(props: LogSheetProps) {
   /* 跟框有關的：打字時清單晚一拍跟上（useDeferredValue），框本身不卡 */
   const deferredQuery = useDeferredValue(filterQuery)
   const bq = useMemo(() => parseBox(deferredQuery, stores, notStore), [deferredQuery, stores, notStore])
+  /** 舊紀錄自己的品名（以前代替記的「油雞腿飯」）：搜尋時當那筆食物的叫法（v2.179） */
+  const oldNames = useMemo(() => recordNames(hist, (id) => libById.get(id)), [hist, libById])
   const found = useMemo(() => {
     if (!bq) return null
     /* 找的時候不看結尾的份量字（「麵線糊半碗」找麵線糊，v2.177）；送去 AI 估的照原字。
        打的剛好是某筆食物的全名（食品庫有「白飯一碗」）就照原字找，它才會排第一（review） */
     const findText = sortedFoods.some((f) => !f.archived && foldKey(f.name) === foldKey(bq.item)) ? bq.item : stripQty(bq.item)
-    const fo = (id: number) => libById.get(id)
-    const toRow = (h: { foodId: number; name: string | null; vendor: string | null; qty: number; mods: string[]; date: string | null }): RecordRow => {
-      const f = libById.get(h.foodId) as Food
-      const it = libItem(f, { name: h.name, vendor: h.vendor, qty: h.qty, mods: h.mods })
-      return { key: it.key, food: f, name: it.name, vendor: it.vendor, qty: it.qty, mods: it.mods, date: h.date }
-    }
-    /* 打店名：你在那家記過的（店名＋品名時只列品名對得到的），點了照上次那樣記 */
-    const storeRows = bq.store
-      ? storeHistory(hist, bq.store, fo)
-          .map((h) => ({ ...toRow(h), hits: bq.storeOnly ? undefined : matchText(findText, h.name ?? (fo(h.foodId)?.name ?? ''))?.hits }))
-          .filter((r) => bq.storeOnly || r.hits)
-      : []
-    const storeKeys = new Set(storeRows.map((r) => r.key))
-    /* 你記過的品名（代替記的「排骨飯」）：點了照上次那樣記；完全符合或整串出現的排最上面（logFind.mergeResults） */
-    const names = bq.storeOnly
-      ? []
-      : nameHistory(hist, findText, fo)
-          .map((h) => ({ ...toRow(h), hits: h.hits, kind: h.kind }))
-          .filter((r) => !storeKeys.has(r.key))
-    const taken = new Set([...storeKeys, ...names.map((r) => r.key)])
-    /* 食品庫：勾了要記成什麼（叫法、代替、店家）每一列算一次；也照上次的微調（v2.156「照上次」，同一樣最近一次按的） */
-    const foodHits = searchFoods(sortedFoods, findText)
-      .map((h) => {
-        const it = foundItem(h.food, h, bq)
-        // 同名別名列帶了店家、key 跟以前沒店家記的不同：照上次的微調退回食物本身那個 key
-        const prev = last.get(it.key) ?? (h.twin ? last.get(libItem(h.food, {}).key) : undefined)
-        return { h, kind: h.kind, prev, item: prev?.mods.length ? { ...it, mods: prev.mods } : it }
-      })
-      .filter((x) => !taken.has(x.item.key))
-    return { storeRows, merged: mergeResults(names, foodHits) }
-  }, [bq, hist, libById, sortedFoods, last])
+    /* 一樣東西一列（地基重做段 1，v2.179）：品名、叫法、舊紀錄的品名、店家怎麼對到都併成食物那一列；打店名時那家的東西排最前
+       （屬於那家、有那家的「店家 品名」別名、在那家記過的） */
+    const storeIds = bq.store ? storeFoodIds(hist, bq.store, (id) => libById.get(id)) : undefined
+    return searchFoods(sortedFoods, findText, { names: oldNames, store: bq.store, storeIds, storeOnly: bq.storeOnly }).map((h) => {
+      // 勾了要記成什麼（叫法、店家）每一列算一次；也照上次的微調（v2.156「照上次」）：這一樣（含框裡的店家）最近一次的，沒有就看食物本身那一樣的
+      const it = foundItem(h.food, h, bq)
+      const prev = last.get(it.key) ?? last.get(pickKey(h.food, null, null))
+      return { h, prev, item: prev?.mods.length ? { ...it, mods: prev.mods } : it }
+    })
+  }, [bq, hist, libById, sortedFoods, last, oldNames])
 
   const today = localDate()
-  const seenText = (date: string | null) => (date ? `上次 ${lastSeenText(date, today)}` : '')
   let listBody
   if (!bq || !found) {
     const comboLeft = combo ? combo.rows.filter((r) => !inMeal.has(r.key)) : []
@@ -667,43 +644,31 @@ export default function LogSheet(props: LogSheetProps) {
       </section>
     )
   } else {
-    const { storeRows, merged } = found
     listBody = (
       <section aria-label="搜尋結果">
-        {storeRows.length > 0 && (
-          <>
-            <h3 className="sect-lb">你在{bq.store}吃過的</h3>
-            <ul className="find-list">
-              {storeRows.map((r) => recordRow(r, [seenText(r.date), r.name ? `照${r.food.name}算` : ''].filter(Boolean).join(' · '), { tag: true, hits: r.hits }))}
-            </ul>
-          </>
-        )}
-        {merged.length > 0 && (
-          <>
-            {storeRows.length > 0 && <h3 className="sect-lb">其他對到的</h3>}
-            <ul className="find-list">
-              {merged.map((r) => {
-                if (r.src === 'name') return recordRow(r.hit, [seenText(r.hit.date), `照${r.hit.food.name}算`].filter(Boolean).join(' · '), { tag: true, hits: r.hit.hits })
-                const { h, prev, item } = r.hit
-                const u = unitOf({ food: h.food, mods: item.mods, qty: 1 })
-                const was = prev?.mods.length ? ` · 上次 ${summaryOf(prev.mods, h.food)}` : ''
-                return (
-                  <FindRow
-                    key={item.key}
-                    rowKey={item.key}
-                    name={h.name}
-                    hits={h.hits}
-                    vendor={h.vendor}
-                    sub={`蛋白 ${Math.round(u.protein)}g${was}`}
-                    kcal={u.kcal}
-                    added={inMeal.has(item.key)}
-                    over={overOf(u)}
-                    onToggle={() => toggleRow(item.key, () => ({ ...item, id: newItemId() }))}
-                  />
-                )
-              })}
-            </ul>
-          </>
+        {found.length > 0 && (
+          <ul className="find-list">
+            {found.map(({ h, prev, item }) => {
+              const u = unitOf({ food: h.food, mods: item.mods, qty: 1 })
+              const was = prev?.mods.length ? ` · 上次 ${summaryOf(prev.mods, h.food)}` : ''
+              // 靠叫法（含舊紀錄的品名）對到的：列上照樣是食物本身的名字，小字補「也叫 X」
+              const aka = h.aka ? ` · 也叫 ${h.aka}` : ''
+              return (
+                <FindRow
+                  key={item.key}
+                  rowKey={item.key}
+                  name={h.food.name}
+                  hits={h.hits}
+                  vendor={bq.store ? (h.atStore ? bq.store : null) : h.food.vendor}
+                  sub={`蛋白 ${Math.round(u.protein)}g${was}${aka}`}
+                  kcal={u.kcal}
+                  added={inMeal.has(item.key)}
+                  over={overOf(u)}
+                  onToggle={() => toggleRow(item.key, () => ({ ...item, id: newItemId() }))}
+                />
+              )
+            })}
+          </ul>
         )}
         {/* 永遠在最下面：送的是去掉店名的那段（spec AC 5）；按了才叫。整串只是店名時不出（「用 AI 估『全家』」沒有意義） */}
         {!bq.storeOnly && (
@@ -1053,6 +1018,7 @@ export default function LogSheet(props: LogSheetProps) {
             close={closeBtn}
             mealLabel={label || '記一筆'}
             foods={sortedFoods}
+            oldNames={oldNames}
             inMealFoods={inMealFoods}
             added={libAdded}
             onToggle={libToggle}

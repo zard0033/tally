@@ -1,6 +1,7 @@
 /* 記店家（v2.162，spec「記店家改版」，樣張 _design-sample/vendor-directions.html 甲、vendor-and-edit.html 問題二 D）。
-   v2.167（spec「記一筆重做」）起新的店家記在紀錄上（框裡打店名，見 log-sheet.spec.ts 故事二、三）；已經掛好的「店家 品名」別名照常：
-   別名列長得跟有店家的食物一樣、勾了寫品名＋店家、最近記過接回那一樣、今日頁點開只露常用的。各條都自己 openApp、不共用狀態。 */
+   v2.167（spec「記一筆重做」）起新的店家記在紀錄上（框裡打店名，見 log-sheet.spec.ts 故事二、三）。
+   v2.179（地基重做段 1）起「店家 品名」別名不再自己一列：搜尋併進食物那一列（小字「也叫」）、勾了不寫品名，
+   打了店名才記店家；最近記過的舊紀錄（帶品名店家）常吃照舊接回那一樣；今日頁點開只露常用的。各條都自己 openApp、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
 import { openApp } from './harness'
 import { FIX } from './fixtures'
@@ -45,43 +46,41 @@ const search = (page: Page, q: string) => page.fill('input[aria-label="找食物
 const listRow = (page: Page, name: string) =>
   page.locator('.find-row:not([data-key="combo"])', { has: page.locator('.fr-name', { hasText: new RegExp(`^${name.replace(/[()（）+＋]/g, '\\$&')}$`) }) })
 
-test('記一筆：搜「麻古」出「紅萱波波 · 麻古」一列（v2.162 的別名照常），勾了寫 name＋vendor、沒有店家欄（AC 1）', async ({ page }) => {
+test('記一筆：搜「麻古」出通用手搖飲一列、店家灰字「麻古」（v2.179 別名不再自己一列），勾了不寫品名、店家記麻古、沒有店家欄（AC 1）', async ({ page }) => {
   await openApp(page, {}, VFIX)
   await openMeal(page)
   await search(page, '麻古')
-  const row = listRow(page, '紅萱波波')
+  const row = listRow(page, TEA.name)
+  await expect(row).toHaveCount(1)
   await expect(row.locator('.fr-vd')).toHaveText('麻古')
-  // 通用食物自己那列不跟著冒出來
-  await expect(listRow(page, TEA.name)).toHaveCount(0)
+  await expect(listRow(page, '紅萱波波')).toHaveCount(0)
   await row.click()
   await expect(row).toHaveAttribute('aria-pressed', 'true')
   const picked = page.locator('.meal-rows > li').first()
-  await expect(picked.locator('.mr-nm')).toHaveText('紅萱波波麻古')
+  await expect(picked.locator('.mr-nm')).toHaveText(`${TEA.name}麻古`)
   await expect(page.getByRole('combobox', { name: '店家' }), '記一筆不該再有店家欄').toHaveCount(0)
   await page.locator('.pick-bar .pick-bar-btn').click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
-  expect((await intakeRows(page))[0]).toMatchObject({ food_id: 40, name: '紅萱波波', vendor: '麻古' })
+  expect((await intakeRows(page))[0]).toMatchObject({ food_id: 40, name: null, vendor: '麻古' })
 })
 
-test('記一筆：同一筆通用食物的兩個別名列都加，寫兩筆、各自品名店家與份量（AC 2）', async ({ page }) => {
+test('記一筆：同一筆通用食物的兩個「店家 品名」別名，搜哪個都是同一列（小字也叫那個品名段）；勾一次就是 ✓、不重複加，寫一筆不帶品名（v2.179）', async ({ page }) => {
   await openApp(page, {}, VFIX)
   await openMeal(page)
   await search(page, '紅萱')
-  await listRow(page, '紅萱波波').click()
+  const row = listRow(page, TEA.name)
+  await expect(row).toHaveCount(1)
+  await expect(row.locator('.fr-sub')).toContainText('也叫 紅萱波波')
+  await row.click()
   await search(page, '四季春')
-  await listRow(page, '四季春青茶（珍珠）').click()
-  const second = page.locator('.meal-rows > li').nth(1)
-  await second.locator('.mr-head').click()
-  // 份數在「1 份」那顆字裡（樣張乙）
-  await second.locator('.mt-tok[aria-label^="份量："]').click()
-  await second.getByRole('button', { name: /增加/ }).click()
+  await expect(row.locator('.fr-sub')).toContainText('也叫 四季春青茶（珍珠）')
+  await expect(row).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.meal-rows > li')).toHaveCount(1)
   await page.locator('.pick-bar .pick-bar-btn').click()
-  await expect.poll(async () => (await intakeRows(page)).length).toBe(2)
-  const rows = await intakeRows(page)
-  expect(rows.map((r) => [r.food_id, r.name, r.vendor, r.qty])).toEqual([
-    [40, '紅萱波波', '麻古', 1],
-    [40, '四季春青茶（珍珠）', '50嵐', 2],
-  ])
+  await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
+  const r = (await intakeRows(page))[0]
+  expect(r).toMatchObject({ food_id: 40, name: null })
+  expect(r).not.toHaveProperty('vendor')
 })
 
 test('記一筆：通用食物自己那列搜品名才出（v2.167 拿掉「通用（說不出哪家）」段），勾了不寫 name、vendor（AC 3）', async ({ page }) => {
@@ -132,7 +131,7 @@ test('記一筆：有店家的食物照舊——列上灰字是自己的店家�
   expect(r).not.toHaveProperty('vendor')
 })
 
-test('今日頁：別名列記的顯示品名＋店家；點開只露份量、刪除、微調與「改餐別、品名、營養」，點了才出欄位（AC 5）', async ({ page }) => {
+test('今日頁：舊紀錄自己的品名照樣顯示＋店家；點開只露份量、刪除、微調與「改餐別、營養」，點了才出欄位、沒有品名欄（AC 5、v2.179）', async ({ page }) => {
   await openApp(page, {}, VFIX)
   const ROW = '.item[data-row="401"]'
   await expect(page.locator(`${ROW} .nm`)).toHaveText('滷雞腿飯')
@@ -141,7 +140,7 @@ test('今日頁：別名列記的顯示品名＋店家；點開只露份量、�
   const ed = page.locator(`${ROW} .item-editor`)
   await expect(ed.locator('.ed-del')).toHaveCount(1)
   await expect(ed.locator('.pmods-sum')).toHaveText(/^正常飯量/)
-  const more = ed.getByRole('button', { name: /改餐別、品名、營養/ })
+  const more = ed.getByRole('button', { name: /改餐別、營養/ })
   await expect(more).toHaveAttribute('aria-expanded', 'false')
   await expect(more).toContainText('晚餐 · 885 卡')
   await expect(ed.locator('.seg button', { hasText: '早餐' })).toHaveCount(0)
@@ -150,6 +149,6 @@ test('今日頁：別名列記的顯示品名＋店家；點開只露份量、�
   await more.click()
   await expect(more).toHaveAttribute('aria-expanded', 'true')
   await expect(ed.getByRole('group', { name: '餐別' })).toBeVisible()
-  await expect(ed.getByLabel('品名')).toHaveValue('滷雞腿飯')
+  await expect(ed.getByLabel('品名')).toHaveCount(0)
   await expect(ed.getByLabel('熱量（卡）')).toHaveValue('885')
 })
