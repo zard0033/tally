@@ -7,6 +7,7 @@ import { aliasProblem, vendorAliases } from './listRows'
 import { categoryOf } from './categories'
 import { splitAlias } from './foodMatch'
 import { clampVendor } from './mealVendor'
+import { isModOnly } from './portionMods'
 
 /* ── 比對 ── */
 
@@ -125,8 +126,8 @@ export function parseBox(text: string, knownStores: readonly string[], notStore:
   // 整串只是份量（「10 顆」）不拆；整串剛好是記過的店名（含「的」的店名「阿嬤的店」）先認店名（review）
   if (isQtyOnly(t)) return { store: null, item: t, storeOnly: false }
   const split = splitAlias(t)
-  // 空白後整段只是份量（「麵線糊 半碗」）：不是「店名 品名」，整串是品名（v2.177 review）
-  const { vendor, item } = split.vendor && isQtyOnly(split.item) ? { vendor: null, item: t } : split
+  // 空白後整段只是份量（「麵線糊 半碗」）或點餐條件（「紅茶 半糖少冰」），或空白前只是條件（「去皮 雞腿便當」）（review）；前面是記過的店家照拆（「春水堂 珍珠」，review 第三輪）：不是「店名 品名」，整串是品名（v2.177 review）
+  const { vendor, item } = split.vendor && (isQtyOnly(split.item) || (!known(split.vendor) && (isModOnly(split.item) || isModOnly(split.vendor)))) ? { vendor: null, item: t } : split
   // 「春陽的冬瓜檸檬」：「的」前面是記過的店家才拆（「家裡煮的飯」「冰的紅茶」不是店，v2.177）
   if (!vendor && !known(t)) {
     for (let at = t.indexOf('的'); at > 0; at = t.indexOf('的', at + 1)) {
@@ -232,7 +233,7 @@ function bestText(item: string, texts: readonly string[]): { text: string; m: Te
  * 搜尋（地基重做段 1，v2.179）：一樣東西一列，列上是食物本身的名字。
  * - 品名、叫法（別名、「店家 品名」別名、舊紀錄的品名）、店家都比；排名取這筆所有對法裡最好的。
  * - 同級時品名先於叫法、叫法先於店家；只靠店家對到的不算完全符合（打「全家」不是在找叫全家的東西）。
- * - 打了店名：只列那家的東西；那家一樣都對不到才照一般搜尋。排序照對到的程度、再照傳進來的順序（呼叫端先排好吃得下的在前）。
+ * - 打了店名：只列那家的東西；那家一樣都對不到、或只對到兩個字，那家的排前面、再照一般搜尋。排序照對到的程度、再照傳進來的順序（呼叫端先排好吃得下的在前）。
  * - 最後照 dropStrayPairs 拿掉只對到兩個字、又跟整串對到的不同類的。
  * 封存的不列，除非紀錄指著它：在那家記過的照常比；只有舊紀錄品名的只比那些品名（不比它自己的品名、叫法、店家）。
  */
@@ -268,9 +269,12 @@ export function searchFoods<F extends FindFood>(foods: readonly F[], item: strin
   const sorted = out
     .sort((a, b) => Number(b.atStore) - Number(a.atStore) || RANK[a.kind] - RANK[b.kind] || a.order - b.order)
     .map(({ order: _order, ...h }) => h)
-  // 打了店名就只列那家的東西（使用者 2026-12-04）；那家一樣都對不到（第一次去、還沒記過這個）才照一般搜尋，挑一樣記成那家
+  // 打了店名就只列那家的東西（使用者 2026-12-04）；那家一樣都對不到（第一次去、還沒記過這個）才照一般搜尋，挑一樣記成那家。
+  // 那家的只對到兩個字（打「全家 雞腿便當」、全家只有烤雞腿）不算對到：那家的排前面、別家的照常列（review）
   const own = sorted.filter((h) => h.atStore)
-  return own.length ? own : dropStrayPairs(sorted)
+  // 只打店名、但那家一樣都沒對到（唯一的東西封存了、記過的食物刪了）：照一般搜尋，不要空清單（review）
+  if (own.length && (opts.storeOnly || own.some((h) => h.kind !== 'pair'))) return own
+  return [...own, ...dropStrayPairs(sorted.filter((h) => !h.atStore))]
 }
 
 /* ── 紀錄：在那家記過的、舊紀錄的品名 ── */

@@ -11,7 +11,7 @@ import { num } from './formulas'
 import { foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
 import { clampVendor } from './mealVendor'
 import type { MealKey } from './meals'
-import { applyMods, modsInText, normalizeMods, type Macros } from './portionMods'
+import { applyMods, modsInText, normalizeMods, type Group, type Macros } from './portionMods'
 import { normalizeQty } from './quantity'
 
 /** 這一餐用到的食物欄位（Food 的子集，測試不用造整筆）。 */
@@ -115,11 +115,21 @@ export function libItem(
  * - 店家：框裡有店名就記店名，沒有就不寫（顯示時退回食物本身的）。
  */
 export function foundItem(food: MealFood, row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): LibItem {
-  const typed = query && !query.storeOnly && row.via !== 'store' ? query.item : ''
+  const typed = typedOf(row, query)
   const learn = typed !== '' && !hasHalfQty(typed)
   // 打的字裡有這樣食物的條件字（「去皮雞腿便當」）就直接選好（使用者 2026-12-04）
-  const mods = typed ? modsInText(typed, food).mods : []
-  return libItem(food, { vendor: query?.store ?? null, alias: learn ? newAlias(food, typed) : null, mods })
+  return libItem(food, { vendor: query?.store ?? null, alias: learn ? newAlias(food, typed) : null, mods: typedMods(food, row, query).mods })
+}
+
+/** 勾這一列時算「打的字」的那段：整串只是店名、只靠店家對到的不算。 */
+const typedOf = (row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): string => (query && !query.storeOnly && row.via !== 'store' ? query.item : '')
+
+/** 打的條件字（同 foundItem 的規則）：mods＝直接選好的；clear＝打了「無糖」「大杯」的組，照上次的那一組不帶（使用者 2026-12-04） */
+export function typedMods(food: MealFood, row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): { mods: string[]; clear: Group[] } {
+  const typed = typedOf(row, query)
+  if (!typed) return { mods: [], clear: [] }
+  const { mods, clear } = modsInText(typed, food)
+  return { mods, clear }
 }
 
 /** 打的字要收成哪個叫法：先拿掉這樣食物適用的條件字（「去皮雞腿便當」是雞腿便當＋去皮，不是另一個名字，使用者 2026-12-04）；

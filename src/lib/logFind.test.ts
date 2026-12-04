@@ -1,6 +1,7 @@
 /* 記一筆的「找」（spec「記一筆重做：兩個情境」，v2.167）。 */
 import { describe, expect, it } from 'vitest'
 import { dropStrayPairs, foldKey, highlightRuns, knownStores, learnableAlias, matchText, parseBox, recordNames, relationOf, searchFoods, storeFoodIds, compareText, storePrefix, stripQty, type LogRecord, type MatchKind } from './logFind'
+import { stripModWords } from './portionMods'
 
 const f = (id: number, name: string, vendor: string | null = null, aliases: string[] = [], category: string | null = null) => ({ id, name, vendor, aliases, archived: false, category })
 const WINTER = f(1, '冬瓜檸檬', '清心', [], '飲料')
@@ -170,6 +171,41 @@ describe('打店名：只列那家的東西（地基重做段 1，v2.179；使�
     expect(only.map((x) => [x.food.id, x.via])).toEqual([[31, 'store'], [34, 'store'], [33, 'store']])
     // 不是只打店名：沒對到字的不列
     expect(searchFoods([STORE_EGG], '全家', { store: '全家', storeIds: new Set([34]) })).toEqual([])
+  })
+  it('那家的只對到兩個字（全家只有烤雞腿、打「雞腿便當」）不算對到：那家的排前面、別家的照常列（review）', () => {
+    const ROAST = f(35, '烤雞腿', '全家', [], '配菜')
+    const LEG = f(36, '雞腿便當', null, [], '便當')
+    const hits = searchFoods([LEG, ROAST], '雞腿便當', { store: '全家' })
+    expect(hits.map((x) => [x.food.id, x.kind, x.atStore])).toEqual([[35, 'pair', true], [36, 'exact', false]])
+    // 那家有整串對到的：照樣只列那家的
+    expect(searchFoods([LEG, ROAST], '烤雞腿', { store: '全家' }).map((x) => x.food.id)).toEqual([35])
+    // 整串只是店名：那家的照樣只列那家的（在那家記過、品名只對到兩個字的也是）
+    const MINE = f(38, '陽茶綠', null, [], '飲料')
+    const NAMESAKE = f(39, '春陽茶事特調', null, [], '飲料')
+    expect(searchFoods([NAMESAKE, MINE], '春陽茶事', { store: '春陽茶事', storeIds: new Set([38]), storeOnly: true }).map((x) => x.food.id)).toEqual([38])
+  })
+})
+
+describe('框裡空白後只有條件字（review）', () => {
+  it('「紅茶 半糖」「綠茶 去皮 少飯」不是「店名 品名」，整串是品名；「全家 紅茶」照樣拆', () => {
+    expect(parseBox('紅茶 半糖', [])).toEqual({ store: null, item: '紅茶 半糖', storeOnly: false })
+    expect(parseBox('便當 去皮 少飯', [])).toEqual({ store: null, item: '便當 去皮 少飯', storeOnly: false })
+    expect(parseBox('全家 紅茶', [])).toEqual({ store: '全家', item: '紅茶', storeOnly: false })
+  })
+  it('冰量、加配料跟在後面，或條件字放前面，也不是店名（review 第二輪）', () => {
+    for (const t of ['紅茶 半糖少冰', '紅茶 半糖 去冰', '綠茶 無糖 熱', '紅茶 半糖 加珍珠', '半糖 紅茶', '大杯 紅茶', '去皮 雞腿便當', '紅茶 半糖 完全去冰', '紅茶 半糖半冰'])
+      expect(parseBox(t, ['全家']), t).toEqual({ store: null, item: t, storeOnly: false })
+    // 前面是記過的店家照拆（「春水堂 珍珠」「鮮芋仙 仙草」：仙草、珍珠也是一樣東西，review 第三輪）
+    expect(parseBox('春水堂 珍珠', ['春水堂'])).toEqual({ store: '春水堂', item: '珍珠', storeOnly: false })
+    expect(parseBox('鮮芋仙 仙草', ['鮮芋仙'])).toEqual({ store: '鮮芋仙', item: '仙草', storeOnly: false })
+  })
+  it('只打店名、那家一樣都沒對到：照一般搜尋，不是空清單（review 第二輪）', () => {
+    // 「新店」是記過的店名，但那家的東西都不在了；品名含新店的照樣找得到
+    const foods = [f(41, '新店蜂蜜蛋糕', null, [], '點心')]
+    expect(searchFoods(foods, '新店', { store: '新店', storeIds: new Set(), storeOnly: true }).map((x) => x.food.id)).toEqual([41])
+  })
+  it('「拉麵少辣」拿掉條件字後還找得到拉麵（麵少後面接口味不算條件字）', () => {
+    expect(searchFoods([f(37, '拉麵', null, [], '麵食')], stripModWords('拉麵少辣')).map((x) => x.food.id)).toEqual([37])
   })
 })
 

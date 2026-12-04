@@ -117,6 +117,42 @@ test('記一筆：最近記過「滷雞腿飯 · 日光食堂」→ 常吃出的
   const generic = page.locator('.meal-rows > li').first()
   await generic.locator('.mr-head').click()
   await expect(generic.locator('.mt-tok[aria-label^="飯量："]')).toHaveText('正常飯量')
+  // 打了店名：已加只看記成那家的那一樣（通用的那一樣在這一餐不算），按了另加一樣記成日光食堂（review）
+  await search(page, '日光食堂 滷雞腿便當')
+  await expect(listRow(page, BENTO.name)).toHaveAttribute('aria-pressed', 'false')
+  await listRow(page, BENTO.name).click()
+  await expect(listRow(page, BENTO.name)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.meal-rows > li')).toHaveCount(2)
+  await expect(page.locator('.meal-rows > li').nth(1).locator('.mr-nm')).toContainText('日光食堂')
+})
+
+test('記一筆：打的條件字那一組照打的、其餘照上次，小字分開寫；打「無糖」那一組不照上次（review）', async ({ page }) => {
+  const GREEN = { id: 42, name: '綠茶', vendor: null, kcal: 0, protein: 0, fat: 0, carb: 0, category: '飲料', category_manual: false, verified: true, aliases: [] }
+  const fix = {
+    ...VFIX,
+    foods: [...VFIX.foods, GREEN],
+    history: [
+      { meal: 'lunch', food_id: 41, qty: 1, mods: ['rice:half'], name: null, vendor: null },
+      { meal: 'lunch', food_id: 42, qty: 1, mods: ['cup:m', 'sweet:half'], name: null, vendor: null },
+      ...VFIX.history,
+    ],
+  } as unknown as typeof FIX
+  await openApp(page, {}, fix)
+  await openMeal(page)
+  await search(page, '去皮滷雞腿便當')
+  await expect(listRow(page, BENTO.name).locator('.fr-sub')).toContainText('去皮 · 上次 半飯')
+  await listRow(page, BENTO.name).click()
+  const bento = page.locator('.meal-rows > li').first()
+  await bento.locator('.mr-head').click()
+  await expect(bento.locator('.mt-tok[data-group="rice"]')).toHaveText('半飯')
+  await expect(bento.locator('.mt-tok[data-group="skin"]')).toHaveText('去皮')
+  await search(page, '綠茶無糖')
+  await expect(listRow(page, GREEN.name).locator('.fr-sub')).toContainText('無糖 · 上次 中杯')
+  await listRow(page, GREEN.name).click()
+  const tea = page.locator('.meal-rows > li').nth(1)
+  await tea.locator('.mr-head').click()
+  await expect(tea.locator('.mt-tok[data-group="cup"]')).toHaveText('中杯')
+  await expect(tea.locator('.mt-tok[data-group="sweet"]')).toHaveText('無糖')
 })
 
 test('記一筆：有店家的食物照舊——列上灰字是自己的店家，沒打店名就不寫 name、vendor；今日頁補店家第二行（AC 9）', async ({ page }) => {

@@ -120,27 +120,79 @@ export function groupsFor(f: ModTarget): Group[] {
 export const hasMods = (f: ModTarget): boolean => groupsFor(f).length > 0
 
 /* 打的字裡的條件字（使用者 2026-12-04：打「去皮雞腿便當」是雞腿便當＋去皮，不是它的另一個名字）。
-   只認杯型、甜度、飯量、麵量、去皮；配料與加主菜的名字本身是食材（「雞腿便當」含「雞腿」），不從字認。長的先比（「一分糖」先於「半糖」之類）。 */
-const TEXT_DEFS = DEFS.filter((d) => ['cup', 'sweet', 'rice', 'noodle', 'skin'].includes(d.group)).sort((a, b) => b.label.length - a.label.length)
+   只認杯型、甜度、飯量、麵量、去皮；配料與加主菜的名字本身是食材（「雞腿便當」含「雞腿」），不從字認。長的先比（「一分糖」先於「半糖」之類）。
+   code＝null 是「沒調」的字（無糖、大杯）：沒有代碼，打了＝那一組不照上次。
+   麵少、加麵會出現在別的詞裡（review）：「牛肉麵少辣」「牛肉麵少鹹」的麵少是品名的麵＋少什麼，只有後面沒接東西（或接一點、些）才算；
+   「牛肉麵麵少」「牛肉麵 麵少」不會混，後面接什麼都算。拿掉時品名的那個麵留著（「拉麵少」→「拉麵」），獨立的「麵少」整個拿掉。
+   「加麵筋」「加麵線」「少麵線」是別的東西。 */
+interface TextWord {
+  group: Group
+  code: string | null
+  label: string
+  re: RegExp
+  /** 拿掉時換成的字 */
+  keep: string | ((m: string, sp?: string) => string)
+}
+const plainRe = (label: string) => new RegExp(label, 'g')
+const TEXT_WORDS: TextWord[] = [
+  ...DEFS.filter((d) => ['cup', 'sweet', 'rice', 'noodle', 'skin'].includes(d.group)).map((d): TextWord =>
+    d.code === 'noodle:less'
+      ? {
+          group: d.group, code: d.code, label: d.label,
+          // 麵麵少｜（開頭或空白）麵少｜品名的麵＋少、後面沒接東西；後面的一點、些一起拿（review 第三輪）
+          re: /麵麵少(?:一?點|一?些)?|(^|\s)麵少(?:一?點|一?些)?|麵少(?:一?點|一?些)?(?=$|[\s,，、。.!！()（）])/g,
+          keep: (m, sp) => (m.startsWith('麵麵') ? '麵' : sp !== undefined ? sp : '麵'),
+        }
+      : d.code === 'noodle:more'
+        ? { group: d.group, code: d.code, label: d.label, re: /加麵條?(?![筋線包茶])/g, keep: '' }
+        : { group: d.group, code: d.code, label: d.label, re: plainRe(d.label), keep: '' },
+  ),
+  ...([
+    { group: 'noodle', code: 'noodle:less', label: '少麵', re: /少麵(?:一?點|一?些)?(?![筋線包茶])/g, keep: '' },
+    { group: 'sweet', code: null, label: '無糖', re: plainRe('無糖'), keep: '' },
+    { group: 'cup', code: null, label: '大杯', re: plainRe('大杯'), keep: '' },
+  ] satisfies TextWord[]),
+].sort((a, b) => b.label.length - a.label.length)
+/** 冰量、溫度：沒有對應的微調，但也不是品名——找的時候、收叫法時都拿掉（「紅茶 半糖少冰」找紅茶，review） */
+const ICE_RE = /完全去冰|去冰|少冰|微冰|半冰|正常冰|常溫|溫熱/g
+/** 只用來判斷「整段都是點餐條件」：單字的冰、熱、溫，加配料（「紅茶 半糖 加珍珠」） */
+const ORDER_ONLY_RE = new RegExp(`[冰熱溫]|加?(?:${DEFS.filter((d) => d.group === 'top').map((d) => d.label).join('|')})`, 'g')
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim()
+const strip = (s: string, w: TextWord) => (typeof w.keep === 'string' ? s.replace(w.re, w.keep) : s.replace(w.re, (m, sp?: string) => (w.keep as (m: string, sp?: string) => string)(m, sp)))
+// search 不看 lastIndex（g 旗標的 test 會記上次的位置）
+const has = (s: string, w: TextWord) => s.search(w.re) !== -1
 
-/** 找東西時拿掉條件字（「去皮雞腿便當」找雞腿便當）；拿完是空的回原字。 */
+/** 找東西時拿掉條件字與冰量（「去皮雞腿便當」找雞腿便當、「綠茶無糖」找綠茶）；拿完是空的回原字。 */
 export function stripModWords(text: string): string {
-  const rest = tidy(TEXT_DEFS.reduce((s, d) => s.split(d.label).join(' '), text))
+  const rest = tidy(TEXT_WORDS.reduce(strip, text).replace(ICE_RE, ''))
   return rest || text
 }
 
-/** 打的字裡、這樣食物適用、它品名本身沒有的條件字 → 勾它時直接選好的條件；rest＝拿掉那些字後剩下的（收叫法用，可能是空字串）。 */
-export function modsInText(text: string, f: ModTarget): { mods: string[]; rest: string } {
-  const groups = groupsFor(f)
+/** 整段只有點餐條件（「半糖」「去皮 少飯」「半糖少冰」「半糖 加珍珠」）：框裡「紅茶 半糖」的半糖不是品名、紅茶也不是店名；
+ *  「去皮 雞腿便當」的去皮也不是店名。 */
+export function isModOnly(text: string): boolean {
+  return !!text.trim() && !TEXT_WORDS.reduce((s, w) => s.replace(w.re, ''), text).replace(ICE_RE, '').replace(ORDER_ONLY_RE, '').replace(/\s+/g, '')
+}
+
+/** 打的字裡、這樣食物適用的條件字 → 勾它時直接選好的條件；clear＝打了「無糖」「大杯」的組（不照上次）；
+ *  rest＝拿掉條件字、冰量後剩下的（收叫法用，可能是空字串）。
+ *  品名本身寫了某一組的調整（「綠茶半糖」的半糖）那一組不從打的字認、但字照樣拿掉（不收成叫法）；
+ *  品名裡的「無糖」「大杯」就是沒調的基準，照常認（「無糖豆漿」打「豆漿半糖」＝半糖，review）。 */
+export function modsInText(text: string, f: ModTarget): { mods: string[]; clear: Group[]; rest: string } {
+  const groups = groupsFor(f).filter((g) => !TEXT_WORDS.some((w) => w.group === g && w.code && has(f.name, w)))
   let rest = text
   const codes: string[] = []
-  for (const d of TEXT_DEFS) {
-    if (!groups.includes(d.group) || f.name.includes(d.label) || !rest.includes(d.label)) continue
-    codes.push(d.code)
-    rest = rest.split(d.label).join(' ')
+  const clear: Group[] = []
+  for (const w of TEXT_WORDS) {
+    if (!has(rest, w)) continue
+    // 不適用的組（雞胸沒有皮可去）不選，但字照樣拿掉：條件字一律不收成叫法（review 第三輪）
+    if (groups.includes(w.group)) {
+      if (w.code) codes.push(w.code)
+      else if (!clear.includes(w.group)) clear.push(w.group)
+    }
+    rest = strip(rest, w)
   }
-  return { mods: normalizeMods(codes, f), rest: tidy(rest) }
+  return { mods: normalizeMods(codes, f), clear, rest: tidy(rest.replace(ICE_RE, '')) }
 }
 
 /** 各組的選項（給畫面排鈕）。 */

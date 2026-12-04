@@ -49,6 +49,7 @@ import {
   perServing,
   pickKey,
   savePlan,
+  typedMods,
   unsettled,
   wantsPair,
   type DraftItem,
@@ -60,7 +61,7 @@ import {
 } from '@/lib/logMeal'
 import { bestNeed, helpCandidates, mealCombos, otherMealAnchors, rankBest, rankTreat, rankVariety, TREAT_PROMPT_MIN, weekExtra, weekSlack, type Combo, type MealAnchor, type WeekRoom } from '@/lib/helpPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
-import { normalizeMods, stripModWords, summaryOf } from '@/lib/portionMods'
+import { modTokens, normalizeMods, pickInGroup, sameInGroup, stripModWords, summaryOf, type Group } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
 import { weekBudget } from '@/lib/weekBudget'
 import FindRow from './FindRow'
@@ -230,8 +231,14 @@ export default function LogSheet(props: LogSheetProps) {
   const removeKey = (key: string) => setItems((prev) => prev.filter((i) => !(i.kind === 'lib' && i.key === key)))
   /** 找東西的列：沒在這一餐＝加（make 才組那一樣，叫法、店家照當下的框），已經在＝拿掉。 */
   const toggleRow = (key: string, make: () => LibItem) => (inMeal.has(key) ? removeKey(key) : add(make()))
-  /** 搜尋結果一樣東西一列：這一餐已經有這樣（不管從哪加的、記成哪家）就算加了，再按＝拿掉（使用者 2026-12-04） */
-  const removeFood = (foodId: number) => setItems((prev) => prev.filter((i) => !(i.kind === 'lib' && i.foodId === foodId)))
+  /** 搜尋結果一樣東西一列：這一餐已經有這樣（不管從哪加的、記成哪家）就算加了，再按＝拿掉（使用者 2026-12-04）。
+   *  跟 removeItem 一樣收掉拿掉那幾列的展開與修正狀態（review） */
+  function removeFood(foodId: number) {
+    const ids = new Set(items.flatMap((i) => (i.kind === 'lib' && i.foodId === foodId ? [i.id] : [])))
+    setItems((prev) => prev.filter((x) => !ids.has(x.id)))
+    setOpenId((o) => (o !== null && ids.has(o) ? null : o))
+    setFixes((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.has(id))))
+  }
 
   function removeItem(id: string) {
     const i = items.findIndex((x) => x.id === id)
@@ -600,17 +607,32 @@ export default function LogSheet(props: LogSheetProps) {
     /* 找的時候不看結尾的份量字（「麵線糊半碗」找麵線糊，v2.177）；送去 AI 估的照原字。
        打的剛好是某筆食物的全名（食品庫有「白飯一碗」）就照原字找，它才會排第一（review）。
        條件字也不看（「去皮雞腿便當」找雞腿便當，勾了直接選好去皮；使用者 2026-12-04） */
-    const findText = sortedFoods.some((f) => !f.archived && foldKey(f.name) === foldKey(bq.item)) ? bq.item : stripModWords(stripQty(bq.item))
+    const full = (s: string) => sortedFoods.some((f) => !f.archived && foldKey(f.name) === foldKey(s))
+    // 份量字在條件字前後都可能（「紅茶半糖兩杯」「兩杯半糖」）：條件字拿掉前後各拿一次
+    // 原字就有品名含它的（食品庫有「義美無糖豆漿」，打「無糖豆漿」）照原字找：無糖是那樣東西的一部分，拿掉會讓有糖的排前面（review）
+    const named = (s: string) => sortedFoods.some((f) => !f.archived && foldKey(f.name).includes(foldKey(s)))
+    const bare = stripQty(bq.item)
+    const findText = full(bq.item) ? bq.item : full(bare) || named(bare) ? bare : stripQty(stripModWords(bare))
     /* 一樣東西一列（地基重做段 1，v2.179）：品名、叫法、舊紀錄的品名、店家怎麼對到都併成食物那一列；打店名時那家的東西排最前
        （屬於那家、有那家的「店家 品名」別名、在那家記過的） */
     const storeIds = bq.store ? storeFoodIds(hist, bq.store, (id) => libById.get(id)) : undefined
     return searchFoods(sortedFoods, findText, { names: oldNames, store: bq.store, storeIds, storeOnly: bq.storeOnly }).map((h) => {
       // 勾了要記成什麼（叫法、店家、打的條件字）每一列算一次；也照上次的微調（v2.156「照上次」）：這一樣（含框裡的店家）最近一次的，沒有就看食物本身那一樣的。
-      // 打了條件字的那一組照打的（同組只留後面的），其餘照上次
+      // 打了條件字的那一組照打的（同組只留後面的），打了「無糖」「大杯」的那一組不照上次，其餘照上次
       const it = foundItem(h.food, h, bq)
+      const { clear } = typedMods(h.food, h, bq)
       const prev = last.get(it.key) ?? last.get(pickKey(h.food, null, null))
-      const mods = it.mods.length ? normalizeMods([...(prev?.mods ?? []), ...it.mods], h.food) : (prev?.mods ?? [])
-      return { h, prev, typed: it.mods.length > 0, item: { ...it, mods } }
+      const kept = clear.reduce((acc, g) => pickInGroup(acc, g, null, h.food), prev?.mods ?? [])
+      const mods = normalizeMods([...kept, ...it.mods], h.food)
+      /* 小字：打的條件（「去皮」「無糖」）跟照上次帶過來的其餘幾組分開寫（「去皮 · 上次 半飯」）；沒打照舊寫上次的 */
+      const tokens = modTokens(mods, h.food)
+      const typedGroup = (g: Group) => clear.includes(g) || !sameInGroup(it.mods, [], g)
+      const typedText = tokens.filter((t) => typedGroup(t.group)).map((t) => t.label).join('・')
+      const keptText = tokens.filter((t) => !typedGroup(t.group) && t.codes.length > 0).map((t) => t.label).join('・')
+      const was = typedText
+        ? ` · ${typedText}${keptText ? ` · 上次 ${keptText}` : ''}`
+        : prev?.mods.length ? ` · 上次 ${summaryOf(prev.mods, h.food)}` : ''
+      return { h, was, item: { ...it, mods } }
     })
   }, [bq, hist, libById, sortedFoods, last, oldNames])
 
@@ -653,12 +675,12 @@ export default function LogSheet(props: LogSheetProps) {
       <section aria-label="搜尋結果">
         {found.length > 0 && (
           <ul className="find-list">
-            {found.map(({ h, prev, typed, item }) => {
+            {found.map(({ h, was, item }) => {
               const u = unitOf({ food: h.food, mods: item.mods, qty: 1 })
-              // 打了條件字：小字寫勾了會記的條件（「去皮」）；沒打照舊寫上次的
-              const was = typed ? ` · ${summaryOf(item.mods, h.food)}` : prev?.mods.length ? ` · 上次 ${summaryOf(prev.mods, h.food)}` : ''
               // 靠叫法（含舊紀錄的品名）對到的：列上照樣是食物本身的名字，小字補「也叫 X」
               const aka = h.aka ? ` · 也叫 ${h.aka}` : ''
+              // 已加：打了店名只看記成那家的這一樣（別家的同一樣不算、不拿掉）；沒打店名＝這一餐有這樣食物就算（使用者 2026-12-04）
+              const added = bq.store ? inMeal.has(item.key) : inMealFoods.has(h.food.id)
               return (
                 <FindRow
                   key={item.key}
@@ -668,9 +690,9 @@ export default function LogSheet(props: LogSheetProps) {
                   vendor={bq.store ? (h.atStore ? bq.store : null) : h.food.vendor}
                   sub={`蛋白 ${Math.round(u.protein)}g${was}${aka}`}
                   kcal={u.kcal}
-                  added={inMealFoods.has(h.food.id)}
+                  added={added}
                   over={overOf(u)}
-                  onToggle={() => (inMealFoods.has(h.food.id) ? removeFood(h.food.id) : add({ ...item, id: newItemId() }))}
+                  onToggle={() => (bq.store ? toggleRow(item.key, () => ({ ...item, id: newItemId() })) : added ? removeFood(h.food.id) : add({ ...item, id: newItemId() }))}
                 />
               )
             })}

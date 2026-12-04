@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
 import { applyFix, draftFromTier, draftsFromItems, settleKcal, withDraftMods, withKcalInput } from './estimate'
 import { hasHalfQty, parseBox, searchFoods, type LogRecord } from './logFind'
-import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, libItem, pairCandidates, pickKey, savePlan, unsettled, wantsPair, type DraftItem, type MealItem } from './logMeal'
+import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, libItem, pairCandidates, pickKey, savePlan, typedMods, unsettled, wantsPair, type DraftItem, type MealItem } from './logMeal'
+import { modsInText } from './portionMods'
 
 const food = (id: number, name: string, kcal: number, category: string | null, vendor: string | null = null, aliases: string[] = []): Food => ({
   id, name, vendor, kcal, protein: kcal / 20, fat: 1, carb: 2, category, aliases, archived: false, category_manual: false, verified: true,
@@ -103,8 +104,30 @@ describe('勾了要記成什麼', () => {
     expect(foundItem(LEG, {}, q('雞腿便當少飯去皮')).mods).toEqual(['rice:less', 'skin:off'])
     const it1 = foundItem(WTEA, {}, q('冬瓜檸檬半糖'))
     expect([it1.mods, it1.alias]).toEqual([['sweet:half'], '冬瓜檸檬'])
-    // 這樣食物不適用的條件字不選、照原字學（雞胸沒有皮可去）
-    expect(foundItem(BOX, {}, q('去皮雞胸')).mods).toEqual([])
+    // 這樣食物不適用的條件字不選，但字照樣拿掉、不收成叫法（雞胸餐盒沒有皮可去，review 第三輪）
+    expect(modsInText('去皮雞胸', BOX)).toEqual({ mods: [], clear: [], rest: '雞胸' })
+    const it2 = foundItem(BOX, {}, q('去皮雞胸便當'))
+    expect([it2.mods, it2.alias]).toEqual([[], '雞胸便當'])
+  })
+  it('框裡「紅茶 半糖」：半糖是條件字不是品名、紅茶不是店名（review）', () => {
+    const BLACK = food(42, '紅茶', 100, '飲料')
+    const it0 = foundItem(BLACK, {}, q('紅茶 半糖'))
+    expect([it0.mods, it0.vendor, it0.alias]).toEqual([['sweet:half'], null, null])
+  })
+  it('條件字放前面、品名是無糖的（review 第二輪）：「去皮 雞腿便當」選好去皮、店家空；無糖豆漿打「豆漿半糖」＝半糖、不學叫法', () => {
+    const LEG2 = food(44, '雞腿便當', 800, '便當')
+    const a = foundItem(LEG2, {}, q('去皮 雞腿便當'))
+    expect([a.mods, a.vendor, a.alias]).toEqual([['skin:off'], null, null])
+    const b = foundItem(MILK, {}, q('豆漿半糖'))
+    expect([b.mods, b.alias]).toEqual([['sweet:half'], null])
+  })
+  it('打了無糖、大杯（沒調的字）：不學叫法、不選代碼，交給畫面把那一組的照上次拿掉（review）', () => {
+    const GREEN = food(43, '綠茶', 30, '飲料')
+    const it0 = foundItem(GREEN, {}, q('綠茶無糖'))
+    expect([it0.mods, it0.alias]).toEqual([[], null])
+    expect(typedMods(GREEN, {}, q('大杯綠茶半糖'))).toEqual({ mods: ['sweet:half'], clear: ['cup'] })
+    // 只靠店家對到、整串只是店名：打的字不算
+    expect(typedMods(GREEN, { via: 'store' }, q('無糖'))).toEqual({ mods: [], clear: [] })
   })
   it('只打店名（整串是店名）：店家照記，不學叫法', () => {
     const it4 = foundItem(MILK, {}, q('全家'))

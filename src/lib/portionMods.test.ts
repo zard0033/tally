@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiMarked, applyMods, modsInText, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
+import { aiMarked, applyMods, isModOnly, modsInText, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
 
 const drink = { name: '手搖飲（無糖純茶＋珍珠，大杯）', category: '飲料' }
 const pearlTea = { kcal: 165, protein: 0, fat: 0, carb: 41 }
@@ -306,9 +306,81 @@ describe('打的字裡的條件字（使用者 2026-12-04）', () => {
   })
   it('modsInText：只選這樣食物適用、它品名本身沒有的', () => {
     const leg: ModTarget = { name: '雞腿便當', category: '便當' }
-    expect(modsInText('去皮雞腿便當', leg)).toEqual({ mods: ['skin:off'], rest: '雞腿便當' })
-    expect(modsInText('去皮雞腿便當', { name: '去皮雞腿便當', category: '便當' })).toEqual({ mods: [], rest: '去皮雞腿便當' })
-    expect(modsInText('去皮雞胸', { name: '雞胸', category: '便當' })).toEqual({ mods: [], rest: '去皮雞胸' })
-    expect(modsInText('紅茶 半糖', { name: '紅茶', category: '飲料' })).toEqual({ mods: ['sweet:half'], rest: '紅茶' })
+    expect(modsInText('去皮雞腿便當', leg)).toEqual({ mods: ['skin:off'], clear: [], rest: '雞腿便當' })
+    expect(modsInText('去皮雞腿便當', { name: '去皮雞腿便當', category: '便當' })).toEqual({ mods: [], clear: [], rest: '雞腿便當' })
+    expect(modsInText('去皮雞胸', { name: '雞胸', category: '便當' })).toEqual({ mods: [], clear: [], rest: '雞胸' })
+    expect(modsInText('紅茶 半糖', { name: '紅茶', category: '飲料' })).toEqual({ mods: ['sweet:half'], clear: [], rest: '紅茶' })
+  })
+  it('麵少、加麵只認單獨的：「牛肉麵少辣」「拉麵少蔥」「加麵筋」不算；拿掉麵少留「麵」（review）', () => {
+    const beef: ModTarget = { name: '牛肉麵', category: '麵食' }
+    expect(modsInText('牛肉麵少辣', beef).mods).toEqual([])
+    expect(modsInText('牛肉麵少辣', beef).rest).toBe('牛肉麵少辣')
+    expect(modsInText('拉麵少蔥', { name: '拉麵', category: '麵食' }).mods).toEqual([])
+    expect(modsInText('牛肉麵少', beef)).toEqual({ mods: ['noodle:less'], clear: [], rest: '牛肉麵' })
+    expect(modsInText('牛肉麵麵少', beef)).toEqual({ mods: ['noodle:less'], clear: [], rest: '牛肉麵' })
+    expect(modsInText('牛肉麵加麵', beef).mods).toEqual(['noodle:more'])
+    expect(modsInText('牛肉麵加麵筋', beef).mods).toEqual([])
+    expect(stripModWords('拉麵少辣')).toBe('拉麵少辣')
+    expect(stripModWords('拉麵少')).toBe('拉麵')
+    expect(stripModWords('滷味加麵筋')).toBe('滷味加麵筋')
+  })
+  it('麵少：獨立的（開頭、空白後、麵麵少）整個拿掉、後面接什麼都算；品名的麵＋少只有後面沒接東西才算（review 第二輪）', () => {
+    const beef: ModTarget = { name: '牛肉麵', category: '麵食' }
+    expect(stripModWords('牛肉麵 麵少')).toBe('牛肉麵')
+    expect(stripModWords('牛肉麵 麵少 少辣')).toBe('牛肉麵 少辣')
+    expect(modsInText('牛肉麵 麵少', beef)).toEqual({ mods: ['noodle:less'], clear: [], rest: '牛肉麵' })
+    expect(modsInText('牛肉麵麵少菜多', beef).mods).toEqual(['noodle:less'])
+    expect(modsInText('牛肉麵 麵少辣', beef).mods).toEqual(['noodle:less'])
+    expect(modsInText('拉麵少一點', { name: '拉麵', category: '麵食' }).mods).toEqual(['noodle:less'])
+    for (const t of ['牛肉麵少鹹', '麻辣麵少麻', '乾麵少汁', '陽春麵少許蔥']) expect(modsInText(t, beef), t).toEqual({ mods: [], clear: [], rest: t })
+    // 少麵＝麵少；少麵線不是
+    expect(modsInText('牛肉麵少麵', beef)).toEqual({ mods: ['noodle:less'], clear: [], rest: '牛肉麵' })
+    expect(modsInText('大腸少麵線', beef).mods).toEqual([])
+    expect(modsInText('牛肉麵加麵條', beef)).toEqual({ mods: ['noodle:more'], clear: [], rest: '牛肉麵' })
+    // 後面的一點、些一起拿（review 第三輪）
+    for (const t of ['牛肉麵麵少一點', '牛肉麵 少麵一點', '牛肉麵少些', '牛肉麵 麵少一些']) expect(modsInText(t, beef), t).toEqual({ mods: ['noodle:less'], clear: [], rest: '牛肉麵' })
+    expect(stripModWords('意麵少些')).toBe('意麵')
+    // 品名括號裡寫了麵少：那組不認（不會再少一次）
+    expect(modsInText('牛肉麵麵少', { name: '牛肉麵(麵少)', category: '麵食' }).mods).toEqual([])
+  })
+  it('冰量、溫度不是品名：找的字、收叫法都拿掉（review 第二輪）', () => {
+    expect(stripModWords('紅茶 半糖少冰')).toBe('紅茶')
+    expect(stripModWords('綠茶去冰')).toBe('綠茶')
+    expect(stripModWords('紅茶半糖完全去冰')).toBe('紅茶')
+    expect(stripModWords('紅茶半糖半冰')).toBe('紅茶')
+    expect(modsInText('紅茶半糖去冰', { name: '紅茶', category: '飲料' })).toEqual({ mods: ['sweet:half'], clear: [], rest: '紅茶' })
+  })
+  it('無糖、大杯是沒調的字：認成 clear（那一組不照上次），也從找的字、剩下的字拿掉（review）', () => {
+    const green: ModTarget = { name: '綠茶', category: '飲料' }
+    expect(modsInText('綠茶無糖', green)).toEqual({ mods: [], clear: ['sweet'], rest: '綠茶' })
+    expect(modsInText('大杯綠茶半糖', green)).toEqual({ mods: ['sweet:half'], clear: ['cup'], rest: '綠茶' })
+    expect(stripModWords('綠茶無糖')).toBe('綠茶')
+    expect(stripModWords('大杯紅茶')).toBe('紅茶')
+    // 不適用的組不選（便當沒有甜度），字照樣拿掉
+    expect(modsInText('無糖便當', { name: '雞腿便當', category: '便當' })).toEqual({ mods: [], clear: [], rest: '便當' })
+  })
+  it('品名本身寫了某一組的調整（綠茶半糖），那組不從打的字認、字照樣拿掉不收成叫法；品名裡的無糖、大杯是基準，照常認（review）', () => {
+    expect(modsInText('綠茶微糖', { name: '綠茶半糖', category: '飲料' })).toEqual({ mods: [], clear: [], rest: '綠茶' })
+    expect(modsInText('豆漿半糖', { name: '無糖豆漿', category: '飲料' })).toEqual({ mods: ['sweet:half'], clear: [], rest: '豆漿' })
+    expect(modsInText('純茶半糖', drink)).toEqual({ mods: ['sweet:half'], clear: [], rest: '純茶' })
+    expect(modsInText('大杯拿鐵中杯', { name: '大杯拿鐵', category: '飲料' }).mods).toEqual(['cup:m'])
+    // 別組照認
+    expect(modsInText('綠茶半糖中杯', { name: '綠茶半糖', category: '飲料' }).mods).toEqual(['cup:m'])
+  })
+  it('拿掉的字不留空白：「冬瓜半糖檸檬」→「冬瓜檸檬」（review）', () => {
+    expect(modsInText('冬瓜半糖檸檬', { name: '冬瓜茶', category: '飲料' }).rest).toBe('冬瓜檸檬')
+    expect(stripModWords('冬瓜半糖檸檬')).toBe('冬瓜檸檬')
+  })
+  it('isModOnly：整串只有條件字（含無糖、大杯、麵少）', () => {
+    expect(isModOnly('半糖')).toBe(true)
+    expect(isModOnly('去皮 少飯')).toBe(true)
+    expect(isModOnly('無糖')).toBe(true)
+    expect(isModOnly('麵少')).toBe(true)
+    expect(isModOnly('紅茶')).toBe(false)
+    expect(isModOnly('拉麵少')).toBe(false)
+    // 冰量、溫度、加配料也算點餐條件（review 第二輪）
+    for (const t of ['半糖少冰', '半糖 去冰', '無糖 熱', '半糖 加珍珠', '去皮']) expect(isModOnly(t), t).toBe(true)
+    for (const t of ['熱狗', '冰淇淋', '珍珠奶茶']) expect(isModOnly(t), t).toBe(false)
+    expect(isModOnly('')).toBe(false)
   })
 })

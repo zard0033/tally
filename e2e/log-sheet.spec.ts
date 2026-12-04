@@ -188,6 +188,8 @@ test('故事二：打「全家 茶葉蛋」勾茶葉蛋 → 紀錄店家＝全�
   await expect.poll(async () => (await intakeRows(page)).map((r) => r.vendor)).toEqual(['全家', '7-11'])
   await reopen(page)
   await box(page).fill('711')
+  // 先等清單換成只有 7-11 那家：剛打完那一刻還是常吃（全家、7-11 各一顆茶葉蛋），直接取文字會撞 strict mode 不重試
+  await expect(findRow(page, '茶葉蛋')).toHaveCount(1)
   await expect(findRow(page, '茶葉蛋').locator('.fr-vd')).toHaveText('7-11')
   // 食品庫始終只有一筆茶葉蛋：沒有新建、沒有改
   expect(await writes(page, 'foods')).toEqual([])
@@ -253,16 +255,31 @@ test('舊紀錄的品名（以前代替記的「排骨飯」）併進食物那�
   await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['排骨飯'] }])
 })
 
-test('框裡第一段被當成店名時，框下看得到「在 大杯 買」；按掉（不是店名）就整串當品名，勾拿鐵不記店家大杯、也不學「大杯 拿鐵」這個叫法（含空白會變成「店家 品名」別名，v2.179 review）', async ({ page }) => {
+test('框裡第一段被當成店名時，框下看得到「在 早上 買」；按掉（不是店名）就整串當品名，勾拿鐵不記店家、也不學「早上 拿鐵」這個叫法（含空白會變成「店家 品名」別名，v2.179 review）', async ({ page }) => {
+  await open(page)
+  await box(page).fill('早上 拿鐵')
+  const chip = sheet(page).locator('.store-chip')
+  await expect(chip).toContainText('在 早上 買')
+  await expect(aiBtn(page)).toHaveText('用 AI 估「拿鐵」')
+  await chip.getByRole('button', { name: '不是店名：早上' }).click()
+  await expect(chip).toHaveCount(0)
+  await expect(aiBtn(page)).toHaveText('用 AI 估「早上 拿鐵」')
+  await expect(box(page)).toBeFocused()
+  await findRow(page, /^拿鐵/).click()
+  await addBtn(page).click()
+  const [row] = await intakeRows(page)
+  expect(row.food_id).toBe(18)
+  expect(row).not.toHaveProperty('vendor')
+  // 叫法在加入成功後才送：等 sheet 收起（加入成功）再看
+  await expect(sheet(page)).toHaveCount(0)
+  expect(await writes(page, 'foods', 'PATCH')).toEqual([])
+})
+
+test('條件字放前面（「大杯 拿鐵」）不當店名：框下沒有「在 大杯 買」，整串是品名；勾拿鐵不記店家、不學叫法（review 第二輪）', async ({ page }) => {
   await open(page)
   await box(page).fill('大杯 拿鐵')
-  const chip = sheet(page).locator('.store-chip')
-  await expect(chip).toContainText('在 大杯 買')
-  await expect(aiBtn(page)).toHaveText('用 AI 估「拿鐵」')
-  await chip.getByRole('button', { name: '不是店名：大杯' }).click()
-  await expect(chip).toHaveCount(0)
   await expect(aiBtn(page)).toHaveText('用 AI 估「大杯 拿鐵」')
-  await expect(box(page)).toBeFocused()
+  await expect(sheet(page).locator('.store-chip')).toHaveCount(0)
   await findRow(page, /^拿鐵/).click()
   await addBtn(page).click()
   const [row] = await intakeRows(page)
@@ -338,15 +355,16 @@ test('按「用 AI 估」才送、送的是去掉店名的那段；估好那一�
 test('AI 估：食品庫已有同名的不另建，照 AI 數字記、打的叫法加到那一筆（AC 5）', async ({ page }) => {
   await open(page)
   // 食品庫的冬瓜檸檬是清心的、這次沒打店名：AI 回的同名不自動換（v2.154 H1），存的時候照同名不另建
+  // （打的字不用「大杯」：大杯是沒調的條件字，收叫法前會拿掉，使用者 2026-12-04）
   await setEstimate(page, { mode: 'ok', body: est('冬瓜檸檬', 200) })
-  await box(page).fill('冬瓜檸檬大杯')
+  await box(page).fill('冬瓜檸檬特調')
   await aiBtn(page).click()
   await expect(meal(page).first().locator('.mr-sub')).toHaveText('AI 估 160–240 · 蛋白 0g')
   await expect(meal(page).first().locator('.mr-near')).toContainText('食品庫有「清心 冬瓜檸檬」170 卡')
   await addBtn(page).click()
   await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.kcal])).toEqual([[21, 200]])
   expect(await writes(page, 'foods')).toEqual([])
-  await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['冬瓜檸檬大杯'] }])
+  await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['冬瓜檸檬特調'] }])
 })
 
 test('估不出來：那列寫原因＋重試；加入停用、底部寫「還有 1 樣沒估好」；重試成功就能加入（AC 6）', async ({ page }) => {
@@ -507,11 +525,18 @@ test('一樣東西一列（v2.179，真機截圖）：搜「油雞腿」燒臘�
   await expect(sheet(page).locator('.find-row')).toHaveCount(1)
   // 這一餐已經有滷雞腿便當（記成日光食堂），再搜不帶店名的「滷雞腿」那一列也是已加（一樣東西一列，使用者 2026-12-04）
   await sheet(page).locator('.find-row').first().click()
+  // 打了別家的店名：只看記成那家的這一樣，還沒加；按了另加一樣記成那家（review）
+  await box(page).fill('楓之味食堂 滷雞腿')
+  await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'false')
+  await findRow(page, '滷雞腿便當').click()
+  await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'true')
+  await expect(sheet(page).locator('.meal-rows > li')).toHaveCount(2)
   await box(page).fill('滷雞腿')
   await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'true')
-  // 再按一次＝拿掉（記成日光食堂的那一樣也一起拿掉）
+  // 不帶店名再按一次＝拿掉（記成日光食堂、楓之味食堂的都一起拿掉）
   await findRow(page, '滷雞腿便當').click()
   await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'false')
+  await expect(sheet(page).locator('.meal-rows > li')).toHaveCount(0)
 })
 
 test('搭配卡：這一餐有正餐類、沒有飲料時出，列一起吃過、放得進剩下額度的飲料點心；加了飲料後不出（AC 10）', async ({ page }) => {
