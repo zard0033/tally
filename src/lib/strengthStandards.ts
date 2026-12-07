@@ -1,7 +1,7 @@
 /* Strength Level 初學者 1RM 對照表（spec.md「重量建議：沒做過的動作給起點」）。由 .omc/research/strength-level-beginner.json 產生，
    抓取日 2026-12-07；每列的出處是 https://strengthlevel.com/strength-standards/<slug>/kg 的「By Bodyweight」表 Beginner 欄（kg，網站原值）。
    **使用者自報、未實測**（社群記錄，不是實驗室量的）；器械列各家阻力比不同，只能當粗估。
-   男表體重 50–140 kg、女表 40–120 kg，都是每 5 kg 一列。perHand＝網站寫「啞鈴重量是單支」，數字是每手。
+   男表體重 50–140 kg、女表 40–120 kg，都是每 5 kg 一列。perHand＝網站寫「啞鈴重量是單支」，數字是每手（高腳杯深蹲是一顆兩手捧，不標）。
    槓鈴列含 20 kg 空槓。沒對到的動作（含使用者兩台機器混記的腿推舉、坐姿划船）不在表內，見 JSON 的 unmatched。 */
 
 export const MALE_BODYWEIGHTS: readonly number[] = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140]
@@ -62,7 +62,7 @@ export const BEGINNER_1RM: Readonly<Record<string, StrengthStandard>> = {
   'dumbbell-row': { slug: 'dumbbell-row', perHand: true, male: [8, 10, 12, 14, 16, 17, 19, 21, 23, 24, 26, 28, 29, 31, 32, 34, 35, 37, 38], female: [6, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 13, 14, 14] },
   'two-dumbbell-row': { slug: 'bent-over-dumbbell-row', perHand: true, male: [4, 6, 7, 8, 10, 11, 12, 14, 15, 16, 17, 19, 20, 21, 22, 23, 25, 26, 27], female: [4, 5, 6, 6, 7, 7, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11] },
   'dumbbell-shrug': { slug: 'dumbbell-shrug', perHand: true, male: [7, 8, 10, 12, 13, 15, 17, 18, 20, 21, 23, 24, 26, 27, 28, 30, 31, 32, 34], female: [4, 4, 5, 6, 6, 7, 8, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13] },
-  'goblet-squat': { slug: 'goblet-squat', perHand: true, male: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 23, 24, 25, 26], female: [9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 12, 13, 13, 13, 13] },
+  'goblet-squat': { slug: 'goblet-squat', male: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 23, 24, 25, 26], female: [9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 12, 13, 13, 13, 13] },
   'dumbbell-squat': { slug: 'dumbbell-squat', perHand: true, male: [6, 7, 8, 9, 10, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 19, 20, 21, 21], female: [5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9] },
   'dumbbell-lunge': { slug: 'dumbbell-lunge', perHand: true, male: [4, 5, 6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 14, 15, 16, 17, 17, 18, 19], female: [4, 4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9] },
   'dumbbell-split-squat': { slug: 'dumbbell-split-squat', perHand: true, male: [6, 7, 8, 9, 10, 11, 12, 13, 13, 14, 15, 16, 17, 17, 18, 19, 20, 20, 21], female: [6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9] },

@@ -49,7 +49,7 @@ schemaVersion: 1
 
 ## 歷次跑測紀錄
 
-2026-12-07 v2.181 沒做過的動作給起始重量（本機，未 push）：`--list` 715 條 29 檔。vitest 1533、lint、build 過；weight-suggest 12 過（改 2 條：沒做過的改斷言起點；新增 4 條：器械範圍與套用下限、當場修正、自建只給指引、沒填吃力程度提示）。`e2e:affected` 判 FULL（App.tsx）→ smoke 57 過 1 紅：`settings-nav`「三個入口都進得去」，偶發清單上、單跑過。mutation：vitest 三處（0.6 係數、四檔門檻、90 天窗口邊界）5 條紅；e2e 把體重門檻改成 9999（等於沒有身體資料）→ 起點 3 條紅、不靠身體資料的 2 條照綠。第一次 e2e mutation 寫成 `body={null}` 讓 `trainingBody` 變成沒用到、tsc 擋掉 build（webServer exit 2），不算數。
+2026-12-07 v2.181 沒做過的動作給起始重量（本機，未 push）：`--list` 715 條 29 檔。vitest 1533、lint、build 過；weight-suggest 12 過（改 2 條：沒做過的改斷言起點；新增 4 條：器械範圍與套用下限、當場修正、自建只給指引、沒填吃力程度提示）。`e2e:affected` 判 FULL（App.tsx）→ smoke 57 過 1 紅：`settings-nav`「三個入口都進得去」，偶發清單上、單跑過。mutation：vitest 三處（0.6 係數、四檔門檻、90 天窗口邊界）5 條紅；e2e 把體重門檻改成 9999（等於沒有身體資料）→ 起點 3 條紅、不靠身體資料的 2 條照綠。第一次 e2e mutation 寫成 `body={null}` 讓 `trainingBody` 變成沒用到、tsc 擋掉 build（webServer exit 2），不算數。review 修四處（空槓下限、剩 4+ 加兩格、只看前面的組、沒填不給起點）後：vitest 1535、weight-suggest 12、smoke 58 全過；三處新修 mutation 各紅 1 條。
 
 2026-12-04 v2.179 食品庫地基重做段 1＋條件字（`ba55e4f`，run 47306244890）：**8 份 710 過＋1 flaky＝711**、已部署。flaky 是 shard 2 `food-library:438`「sheet 的 top 吃 --vvtop」，這批只動搜尋邏輯沒碰 sheet 定位，第一次記到，再紅才查。本機 push 前：vitest 1501、smoke 58、log-sheet＋meal-vendor＋portion-mods 57 過；review 三輪 mutation 共 18 處全紅。`log-sheet`「故事二」原本偶發紅（打「711」那一刻還是常吃清單、兩列茶葉蛋撞 strict mode，strict mode 違規不重試），改成先 `toHaveCount(1)` 再取文字，重複 4 次過。**通則：清單會換內容的地方，先斷言條數再取單列文字。**
 

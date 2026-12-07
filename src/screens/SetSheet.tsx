@@ -7,7 +7,7 @@
    底部一列左右並排：🗑 刪除（最左）｜同步剩餘 N 組｜完成。
    走 SpringSheet（含輸入欄位，守 `--kb`／`--vvtop`）。目標與開關分開（呼叫端），關閉動畫期間內容不能消失，
    所以這裡留一份最後一次算得出來的畫面（刪掉這一組後，目標在資料裡已經找不到）。 */
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import Flip from '@/components/Flip'
 import SpringSheet from '@/components/SpringSheet'
@@ -216,7 +216,8 @@ function StepLine({
 }
 
 export default function SetSheet({ open, onClose, target, detail, db, body, run, finalFocus, onSynced, onDeleted }: SetSheetProps) {
-  const fresh = viewOf(detail, db, target, body)
+  // 訓練中整頁每秒重繪（計時）：沒做過的動作要掃同部位的歷史算個人倍數，輸入沒變就不重算（v2.181 review）
+  const fresh = useMemo(() => viewOf(detail, db, target, body), [detail, db, target, body])
   const cache = useRef<SetView | null>(null)
   if (fresh) cache.current = fresh
   const view = fresh ?? cache.current
@@ -281,7 +282,7 @@ export default function SetSheet({ open, onClose, target, detail, db, body, run,
                   </button>
                 </>
               ) : suggest.askRpe ? (
-                /* 沒做過、這次已做一組但沒填吃力程度：填了才調得出下一組（spec「沒做過的動作給起點」當場修正） */
+                /* 沒做過、這組前面已做一組但沒填吃力程度：不給數字（起點可能跟剛舉的對不上），填了才調得出這一組（spec 當場修正「沒填 → 不給」） */
                 <span className="set-none"><span>剛做完那組填了還能做幾下，</span><span>就能幫你調下一組</span></span>
               ) : (
                 /* 這次之前沒做過、也估不出起點（自建動作、對照表沒有、沒有體重）：只給指引（Helms 2016：靠熱身組的 RPE 挑重量） */

@@ -11,7 +11,7 @@ import { dayIndex } from './dates'
 import { catalogKey, equipmentOf, muscleGroupLabel, type Equipment } from './exerciseCatalog'
 import { DEFAULT_SUGGEST_REPS, routineTargetReps, strengthHistory, type WeightSuggestion } from './strength'
 import { BEGINNER_1RM, FEMALE_BODYWEIGHTS, MALE_BODYWEIGHTS } from './strengthStandards'
-import { completedSessions, type Row, type TrainingDb } from './training'
+import type { Row, TrainingDb } from './training'
 
 export interface Body {
   readonly sex: 'male' | 'female'
@@ -109,6 +109,8 @@ export function startSuggestion(
   if (base === null) return null
   const ratio = personalRatio(db, exercise, body, workoutId)
   const est = base * ratio.r
+  // 表上是 0（女性輕體重的腕彎舉等）：初學者連最輕的都推不動，不編數字
+  if (!(est > 0)) return null
   const perHand = BEGINNER_1RM[key].perHand
   const basis = basisText(ratio, exercise)
   if (equipment === 'machine') {
@@ -121,20 +123,31 @@ export function startSuggestion(
       reason: `${basis}；每台阻力不同，從輕的試`,
     }
   }
-  const min = equipment === 'barbell' && !key.startsWith('smith-') ? EMPTY_BAR_KG : step
-  return { kind: 'suggest', weight_kg: floorToStep(est * FREE_FACTOR, step, min), reason: basis, ...(perHand ? { perHand } : {}) }
+  let kg = floorToStep(est * FREE_FACTOR, step)
+  /* 槓鈴（非史密斯）最少一根空槓。估出來不到空槓時：空槓仍在 ×0.7 以內就給空槓，否則不給數字（v2.181 review：
+     腕彎舉、EZ 槓三頭、反握彎舉的初學者 1RM 不到 20，硬給 20 會比推估極限還重）。 */
+  if (equipment === 'barbell' && !key.startsWith('smith-') && kg < EMPTY_BAR_KG) {
+    if (EMPTY_BAR_KG > est * MACHINE_HIGH) return null
+    kg = EMPTY_BAR_KG
+  }
+  return { kind: 'suggest', weight_kg: kg, reason: basis, ...(perHand ? { perHand } : {}) }
 }
 
-/** 這次訓練裡、這個動作已打勾的組（不含正在看的那組），依做的順序。 */
-function doneThisSession(db: TrainingDb, exerciseId: string, workoutId: string, excludeSetId: string | null): Row[] {
-  return completedSessions(db, exerciseId)
-    .filter((s) => s.workoutId === workoutId)
-    .reverse()
-    .flatMap((s) => s.rows)
-    .filter((s) => s.id !== excludeSetId)
+/** 這次訓練裡、這個動作**排在正在看的那組前面**的已打勾組（動作卡依 position、組依 set_no）。
+ *  只看前面的（v2.181 review）：做完三組回頭改第一組時，不能拿第三組的吃力程度去建議第一組。看的組不在清單裡（`null`）→ 全部。 */
+function doneBefore(db: TrainingDb, exerciseId: string, workoutId: string, viewSetId: string | null): Row[] {
+  const entries = db.workout_exercises
+    .filter((we) => we.workout_id === workoutId && we.exercise_id === exerciseId)
+    .sort((a, b) => Number(a.position) - Number(b.position))
+  const rows = entries.flatMap((we) =>
+    db.workout_sets.filter((s) => s.workout_exercise_id === we.id).sort((a, b) => Number(a.set_no) - Number(b.set_no)),
+  )
+  const at = viewSetId === null ? -1 : rows.findIndex((s) => s.id === viewSetId)
+  return (at >= 0 ? rows.slice(0, at) : rows).filter((s) => s.done === true)
 }
 
-/** 當場修正（spec 四檔）：照最後做完那組的剩餘下數 → ≥5 加兩格、3–4 加一格、1–2 維持；做到沒力且比目標少 ≥2 下 → 減一格，否則維持。
+/** 當場修正（spec 四檔）：照最後做完那組的剩餘下數 → 剩 4 下以上（RPE ≤ 6，畫面的「剩 4+」）加兩格、剩 3 下加一格、1–2 維持；
+ *  做到沒力且比目標少 ≥2 下 → 減一格，否則維持。spec 原寫「≥5 加兩格」，但畫面最多只記得到「剩 4+」，那檔永遠到不了（v2.181 review）。
  *  回 null＝那組沒填吃力程度（呼叫端提示去填）。 */
 export function adjustAfterSet(last: Row, step: number, target: number): Extract<WeightSuggestion, { kind: 'suggest' }> | null {
   const rpe = last.rpe === null || last.rpe === undefined ? NaN : Number(last.rpe)
@@ -142,7 +155,7 @@ export function adjustAfterSet(last: Row, step: number, target: number): Extract
   const w = Number(last.weight_kg)
   const reps = Number(last.reps)
   const left = 10 - rpe
-  if (left >= 5) return { kind: 'suggest', weight_kg: round2(w + 2 * step), reason: `剛做完那組還能多做 ${left} 下，可以加重` }
+  if (left >= 4) return { kind: 'suggest', weight_kg: round2(w + 2 * step), reason: '剛做完那組還能多做 4 下以上，可以加重' }
   if (left >= 3) return { kind: 'suggest', weight_kg: round2(w + step), reason: `剛做完那組還能多做 ${left} 下，可以加重` }
   if (left >= 1) return { kind: 'suggest', weight_kg: w, reason: `剛做完那組還能多做 ${left} 下，先維持` }
   if (target - reps >= 2 && w - step > 0) return { kind: 'suggest', weight_kg: round2(w - step), reason: `剛做完那組只做到 ${reps} 下就沒力，減一點` }
@@ -151,9 +164,9 @@ export function adjustAfterSet(last: Row, step: number, target: number): Extract
 
 /**
  * 沒做過的動作要顯示什麼（suggestWeight 回 insufficient 才呼叫）：
- * 1. 這次已做過一組 → 有吃力程度就當場修正；沒填 → 起點（有的話）＋提示，沒有起點就回 insufficient＋askRpe。
- * 2. 還沒做 → 起點；沒有起點（自建、沒對照、沒體重）→ insufficient（畫面照舊給指引）。
- * 最後那組 0 kg（徒手記法）→ none。
+ * 1. 這組前面已做過一組 → 有吃力程度就當場修正；沒填 → 不給數字、提示去填（spec「沒填 → 不給」；起點可能跟剛舉的重量對不上）。
+ * 2. 前面還沒做 → 起點；沒有起點（自建、沒對照、沒體重）→ insufficient（畫面照舊給指引）。
+ * 前面那組 0 kg：有起點給起點（打勾時還沒填重量），沒有 → none（徒手記法）。
  */
 export function firstTimeSuggestion(
   db: TrainingDb,
@@ -161,16 +174,13 @@ export function firstTimeSuggestion(
   step: number,
   workoutId: string,
   body: Body | null,
-  excludeSetId: string | null,
+  viewSetId: string | null,
 ): WeightSuggestion {
-  const done = doneThisSession(db, exercise.id, workoutId, excludeSetId)
-  const start = startSuggestion(db, exercise, step, workoutId, body)
-  if (done.length === 0) return start ?? { kind: 'insufficient' }
+  const done = doneBefore(db, exercise.id, workoutId, viewSetId)
+  if (done.length === 0) return startSuggestion(db, exercise, step, workoutId, body) ?? { kind: 'insufficient' }
 
   const last = done[done.length - 1]
-  if (!(Number(last.weight_kg) > 0)) return { kind: 'none' }
+  if (!(Number(last.weight_kg) > 0)) return startSuggestion(db, exercise, step, workoutId, body) ?? { kind: 'none' }
   const target = routineTargetReps(db, workoutId, exercise.id) ?? DEFAULT_SUGGEST_REPS
-  const adjusted = adjustAfterSet(last, step, target)
-  if (adjusted) return adjusted
-  return start ? { ...start, reason: `${start.reason}；剛做完那組填了還能做幾下，就能幫你調` } : { kind: 'insufficient', askRpe: true }
+  return adjustAfterSet(last, step, target) ?? { kind: 'insufficient', askRpe: true }
 }

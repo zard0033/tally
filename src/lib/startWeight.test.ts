@@ -86,10 +86,19 @@ describe('startSuggestion（沒做過、這次也還沒做）', () => {
   it('槓鈴給一個數字：男 70 臥推 47×0.6＝28.2→25', () => {
     expect(startSuggestion(withHistory([]), bench, 5, CUR, M70)).toEqual({ kind: 'suggest', weight_kg: 25, reason: '照你的體重估' })
   })
-  it('槓鈴不足空槓給 20：女 50 臥推 14×0.6＝8.4；史密斯不套空槓：女 50 13×0.6＝7.8→5', () => {
-    const f50: Body = { sex: 'female', weightKg: 50 }
-    expect(startSuggestion(withHistory([]), bench, 5, CUR, f50)?.weight_kg).toBe(20)
-    expect(startSuggestion(withHistory([]), smithBench, 5, CUR, f50)?.weight_kg).toBe(5)
+  it('槓鈴不足空槓：空槓在 ×0.7 以內給 20，否則不給數字；史密斯不套空槓', () => {
+    // 男 50 臥推 27：×0.6＝16.2 → 15 不到空槓；×0.7＝18.9 < 20 → 不給
+    expect(startSuggestion(withHistory([]), bench, 5, CUR, { sex: 'male', weightKg: 50 })).toBeNull()
+    // 男 55 臥推 32：×0.6＝19.2 → 15；×0.7＝22.4 ≥ 20 → 給空槓 20
+    expect(startSuggestion(withHistory([]), bench, 5, CUR, { sex: 'male', weightKg: 55 })?.weight_kg).toBe(20)
+    // 女 50 臥推 14：×0.7＝9.8 → 不給（原本硬給 20＝推估極限的 143%）
+    expect(startSuggestion(withHistory([]), bench, 5, CUR, { sex: 'female', weightKg: 50 })).toBeNull()
+    // 史密斯女 50：13×0.6＝7.8 → 5
+    expect(startSuggestion(withHistory([]), smithBench, 5, CUR, { sex: 'female', weightKg: 50 })?.weight_kg).toBe(5)
+  })
+  it('表上是 0（女 40 kg 腕彎舉）→ 不給', () => {
+    const wrist = preset('barbell-wrist-curl', '槓鈴腕彎舉', 'arms')
+    expect(startSuggestion(db({ exercises: [wrist], workouts: [workout(CUR, '2026-12-07')] }), wrist, 5, CUR, { sex: 'female', weightKg: 40 })).toBeNull()
   })
   it('啞鈴標每手：男 70 啞鈴彎舉 7×0.6＝4.2→2.5', () => {
     expect(startSuggestion(withHistory([]), curl, 2.5, CUR, M70)).toEqual({ kind: 'suggest', weight_kg: 2.5, reason: '照你的體重估', perHand: true })
@@ -140,10 +149,10 @@ describe('personalRatio', () => {
 
 describe('adjustAfterSet（當場修正四檔）', () => {
   const s = (rpe: number | null, reps = 12, w = 20) => set('x', 'e', w, reps, rpe)
-  it('還能多做 ≥5 下 → 加兩格；3–4 下 → 加一格；1–2 下 → 維持', () => {
-    expect(adjustAfterSet(s(5), 2.5, 12)).toEqual({ kind: 'suggest', weight_kg: 25, reason: '剛做完那組還能多做 5 下，可以加重' })
-    expect(adjustAfterSet(s(6), 2.5, 12)?.weight_kg).toBe(22.5)
-    expect(adjustAfterSet(s(7), 2.5, 12)?.weight_kg).toBe(22.5)
+  it('剩 4 下以上（RPE ≤ 6，畫面「剩 4+」）→ 加兩格；剩 3 → 加一格；1–2 下 → 維持', () => {
+    expect(adjustAfterSet(s(6), 2.5, 12)).toEqual({ kind: 'suggest', weight_kg: 25, reason: '剛做完那組還能多做 4 下以上，可以加重' })
+    expect(adjustAfterSet(s(5), 2.5, 12)?.weight_kg).toBe(25) // DDL 允許的舊值 5
+    expect(adjustAfterSet(s(7), 2.5, 12)).toEqual({ kind: 'suggest', weight_kg: 22.5, reason: '剛做完那組還能多做 3 下，可以加重' })
     expect(adjustAfterSet(s(8), 2.5, 12)).toEqual({ kind: 'suggest', weight_kg: 20, reason: '剛做完那組還能多做 2 下，先維持' })
     expect(adjustAfterSet(s(9), 2.5, 12)?.weight_kg).toBe(20)
   })
@@ -171,19 +180,22 @@ describe('firstTimeSuggestion', () => {
   it('這次還沒做 → 起點', () => {
     expect(firstTimeSuggestion(withHistory([]), chestPress, 2.5, CUR, M70, null)).toMatchObject({ weight_kg: 15, max_kg: 22.5 })
   })
-  it('第一組做完填了剩 4+ → 看第二組時加一格；看的是第一組本身 → 仍給起點', () => {
+  it('第一組做完填了剩 4+ → 看第二組時加兩格；看的是第一組本身 → 仍給起點', () => {
     const d = inSession(chestPress, [['s1', 15, 15, 6]])
-    expect(firstTimeSuggestion(d, chestPress, 2.5, CUR, M70, 's2')).toMatchObject({ weight_kg: 17.5 })
+    expect(firstTimeSuggestion(d, chestPress, 2.5, CUR, M70, 's2')).toMatchObject({ weight_kg: 20 })
     expect(firstTimeSuggestion(d, chestPress, 2.5, CUR, M70, 's1')).toMatchObject({ weight_kg: 15, max_kg: 22.5 })
   })
-  it('照最後做完那組：第一組剩 4+、第二組剩 1 → 維持第二組的重量', () => {
-    const d = inSession(chestPress, [['s1', 15, 15, 6], ['s2', 17.5, 15, 9]])
+  it('照前面最後做完那組：第一組剩 4+、第二組剩 1 → 第三組維持第二組的重量', () => {
+    const d = inSession(chestPress, [['s1', 15, 15, 6], ['s2', 17.5, 15, 9], ['s3', 0, 0, null]])
     expect(firstTimeSuggestion(d, chestPress, 2.5, CUR, M70, 's3')).toMatchObject({ weight_kg: 17.5, reason: '剛做完那組還能多做 1 下，先維持' })
   })
-  it('沒填吃力程度：有起點 → 起點＋提示；自建動作沒有起點 → insufficient＋askRpe', () => {
-    expect(firstTimeSuggestion(inSession(chestPress, [['s1', 15, 15, null]]), chestPress, 2.5, CUR, M70, 's2')).toEqual({
-      kind: 'suggest', weight_kg: 15, max_kg: 22.5, reason: '照你的體重估；每台阻力不同，從輕的試；剛做完那組填了還能做幾下，就能幫你調',
-    })
+  it('回頭看前面的組只看它前面的：三組都做完、回頭改第二組 → 照第一組；改第一組 → 起點', () => {
+    const d = inSession(chestPress, [['s1', 15, 15, 6], ['s2', 20, 15, 9], ['s3', 20, 12, 10]])
+    expect(firstTimeSuggestion(d, chestPress, 2.5, CUR, M70, 's2')).toMatchObject({ weight_kg: 20, reason: '剛做完那組還能多做 4 下以上，可以加重' })
+    expect(firstTimeSuggestion(d, chestPress, 2.5, CUR, M70, 's1')).toMatchObject({ weight_kg: 15, max_kg: 22.5 })
+  })
+  it('前面那組沒填吃力程度 → 不給數字、提示去填（有起點也一樣：起點可能跟剛舉的對不上）', () => {
+    expect(firstTimeSuggestion(inSession(chestPress, [['s1', 25, 15, null]]), chestPress, 2.5, CUR, M70, 's2')).toEqual({ kind: 'insufficient', askRpe: true })
     expect(firstTimeSuggestion(inSession(custom, [['s1', 10, 15, null]]), custom, 2.5, CUR, M70, 's2')).toEqual({ kind: 'insufficient', askRpe: true })
   })
   it('自建動作有填 → 照樣當場修正（不需要對照表）', () => {
@@ -193,7 +205,8 @@ describe('firstTimeSuggestion', () => {
     const d = inSession(chestPress, [['s1', 20, 13, 10]], { id: 'r1', reps: 15 })
     expect(firstTimeSuggestion(d, chestPress, 2.5, CUR, M70, 's2')).toMatchObject({ weight_kg: 17.5 })
   })
-  it('最後那組 0 kg（徒手記法）→ none；沒有起點也沒做 → insufficient', () => {
+  it('前面那組 0 kg：有起點給起點（打勾時還沒填重量），自建動作 → none（徒手記法）；沒有起點也沒做 → insufficient', () => {
+    expect(firstTimeSuggestion(inSession(chestPress, [['s1', 0, 15, 7]]), chestPress, 2.5, CUR, M70, 's2')).toMatchObject({ weight_kg: 15 })
     expect(firstTimeSuggestion(inSession(custom, [['s1', 0, 15, 7]]), custom, 2.5, CUR, M70, 's2')).toEqual({ kind: 'none' })
     expect(firstTimeSuggestion(withHistory([]), custom, 2.5, CUR, M70, null)).toEqual({ kind: 'insufficient' })
   })

@@ -191,10 +191,10 @@ async function openSecondSet(page: Page) {
   await expect(setSheet(page)).toBeVisible()
 }
 
-test('沒做過的動作當場修正：第一組 17.5×15 剩 4+ → 第二組建議加一格 20 kg', async ({ page }) => {
+test('沒做過的動作當場修正：第一組 17.5×15 剩 4+ → 第二組建議加兩格 22.5 kg', async ({ page }) => {
   await openLive(page, withSecondSet(build([{ name: '坐姿胸推', sessions: [[], []] }]), { weight_kg: 17.5, reps: 15, rpe: 6 }))
   await openSecondSet(page)
-  await expect(suggest(page)).toContainText('建議 20 kg · 剛做完那組還能多做 4 下，可以加重')
+  await expect(suggest(page)).toContainText('建議 22.5 kg · 剛做完那組還能多做 4 下以上，可以加重')
 })
 
 test('沒做過的自建動作（沒有對照表）：還沒做只給指引，沒有數字可套用', async ({ page }) => {
