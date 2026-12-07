@@ -415,10 +415,10 @@ test('記錄不夠：說差什麼、有進度條、不給數字、不問', async
   await expect(card(page)).toContainText('體重還差 4 筆')
   await expect(card(page)).toContainText('就算得出來')
   await expect(estVal(page, '紀錄回推')).toHaveText('還算不出來')
-  // 「怎麼算的」裡的條件是條列（v2.150）：四條、有圓點（Tailwind preflight 預設把 ul 的點拿掉）
+  // 「怎麼算的」裡的條件是條列（v2.150）：三條（v2.182 拿掉「開始訓練後頭 28 天不算」）、有圓點（Tailwind preflight 預設把 ul 的點拿掉）
   await page.locator('.goal-how summary').click()
   const need = page.locator('.goal-need li')
-  await expect(need).toHaveCount(4)
+  await expect(need).toHaveCount(3)
   await expect(need.first()).toContainText('有記午、晚餐')
   expect(await page.locator('.goal-need').evaluate((el) => getComputedStyle(el).listStyleType)).toBe('disc')
   await expect(est(page, '紀錄回推'), '算不出來時那一列不能點').not.toHaveJSProperty('tagName', 'BUTTON')
@@ -1419,7 +1419,7 @@ const autoFix = (measuredOn: string, extra: Record<string, unknown> = {}) => {
   Object.assign(fix.profile[0], { measured_tdee: 2700, measured_tdee_on: measuredOn, ...extra })
   return fix
 }
-const settingsTab = (page: Page) => page.locator('.tab').nth(2)
+const settingsTab = (page: Page) => page.locator('.tab').nth(1)
 
 test('每週自動調整：開 App 就往回推值移一半、寫三欄一次；今日頁跟著變；每日目標頁有還原那一行', async ({ page }) => {
   await openApp(page, {}, autoFix(shiftDate(TODAY, -10)))

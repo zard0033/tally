@@ -14,9 +14,8 @@
    月曆各列由上往下錯開淡入、換月時整張往對應方向滑一下，這兩個用 CSS 動畫（app.css），因為一張月曆有 40 多顆按鈕。
    退場中的那一份還在 DOM 裡：`inert`＋`aria-hidden`＋`data-leaving`，不可點、讀屏不念、焦點與 e2e 的選取都要排除它。
 
-   放在 components/ 而不是 screens/：CLAUDE.md 的判準是「同一組互動出現在兩個以上的 screen」，
-   這顆的第二個使用者（訓練頁）是已核可樣張裡確定的，使用者也裁決兩頁日期軸必須一致，
-   不是「看起來可以抽」。 */
+   放在 components/：原本的第二個使用者是訓練頁，v2.182 移除訓練模組後只剩今日頁一個使用者。
+   沒搬回 screens/，因為它自帶月曆、手勢、動效與測試，已經是獨立的元件，不是為了共用才放這裡。 */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
 import Flip from '@/components/Flip'
@@ -82,11 +81,9 @@ interface DateStripProps {
   onSelect: (iso: string) => void
   /** 目前畫面（週列涵蓋的月份或月曆翻到的月份）需要哪個月的小點資料。 */
   onViewMonth: (key: MonthKey) => void
-  /** 標題列右邊的額外按鈕（訓練頁的「課表」「分析」；訓練分頁改版 B1）。今日頁不給。 */
-  actions?: ReactNode
 }
 
-export default function DateStrip({ date, marked, onSelect, onViewMonth, actions }: DateStripProps) {
+export default function DateStrip({ date, marked, onSelect, onViewMonth }: DateStripProps) {
   const today = localDate()
   const max = maxPlanDate()
   const panelId = useId()
@@ -209,14 +206,11 @@ export default function DateStrip({ date, marked, onSelect, onViewMonth, actions
             </svg>
           </button>
         </h1>
-        {(date !== today || actions) && (
+        {date !== today && (
           <div className="datectl-acts">
-            {date !== today && (
-              <button type="button" className="date-today-btn" onClick={goToday}>
-                回今天
-              </button>
-            )}
-            {actions}
+            <button type="button" className="date-today-btn" onClick={goToday}>
+              回今天
+            </button>
           </div>
         )}
       </div>

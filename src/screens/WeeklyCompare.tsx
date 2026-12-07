@@ -153,7 +153,8 @@ export default function WeeklyCompare({ from, today, trend, targetKcal }: Weekly
       {/* 目標的數字寫在標題，不標在圖上：長條常常剛好頂到目標線，標在線上會壓到長條 */}
       <h3 className="wk-band">平均攝取 卡／天{targetKcal !== null && <>・目標 <b>{Math.round(targetKcal)}</b></>}</h3>
       <div className="trend-chart-hit" {...hover.bind(1)}>
-      <ResponsiveContainer width="100%" height={96}>
+      {/* 96 ＋ 30：這張圖帶著看得見的 XAxis，recharts 預設軸高 30，不加的話繪圖區會比設計的 96 矮 */}
+      <ResponsiveContainer width="100%" height={96 + 30}>
         <ComposedChart data={data} syncId="weekly-compare" margin={MARGIN} title={KEYBOARD_TITLE}>
           {common(1)}
           <XAxis dataKey="t" tickFormatter={(t: number) => monthDay(isoOfDay(t))} interval={tickEvery - 1} tickLine={false} axisLine={{ stroke: 'var(--rule)' }} />

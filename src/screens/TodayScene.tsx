@@ -1,7 +1,7 @@
 /* 今日頁頂端的插圖（v2.122，樣張 `_design-sample/storybook-merged.html` 今日頁 A）。
    一個安靜的夏日午後：太陽的位置＝現在幾點（不是今天的那幾頁固定在下午三點）。
    v2.166 拿掉山坡上的四塊踏腳石（跟下面的時間軸講同一件事，使用者 2026-11-25）：今日頁的山坡帶只留到紙色地面的稜線，
-   天空矮一截；訓練頁的地面上還站著一支啞鈴，山坡帶照舊 48。
+   天空矮一截（山坡帶 48 → 20）。
    整幅 aria-hidden：它說的事情（幾點）不需要讀出來。位置怎麼算在 src/lib/todayScene.ts；這裡只把比例擺上去。 */
 import { useEffect, useId, useState, type CSSProperties } from 'react'
 import { localDate } from '@/lib/dates'
@@ -9,7 +9,7 @@ import { FIXED_SCENE_MIN, minutesOf, skyAt, type Sky } from '@/lib/todayScene'
 
 /* 山坡帶在 393×76 的插圖座標裡，畫面只露出下面一段：上緣 y=28 以上是山頭，靠 overflow:visible 照樣畫出來、但不佔版面。
    v2.166 起只露到 y=48（20 高）——紙色地面的稜線最低在 y≈42，再往下全是紙，
-   原本那一截是給踏腳石站的。高度同步 app.css 的 --band（.sky.is-today）。 */
+   原本那一截是給踏腳石站的。高度同步 app.css 的 --band（.sky）。 */
 
 function sunStyle(sky: Sky): CSSProperties {
   if (sky.kind === 'moon') return {}

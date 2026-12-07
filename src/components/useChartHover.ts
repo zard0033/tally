@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
 
-/* 趨勢圖的「指到哪一天」（v2.149，體重趨勢、吃練體重並排、訓練分析共用）。
+/* 趨勢圖的「指到哪一天」（v2.149，體重趨勢、攝取與體重每週共用）。
    讀數跟著 recharts 自己的 tooltip 狀態走（ChartActiveDay 回報日序），這裡只處理 recharts 不管的事：
    ① 拖完放開要收：recharts 放開後不收 tooltip，released 把它關掉、讀數回到預設。
    ② **點一下不收**：手指移動不到 TAP_SLOP 就放開＝點一下，讀數交給 iOS 隨後補發的 mousemove 換到點到的那天。

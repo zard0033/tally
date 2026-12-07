@@ -1,7 +1,6 @@
 /* 每日目標的回推估算（spec.md「每日目標省心」）。掛在 App 這層：開 App 就算（每週自動調整不必等人進設定頁），
    設定頁入口、每日目標頁與底部列的小點讀同一份；體重更新（refreshKey 變）才重抓，重抓期間沿用上一份、不回到 loading。
-   scope 是登入的使用者：null＝還沒載完身體參數，不抓；換帳號時上一個帳號的結果當成 loading，不拿來判斷要不要自動調整。
-   開始訓練後頭 28 天不用（v2.137）；訓練改在 openGym 記之後（v2.182）讀不到訓練資料，日期改用 baseline.ts 的 FIRST_TRAINING_DAY。 */
+   scope 是登入的使用者：null＝還沒載完身體參數，不抓；換帳號時上一個帳號的結果當成 loading，不拿來判斷要不要自動調整。 */
 import { useEffect, useMemo, useState } from 'react'
 import { listIntakeKcal, listWeights, type ProfileRow } from '@/lib/api'
 import {
@@ -9,7 +8,6 @@ import {
   WINDOW_DAYS,
   baselineFetchRange,
   baselineWithFallback,
-  FIRST_TRAINING_DAY,
   dailyKcalFromRows,
   maintenanceAdvice,
   type AdviceContext,
@@ -66,7 +64,7 @@ export function useMaintenanceEstimate(scope: string | null, refreshKey: string)
   return useMemo<MaintenanceEstimate>(() => {
     if (data === null || data.scope !== scope) return { state: 'loading' }
     if ('error' in data) return { state: 'error' }
-    return { state: 'done', ...baselineWithFallback(data.daily, data.weights, data.today, { trainingStart: FIRST_TRAINING_DAY }), today: data.today, refreshing: data.key !== refreshKey }
+    return { state: 'done', ...baselineWithFallback(data.daily, data.weights, data.today), today: data.today, refreshing: data.key !== refreshKey }
   }, [data, scope, refreshKey])
 }
 

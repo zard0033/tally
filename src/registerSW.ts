@@ -12,7 +12,7 @@ export function registerSW(): void {
   const hadController = !!navigator.serviceWorker.controller
   let reloading = false
   // 新版 SW 裝好就接手（vite.config.ts 的 skipWaiting／clientsClaim），舊頁面手上的舊雜湊 lazy chunk 之後會 404，
-  // 所以接手的當下就把頁面換成新版。進行中的訓練與離線佇列都在 IndexedDB，重載不會丟；只有開著的 sheet 與打到一半的字會沒。
+  // 所以接手的當下就把頁面換成新版。重載只會丟掉開著的 sheet 與打到一半的字。
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return
     reloading = true

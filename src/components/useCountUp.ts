@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** 數字往上滾到 target（ease-out cubic）。只在變大時滾，變小或減少動態直接跳。
- *  今日頁「還能吃」（掛上時不滾，從現值起跳）與訓練完成畫面（from 0、ms 較長）共用。 */
+ *  今日頁「還能吃」用（掛上時不滾，從現值起跳）。 */
 export function useCountUp(target: number, opts: { ms?: number; from?: number } = {}): number {
   const ms = opts.ms ?? 480
   const [shown, setShown] = useState(() => (opts.from !== undefined && !reduceMotion() ? opts.from : target))

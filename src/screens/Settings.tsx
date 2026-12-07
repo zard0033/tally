@@ -1,7 +1,7 @@
 /* 設定頁：v2.21 起改成純入口列表（取代第一版唯讀 dl），入口分頭導到各自的頁面
-   （每日目標／食品庫管理／動作庫管理／更新身體數據／體重趨勢）。v2.128 加第三組「AI」（AiSection.tsx）。v2.99 起分兩組加小標，不再五列平鋪：
-   「目標與身體」（每日目標、更新身體數據、體重趨勢）與「資料庫」（食品庫管理、動作庫管理，都是自己的目錄，
-   日常靠選擇器就地使用，整理才進管理頁；動作庫管理是 v2.96 從訓練頁搬來的）。「更新身體數據」不另做頁面，沿用
+   （每日目標／食品庫管理／更新身體數據／體重趨勢）。v2.128 加第三組「AI」（AiSection.tsx）。v2.99 起分兩組加小標，不再平鋪：
+   「目標與身體」（每日目標、更新身體數據、體重趨勢）與「資料庫」（食品庫管理，是自己的目錄，
+   日常靠選擇器就地使用，整理才進管理頁；動作庫管理曾在這組，v2.182 隨訓練模組移除）。「更新身體數據」不另做頁面，沿用
    既有的獨立 sheet 覆蓋層（地基裁決：編輯與記體重不共用 LogSheet 的 sheet），因為
    DailyGoal 頁裡的「更新身體數據」連結也要能開同一個 sheet，所以 sheet 狀態留在這層
    路由元件管理，往下傳一個 openBodyUpdate callback。
@@ -248,7 +248,7 @@ export default function Settings(props: SettingsProps) {
     <div className="main" data-screen="settings">
       {/* v2.132：標題畫在橫幅的天空上，橫幅在捲動區裡、跟著清單捲走（設定頁本來就超過一屏，固定的話首屏少 96px） */}
       <div className="settings has-band" ref={edge.ref} onScroll={edge.sync}>
-        <SkyBand object="tree">
+        <SkyBand>
           <h1 className="today">設定</h1>
         </SkyBand>
         <h2>目標與身體</h2>

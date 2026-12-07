@@ -26,17 +26,8 @@ export const sec = (ms: number) => ms / 1000
  *  另一個依據是動畫：SPRING_SHEET_CLOSE 跑到 300ms 時已收約 96%，這時放開視覺上 sheet 幾乎不見了。 */
 export const SHEET_CLOSE_GUARD_MS = 300
 
-/** 組編輯 sheet 的 ± 數字翻動：spec.md 動效表指定 120ms，落在 fast（100）與 base（160）之間，不是階梯的一級，單獨命名。 */
-export const NUMBER_FLIP_MS = 120
-
 /** 減少動態時淡入淡出的時長上限（spec.md AC 10：位移與縮放改 ≤120ms 淡入淡出）。 */
 export const REDUCED_FADE_MAX_MS = 120
-
-/** 全部完成：資料一次寫入，畫面由上往下逐組換狀態，每組錯開這麼久（spec.md 動效表）。 */
-export const CASCADE_STEP_MS = 60
-
-/** 休息條的 RPE 問題：點了 chip 之後，選中那顆停這麼久才把問題列收起（spec.md「階段 4 乙」）。 */
-export const RPE_ASK_CLOSE_MS = 600
 
 /* 手勢放手後的吸附——四級階梯的**唯一例外**（v2.38）。固定時長不管手指離開時多快，
    都跑同一條曲線同一段時間；spring 會承接那個速度，甩得快就多衝一點再穩下來。

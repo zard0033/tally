@@ -192,7 +192,7 @@ export default function FoodFormFields(props: FoodFormFieldsProps) {
      這裡算的可能是縮之前的版面。真機回報的是「切換時」，先修這條，那條等有回報再說。 */
   /* v2.45 只修了一半，真機仍被蓋住：iOS 切欄位時只發 visualViewport 的 `scroll`、不發 `resize`，
      而那個捲動被 `--vvtop` 依設計抵銷掉了——「版面安定之後再捲一次」那支 listener 的全文理由
-     在 `useScrollFocusedIntoView`（v2.91 抽出去，編輯動作 sheet 也用同一支）。
+     在 `useScrollFocusedIntoView`（v2.91 抽出去）。
 
      下面 `onFocus` 那條**留著、不是重複**：它是同步的，跑在 iOS 調整版面之前，所以量到的是
      舊版面——對「版面不會再變」的情況（桌面、鍵盤已就位）剛好對，對 iOS 切欄位的情況剛好錯。

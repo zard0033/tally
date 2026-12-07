@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       specs:
-        description: 要跑的 spec（空白分隔，例：spring-sheet training）
+        description: 要跑的 spec（空白分隔，例：spring-sheet interaction）
         type: string
         default: ''
       grep:

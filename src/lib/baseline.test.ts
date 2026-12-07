@@ -445,8 +445,8 @@ describe('baselineFetchRange', () => {
 })
 
 describe('insufficientShortfalls', () => {
-  const insufficient = (loggedDays: number, weighIns: number, weightSpanDays: number, recentDays = 7, settlingUntil: string | null = null) =>
-    ({ status: 'insufficient', loggedDays, weighIns, weightSpanDays, recentDays, settlingUntil }) as const
+  const insufficient = (loggedDays: number, weighIns: number, weightSpanDays: number, recentDays = 7) =>
+    ({ status: 'insufficient', loggedDays, weighIns, weightSpanDays, recentDays }) as const
 
   it('記錄天數與體重筆數都不夠 → 兩項，順序固定；跨度不再補一句', () => {
     expect(insufficientShortfalls(insufficient(40, 2, 0))).toEqual([
@@ -465,12 +465,6 @@ describe('insufficientShortfalls', () => {
   })
   it('最近 7 天完整不到 4 天 → 缺「最近一週」，排在最後', () => {
     expect(insufficientShortfalls(insufficient(45, 6, 40, 3))).toEqual([{ kind: 'recentDays', have: 3, need: 4 }])
-  })
-  it('剛開始訓練 → 排在最前面，其他缺項照列', () => {
-    expect(insufficientShortfalls(insufficient(10, 4, 40, 7, '2026-11-08'))).toEqual([
-      { kind: 'settling', until: '2026-11-08' },
-      { kind: 'loggedDays', have: 10, need: 42 },
-    ])
   })
 })
 
@@ -569,7 +563,7 @@ describe('maintenanceAdvice：第一次從公式換過去、低於 BMR、冷卻'
     expect(maintenanceAdvice(r, ctx(2500, { usingFormula: true, changedOn: shiftDate(TODAY_ADV, -3) })).kind).toBe('same')
   })
   it('記錄不夠回 lacking、不可能的結果回 suspect，冷卻與否都一樣（不動也不問）', () => {
-    const lacking: BaselineResult = { status: 'insufficient', loggedDays: 20, weighIns: 3, weightSpanDays: 14, recentDays: 7, settlingUntil: null }
+    const lacking: BaselineResult = { status: 'insufficient', loggedDays: 20, weighIns: 3, weightSpanDays: 14, recentDays: 7 }
     const suspect: BaselineResult = { status: 'implausible', maintenance: 5760, slopeKgPerWeek: -4, reason: 'slope' }
     expect(maintenanceAdvice(lacking, ctx(2000))).toEqual({ kind: 'lacking', result: lacking })
     expect(maintenanceAdvice(suspect, ctx(2000))).toEqual({ kind: 'suspect', result: suspect })
@@ -586,7 +580,7 @@ describe('maintenanceAdvice：第一次從公式換過去、低於 BMR、冷卻'
   })
 })
 
-/* 2026-11-14 修四項（spec.md「減重回饋圈 review」）。②③④ 的案例：最新窗口不再整窗平均、最近一週要夠、開始訓練後頭 28 天不用。 */
+/* 2026-11-14 修四項（spec.md「減重回饋圈 review」）。②③ 的案例：最新窗口不再整窗平均、最近一週要夠。 */
 describe('最新窗口只用完整記錄最多的一連串（修 ②）', () => {
   const TODAY = shiftDate(END, 1)
   const run = (from: number, to: number, kcal = 1800): DailyKcal[] =>
@@ -640,78 +634,9 @@ describe('最近一週完整不到 4 天就暫停（修 ③）', () => {
   })
 })
 
-describe('開始訓練後頭 28 天不用（修 ④）', () => {
-  const TODAY = shiftDate(END, 1)
+describe('v2.137 review：資料不足時說的話', () => {
   const run = (from: number, to: number): DailyKcal[] =>
     Array.from({ length: from - to + 1 }, (_, i) => ({ date: dayAt(from - i), kcal: 1800, complete: true }))
-  const weighEvery = (from: number, to: number, kg: (o: number) => number): WeightPoint[] => {
-    const out: WeightPoint[] = []
-    for (let o = from; o >= to; o -= 3) out.push({ date: dayAt(o), kg: kg(o) })
-    return out
-  }
-  // 訓練前持平 75；開始訓練（offset 20）後兩週內漲 1.5 kg（水分、肝醣）
-  const waterGain = (o: number) => (o > 20 ? 75 : 75 + Math.min(1.5, (20 - o) * 0.1))
-
-  it('窗尾還在排除段算得出來之前：最新窗口說「剛開始訓練」；回溯到訓練前那段，訓練後體重跳起來的水分不影響', () => {
-    const start = dayAt(20)
-    const r = baselineWithFallback(run(100, 0), weighEvery(102, 0, waterGain), TODAY, { trainingStart: start })
-    expect(r.current.status).toBe('insufficient')
-    if (r.current.status === 'insufficient') {
-      // 最快算得出來的那天＝排除段最後一天（start＋27）再過 42 天
-      expect(r.current.settlingUntil).toBe(shiftDate(start, 27 + 42))
-      expect(insufficientShortfalls(r.current)[0]).toEqual({ kind: 'settling', until: shiftDate(start, 27 + 42) })
-    }
-    expect(r.shown?.stale).toBe(true)
-    expect(r.shown?.from).toBe(dayAt(100))
-    expect(r.shown?.end).toBe(dayAt(21))
-    expect(r.shown?.result.maintenance).toBeCloseTo(1800, 0)
-  })
-
-  it('不給開始訓練的日期：照舊整段都用（訓練後的上漲把維持熱量拉低）', () => {
-    const r = baselineWithFallback(run(100, 0), weighEvery(102, 0, waterGain), TODAY)
-    expect(r.current.status).toBe('ok')
-    if (r.current.status === 'ok') expect(r.current.maintenance).toBeLessThan(1800)
-  })
-
-  it('排除段整個在窗口外：最新窗口照算', () => {
-    // 開始訓練在 offset 90：排除 90..63，窗口是 55..0
-    const r = estimateMaintenance(run(55, 0), weightsAt(75, 0), END, { trainingStart: dayAt(90) })
-    expect(r.status).toBe('ok')
-  })
-})
-
-describe('v2.137 review：剛開始訓練與資料不足時說的話', () => {
-  const run = (from: number, to: number): DailyKcal[] =>
-    Array.from({ length: from - to + 1 }, (_, i) => ({ date: dayAt(from - i), kcal: 1800, complete: true }))
-  const every3 = (from: number, to: number): WeightPoint[] => {
-    const out: WeightPoint[] = []
-    for (let o = from; o >= to; o -= 3) out.push({ date: dayAt(o), kg: 75 })
-    return out
-  }
-
-  it('天天記、20 天前開始訓練（窗口裡訓練前那串只有 35 天）：只說剛開始訓練，不說「最近 7 天還差」', () => {
-    const r = estimateMaintenance(run(80, 0), every3(80, 0), END, { trainingStart: dayAt(20) })
-    expect(r.status).toBe('insufficient')
-    if (r.status === 'insufficient') {
-      expect(r.recentDays).toBe(7)
-      const kinds = insufficientShortfalls(r).map((s) => s.kind)
-      expect(kinds[0]).toBe('settling')
-      expect(kinds).not.toContain('recentDays')
-    }
-  })
-
-  it('最快哪天算得出來是真的：排除段結束後再 42 天整串湊滿就算，差一天就還在等', () => {
-    // 開始訓練在 dayAt(69)：排除 69..42，41..0 正好 42 天 ⇒ 算得出來
-    expect(estimateMaintenance(run(80, 0), every3(80, 0), END, { trainingStart: dayAt(69) }).status).toBe('ok')
-    // 晚一天開始：只湊得出 41 天 ⇒ 還在等，而且說的是「剛開始訓練」，不是叫人接回記錄
-    const r = estimateMaintenance(run(80, 0), every3(80, 0), END, { trainingStart: dayAt(68) })
-    expect(r.status).toBe('insufficient')
-    if (r.status === 'insufficient') {
-      expect(r.settlingUntil).toBe(shiftDate(END, 1))
-      expect(insufficientShortfalls(r)[0].kind).toBe('settling')
-    }
-  })
-
   it('記錄還不夠時，體重筆數報整個窗口的：體重量在另一串裡的人不會被說「體重還差」', () => {
     // A：55..22（34 天）、空 3 天、B：18..0（19 天）；體重 8 筆全在 B
     const logs = [...run(55, 22), ...run(18, 0)]

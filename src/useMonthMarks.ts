@@ -12,7 +12,7 @@ export function useMonthMarks(rows: IntakeRow[] | null, currentDate: string) {
   /* 畫面上讀過品項的日子，本機的「有沒有紀錄」比月份查詢新：查詢在飛的期間使用者刪光了某天，
      回來的結果不可以把剛移掉的小點加回去（review 抓到）。 */
   const localMarksRef = useRef<Map<string, boolean>>(new Map())
-  /* 登出就加一。查詢在飛時登出了，回來的是上一個帳號的日期，不採用（同 trainingRuntime 的 generation）。 */
+  /* 登出就加一。查詢在飛時登出了，回來的是上一個帳號的日期，不採用。 */
   const generationRef = useRef(0)
   const loadMonthMarks = useCallback((key: MonthKey) => {
     if (loadedMonthsRef.current.has(key)) return

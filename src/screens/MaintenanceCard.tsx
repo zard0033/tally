@@ -9,7 +9,6 @@ import type { ReactNode } from 'react'
 import {
   BASELINE_NEEDS,
   RECENT_DAYS,
-  SETTLE_DAYS,
   WINDOW_WEEKS,
   expectedWeeklyChangeKg,
   insufficientShortfalls,
@@ -386,7 +385,6 @@ export function CalcDetail(p: CalcDetailProps) {
                   <li>近 {WINDOW_WEEKS} 週裡，連續 {BASELINE_NEEDS.loggedDays} 天有記午、晚餐（中間最多空 2 天）</li>
                   <li>量 {BASELINE_NEEDS.weighIns} 次體重，第一次和最後一次隔 {BASELINE_NEEDS.weightSpanDays} 天以上</li>
                   <li>最近 {RECENT_DAYS} 天裡至少 {BASELINE_NEEDS.recentDays} 天有記午、晚餐</li>
-                  <li>開始訓練後的頭 {SETTLE_DAYS} 天不算</li>
                 </ul>
               </>
             ) : `近 ${WINDOW_WEEKS} 週的資料看起來有誤，這段先不算（上面那一列有說要查什麼）。`}
@@ -423,9 +421,6 @@ function staleText(shown: ShownBaseline, current: BaselineResult): string {
   const { loggedDays, weighIns } = shown.result
   const base = `依據 ${monthDay(shown.from)}–${monthDay(shown.end)}（較早一段記得比較齊的日子，不是近 ${WINDOW_WEEKS} 週）：有記午、晚餐 ${loggedDays} 天、體重 ${weighIns} 筆。只給你參考，不會拿來用。`
   /* 要補的是什麼要看最新窗口：天天有記只是體重太少時，寫「接回記錄」就是錯的（review）。 */
-  if (current.status === 'insufficient' && current.settlingUntil !== null) {
-    return `${base}開始訓練後頭 ${SETTLE_DAYS} 天的體重多半是水分，不算；之後每天記午、晚餐，最快 ${monthDay(current.settlingUntil)} 之後這裡會自己更新。`
-  }
   const missingLogs =
     current.status === 'insufficient' &&
     (current.loggedDays < BASELINE_NEEDS.loggedDays || current.recentDays < BASELINE_NEEDS.recentDays)
@@ -448,7 +443,6 @@ function implausibleText(res: Extract<BaselineResult, { status: 'implausible' }>
 function lackShort(res: Extract<BaselineResult, { status: 'insufficient' }>): string {
   return insufficientShortfalls(res).map((s) => {
     switch (s.kind) {
-      case 'settling': return `剛開始訓練，最快 ${monthDay(s.until)} 之後`
       case 'loggedDays': return `午、晚餐都有記的天數還差 ${s.need - s.have} 天`
       case 'weighIns': return `體重還差 ${s.need - s.have} 筆`
       case 'weightSpanDays': return `體重要橫跨 ${s.need} 天以上`

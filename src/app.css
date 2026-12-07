@@ -79,10 +79,6 @@
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px;
   --r-btn: 16px; --r-tab: 12px; --r-pill: 999px;
   --ease: cubic-bezier(.4, 0, .2, 1);
-  /* 彈一下（過衝約 10%）：只給一次性的小慶祝（完成畫面的小旗）。手勢與開關走 durations.ts 的 spring，不用這條 */
-  --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
-  /* 升起（完成畫面的山坡與太陽）：一開始快、很早就煞車 */
-  --ease-rise: cubic-bezier(.2, .8, .2, 1);
   /* 四級時長階梯（DESIGN.md v2.0）。--dur 與 --dur-base 原本同值並存、新舊規則各用各的，
      已全站統一成 --dur-base，舊名不再定義，免得日後改一邊漏另一邊。
      sheet 進出場是唯一的例外規格：160ms/(0.4,0,0.2,1) 是按鈕級的，套在 650px
@@ -156,16 +152,15 @@ button { -webkit-user-select: none; user-select: none; }
 
 /* ── 今日頁的天空（v2.122）：日期元件與「還能吃」坐在插圖上 ──
    插圖（.scene）絕對定位鋪滿這一塊，所以天空跟著內容長高（月曆展開時）而山坡永遠貼底。
-   底部內距＝山坡帶的高度：寬 393 時是 48px（v2.126，原本 60），跟著寬度等比例（插圖是等比縮放的；padding 的 % 是對寬度算）。
+   底部內距＝山坡帶的高度：寬 393 時是 20px（v2.166 前是 48，v2.126 前是 60），跟著寬度等比例（插圖是等比縮放的；padding 的 % 是對寬度算）。
    container-type 讓插圖裡的東西拿得到這一塊的寬度（cqw）：絕對定位的 bottom 寫 % 是對高度算，雲要跟山坡帶走就只能用 cqw。
    天空上的次要字換成 --ink-sky：--ink-muted 對 --sky 只有 4.30:1，--ink-sky 是 5.60:1；
    停用的日期格用 --rule-field（3.09:1），--ink-faint 在天空上只剩 2.58:1。 */
 .sky { position: relative; isolation: isolate; background: var(--sky); container-type: inline-size;
-  --band: 48; padding-bottom: calc(var(--band) / 393 * 100%);
+  --band: 20; padding-bottom: calc(var(--band) / 393 * 100%);
   --ink-muted: var(--ink-sky); --ink-faint: var(--rule-field); }
-/* 今日頁（v2.166）：踏腳石拿掉後，山坡帶只留到紙色地面的稜線（插圖座標 20 高，393 寬時 20px），天空矮 28px。
-   同步 TodayScene 的 BAND_H。太陽、月亮從底往上算位置：一起扣掉少掉的那截，離天空頂端的距離不變（不會爬到週列上） */
-.sky.is-today { --band: 20; }
+/* v2.166：踏腳石拿掉後，山坡帶只留到紙色地面的稜線（插圖座標 20 高，393 寬時 20px），天空比原本矮 28px（原本 48）。
+   --band 要跟 TodayScene 山坡圖露出的高度一致。太陽、月亮從底往上算位置：一起扣掉少掉的那 28，離天空頂端的距離不變（不會爬到週列上） */
 .sky > .topbar, .sky > .gauge { position: relative; z-index: 1; }
 /* 往下拉過頭（iOS 的橡皮筋）時，捲動區頂端被拉開的那一段原本露出底下的紙色，夾在天空色的狀態列與天空之間（v2.136 真機回報）。
    天空往上接一段一整屏高的天空色：在內容上緣之外，不增加可捲範圍，拉開時跟著內容一起下來、把縫補上。設定頁的橫幅同理。 */
@@ -202,15 +197,15 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 .sky-band > .topbar { padding-top: var(--s-2); }
 /* bottom -1px：天空高度常帶小數，山坡圖的底緣會差不到 1px、露出一絲天空色的橫線（440 寬實測）；多畫 1px 被 .scene 切掉 */
 .scene-hills { position: absolute; left: 0; right: 0; bottom: -1px; width: 100%; height: auto; }
-/* 雲坐在山坡帶上方（數字見下一條）：山坡帶高＝寬度的 48/393，所以用 cqw（.sky 的寬），不是 %（那是對天空的高度算，月曆一展開雲就飄走） */
+/* 雲坐在山坡帶上方（數字見下一條）：山坡帶高＝寬度的 20/393，所以用 cqw（.sky 的寬），不是 %（那是對天空的高度算，月曆一展開雲就飄走） */
 /* v2.126 天空矮了：雲縮到 26% 寬、離山坡帶 52px，頂端才不會碰到週列 */
 .scene-clouds { position: absolute; right: 3%; bottom: calc(var(--band) / 393 * 100cqw + 52px); width: 26%; height: auto; }
 /* 太陽沿著右半邊的弧線走（位置由 lib/todayScene.ts 算，TodayScene 換成 --sun-x／--sun-b）。
    left／bottom 不做過場：一分鐘只挪 0.05%，動畫沒有意義；只有進場時升起一次。 */
-.scene-sun { position: absolute; left: var(--sun-x); bottom: calc(var(--sun-b) - (48 - var(--band)) / 393 * 100cqw); width: 76px; height: 76px;
+.scene-sun { position: absolute; left: var(--sun-x); bottom: calc(var(--sun-b) - 28 / 393 * 100cqw); width: 76px; height: 76px;
   margin: 0 0 -38px -38px; animation: scene-rise 900ms cubic-bezier(.2, .8, .2, 1) both; }
 /* 右半邊的山在 v2.126 隆起：月亮要高過山頭，又不能碰到週列 */
-.scene-moon { position: absolute; left: 82%; bottom: calc(116px - (48 - var(--band)) / 393 * 100cqw); width: 60px; height: 60px; margin: 0 0 -30px -30px;
+.scene-moon { position: absolute; left: 82%; bottom: calc(116px - 28 / 393 * 100cqw); width: 60px; height: 60px; margin: 0 0 -30px -30px;
   animation: scene-rise 900ms cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes scene-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
@@ -1133,8 +1128,8 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 /* 切範圍、新資料還沒回來：沿用舊的那份、調淡，不換成骨架（換成骨架下面的明細表會跳） */
 .wk-card.is-stale > :not(.wk-title) { opacity: .45; }
 .wk-read-k { min-height: 1.4em; padding: 0 var(--s-1); font-size: var(--t-xs); letter-spacing: var(--track-xs); color: var(--ink-muted); }
-.wk-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); margin: var(--s-1) 0 var(--s-3); padding: 0 var(--s-1); }
-.wk-stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; } /* column-reverse 的 flex-end＝靠上：說明折兩行時三欄的數字仍對齊（v2.150） */
+.wk-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--s-2); margin: var(--s-1) 0 var(--s-3); padding: 0 var(--s-1); }
+.wk-stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; } /* column-reverse 的 flex-end＝靠上：說明折兩行時兩欄的數字仍對齊（v2.150） */
 .wk-stats dd { margin: 0; font-family: var(--font-num); font-weight: 800; font-size: var(--t-lg); letter-spacing: var(--track-lg);
   line-height: 1.15; color: var(--ink); font-variant-numeric: tabular-nums; }
 .wk-stats dd small { margin-left: 2px; font-family: var(--font-body); font-weight: 400; font-size: var(--t-xs); color: var(--ink-muted); }

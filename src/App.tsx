@@ -1055,7 +1055,7 @@ export default function App() {
   const ready = profile !== null && targets !== null && weight !== null && foods !== null
   const gateKind = notice !== null ? 'notice' : !ready ? 'loading' : null
   if (gateKind !== gatePrev.kind || tab !== gatePrev.tab) {
-    /* 只在今日頁、而且沒換分頁的那一次播：換分頁本身就是換畫面（錯誤畫面還在時切到訓練頁不算「資料到了」）；
+    /* 只在今日頁、而且沒換分頁的那一次播：換分頁本身就是換畫面（錯誤畫面還在時切到設定頁不算「資料到了」）；
        設定頁頂端是 96px 矮橫幅、下面是紙，天空接不起來，淡出會是一片天空色蓋在字上 */
     if (gatePrev.kind !== null && gateKind === null && tab === gatePrev.tab && tab === 'today') setGateExit(gatePrev.kind)
     setGatePrev({ kind: gateKind, tab })
