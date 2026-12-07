@@ -63,6 +63,7 @@ import { useFoods } from '@/useFoods'
 import { useTraining } from '@/useTraining'
 import { adviceContext, adviceOf, useMaintenanceEstimate, type MaintenanceEstimate } from '@/useMaintenanceEstimate'
 import { trainingDates } from '@/lib/training'
+import type { Body } from '@/lib/startWeight'
 
 interface Notice {
   headline: string
@@ -502,6 +503,12 @@ export default function App() {
   const recentIntake = useRecentIntake(session ? session.user.id : null, wantsBest, currentDate, recentGen)
   const foodMap = useMemo(() => new Map((foods ?? []).map((f) => [f.id, f])), [foods])
   const weightKg = weight ? num(weight.weight_kg) : null
+  /* 沒做過的動作估起始重量用（spec「沒做過的動作給起點」）；性別不是男女之一或沒有體重就不估 */
+  const profileSex = profile?.sex
+  const trainingBody = useMemo<Body | null>(
+    () => ((profileSex === 'male' || profileSex === 'female') && weightKg !== null && weightKg > 0 ? { sex: profileSex, weightKg } : null),
+    [profileSex, weightKg],
+  )
   const dinnerBest = useMemo(
     () => (wantsBest && recentIntake && rows && targets ? bestDinner(recentIntake, currentDate, rows, (id) => foodMap.get(id), targets, weightKg) : null),
     [wantsBest, recentIntake, rows, targets, currentDate, foodMap, weightKg],
@@ -1131,6 +1138,7 @@ export default function App() {
             onRetry={training.retry}
             sessionId={trainingSessionId}
             onSessionChange={setTrainingSessionId}
+            body={trainingBody}
           />
         ) : notice ? (
           /* 整頁錯誤與開機、登入同一幅畫（v2.135）；.notice 是給 e2e 與其他地方認「整頁換成錯誤」的 */

@@ -20,6 +20,7 @@ import { useSkyEdge } from '@/components/useSkyEdge'
 import { localDate, weekdayDate } from '@/lib/dates'
 import { dayTraining, routineStartNotes, suggestRoutine, todayFocus } from '@/lib/trainingHome'
 import type { TrainingView } from '@/lib/trainingRuntime'
+import type { Body } from '@/lib/startWeight'
 import {
   routineDetail,
   routineList,
@@ -57,6 +58,8 @@ interface TrainingProps {
   /** 開著的訓練中整頁（App 持有：換分頁不丟，「訓練中」小條點了要能直接開回來）。 */
   sessionId: string | null
   onSessionChange: (id: string | null) => void
+  /** 性別＋最新體重（沒做過的動作估起始重量）；設定或體重還沒載到就 null */
+  body: Body | null
 }
 
 /** 小點資料全在記憶體（整包載入），不需要按月抓。DateStrip 的 effect 依賴它，必須是穩定的參考。 */
@@ -210,6 +213,7 @@ export default function Training({
   onRetry,
   sessionId,
   onSessionChange: setSessionId,
+  body,
 }: TrainingProps) {
   const [syncOpen, setSyncOpen] = useState(false)
   const [analysis, setAnalysis] = useState(false)
@@ -284,7 +288,7 @@ export default function Training({
   }
 
   if (detail && view) {
-    return <TrainingSession detail={detail} db={view.db} onWrite={onWrite} onBack={() => setSessionId(null)} />
+    return <TrainingSession detail={detail} db={view.db} body={body} onWrite={onWrite} onBack={() => setSessionId(null)} />
   }
 
   if (editing && view) {

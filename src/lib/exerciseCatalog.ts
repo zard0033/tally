@@ -325,6 +325,22 @@ export function weightStep(key: string | null): number | null {
   return key !== null && STEP_BY_KEY.has(key) ? STEP_BY_KEY.get(key)! : CUSTOM_WEIGHT_STEP
 }
 
+export type Equipment = 'barbell' | 'dumbbell' | 'machine' | 'kettlebell' | 'bodyweight' | 'cardio'
+
+const EQUIPMENT_BY_KEY: ReadonlyMap<string, Equipment> = new Map<string, Equipment>([
+  ...BARBELL_KEYS.map((k): [string, Equipment] => [k, 'barbell']),
+  ...DUMBBELL_KEYS.map((k): [string, Equipment] => [k, 'dumbbell']),
+  ...MACHINE_KEYS.map((k): [string, Equipment] => [k, 'machine']),
+  ...KETTLEBELL_KEYS.map((k): [string, Equipment] => [k, 'kettlebell']),
+  ...BODYWEIGHT_KEYS.map((k): [string, Equipment] => [k, 'bodyweight']),
+  ...CARDIO_KEYS.map((k): [string, Equipment] => [k, 'cardio']),
+])
+
+/** 預設動作的器材類別（同加重幅度那張歸類表；史密斯算槓鈴）；自建動作（null）或不在表內 → null。起始重量用它分「一個數字」與「範圍」。 */
+export function equipmentOf(key: string | null): Equipment | null {
+  return key === null ? null : (EQUIPMENT_BY_KEY.get(key) ?? null)
+}
+
 /** 歸類表涵蓋的 key（單元測試用：必須與 `EXERCISE_CATALOG` 逐一對上，不多不少、不重複）。 */
 export const WEIGHT_STEP_KEYS: readonly string[] = [
   ...BARBELL_KEYS, ...DUMBBELL_KEYS, ...MACHINE_KEYS, ...KETTLEBELL_KEYS, ...BODYWEIGHT_KEYS, ...CARDIO_KEYS,

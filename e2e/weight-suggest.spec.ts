@@ -129,7 +129,7 @@ test('套用：把重量欄填成建議值、鈕變灰「已套用」；之後�
 
 const GUIDE = '之前沒做過這個動作：先輕輕做一組熱身，再挑做完還能多做 2–3 下的重量'
 
-test('徒手動作不給建議（整行不出現）；做過一次就給建議；沒做過的只給指引、不編數字', async ({ page }) => {
+test('徒手動作不給建議（整行不出現）；做過一次就給建議；沒做過的照體重給起點（啞鈴標每手）', async ({ page }) => {
   const plans: Plan[] = [
     { name: '引體向上', sessions: [[[0, 8]], [[0, 8]]] },
     { name: '槓鈴臥推', sessions: [[], [[60, 12]]] },
@@ -145,18 +145,69 @@ test('徒手動作不給建議（整行不出現）；做過一次就給建議�
   await expect(suggest(page), 'v2.140：做過一次就給（原本要兩次）').toContainText('建議 65 kg · 上次那組做到 12 下')
   await closeSheet(page)
 
+  /* spec「沒做過的動作給起點」：男 75.95 kg 啞鈴臥推表 75→17、80→19 → 17.38；胸部沒有 10 下以內的紀錄（臥推 12 下不算）→ r＝1；
+     ×0.6＝10.43 → 往下取 2.5 → 10，每手 */
   await openSet(page, 2)
-  await expect(suggest(page)).toHaveText(GUIDE)
-  await expect(suggest(page).getByRole('button'), '指引沒有數字可套用').toHaveCount(0)
+  await expect(suggest(page)).toContainText('建議每手 10 kg · 照你的體重估')
+  await expect(suggest(page).getByRole('button')).toHaveAccessibleName('套用建議重量 10 公斤')
 })
 
-test('進行中的這一次不算歷史：沒做過＋今天這次打勾了，仍然只給指引', async ({ page }) => {
+test('進行中的這一次不算歷史：沒做過＋今天這次打勾了，給的是起點、不是「上次」', async ({ page }) => {
   const fix = build([{ name: '槓鈴深蹲', sessions: [[], []] }])
   // 把今天這次的那組打勾：它是進行中的訓練，不能把自己算成「上次」
   fix.workout_sets = fix.workout_sets.map((s) => (s.id === 'live-s0' ? { ...s, weight_kg: 100, reps: 12, done: true } : s))
   await openLive(page, fix)
+  // 看的就是打勾的那組本身：不拿它當「剛做完那組」。男 75.95 深蹲表 75→69、80→75 → 70.14 ×0.6＝42.1 → 40
+  await openSet(page, 0)
+  await expect(suggest(page)).toContainText('建議 40 kg · 照你的體重估')
+  await expect(suggest(page)).not.toContainText('上次')
+})
+
+test('沒做過的器械給範圍：坐姿胸推 17.5–25 kg、寫「每台阻力不同」，套用只填下限', async ({ page }) => {
+  // 男 75.95 胸推表 75→36、80→39 → 36.57；×0.5＝18.3 → 17.5、×0.7＝25.6 → 25
+  await openLive(page, build([{ name: '坐姿胸推', sessions: [[], []] }]))
+  await openSet(page, 0)
+  await expect(suggest(page)).toContainText('建議 17.5–25 kg · 照你的體重估；每台阻力不同，從輕的試')
+  const apply = suggest(page).getByRole('button')
+  await expect(apply).toHaveAccessibleName('套用建議重量 17.5 公斤')
+  await apply.click()
+  await expect(page.locator('.ex .set').first().locator('.w')).toHaveText('17.5')
+})
+
+/** 第一張卡多一組（第二組、沒打勾），第一組改成已做 */
+function withSecondSet(fix: typeof FIX, first: { weight_kg: number; reps: number; rpe: number | null }): typeof FIX {
+  return {
+    ...fix,
+    workout_sets: [
+      ...fix.workout_sets.map((s) => (s.id === 'live-s0' ? { ...s, ...first, done: true } : s)),
+      { id: 'live-s0b', workout_exercise_id: 'live-e0', set_no: 2, weight_kg: 0, reps: 0, rpe: null, done: false },
+    ],
+  }
+}
+async function openSecondSet(page: Page) {
+  const card = page.locator('.ex').first()
+  if ((await card.locator('.set').count()) === 0) await card.locator('.ex-toggle').click()
+  await card.locator('.set').nth(1).locator('.w').click()
+  await expect(setSheet(page)).toBeVisible()
+}
+
+test('沒做過的動作當場修正：第一組 17.5×15 剩 4+ → 第二組建議加一格 20 kg', async ({ page }) => {
+  await openLive(page, withSecondSet(build([{ name: '坐姿胸推', sessions: [[], []] }]), { weight_kg: 17.5, reps: 15, rpe: 6 }))
+  await openSecondSet(page)
+  await expect(suggest(page)).toContainText('建議 20 kg · 剛做完那組還能多做 4 下，可以加重')
+})
+
+test('沒做過的自建動作（沒有對照表）：還沒做只給指引，沒有數字可套用', async ({ page }) => {
+  await openLive(page, build([{ name: '我的動作', sessions: [[], []] }]))
   await openSet(page, 0)
   await expect(suggest(page)).toHaveText(GUIDE)
+  await expect(suggest(page).getByRole('button'), '指引沒有數字可套用').toHaveCount(0)
+})
+
+test('沒做過的自建動作做了一組、沒填吃力程度 → 第二組提示「填了就能調」', async ({ page }) => {
+  await openLive(page, withSecondSet(build([{ name: '我的動作', sessions: [[], []] }]), { weight_kg: 10, reps: 15, rpe: null }))
+  await openSecondSet(page)
+  await expect(suggest(page)).toHaveText('剛做完那組填了還能做幾下，就能幫你調下一組')
 })
 
 test('用上 RPE（v2.140）：RPE 7 次數沒到也加重、全做到但 RPE 9 維持、少 2 下且 RPE 9 降一格', async ({ page }) => {

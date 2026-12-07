@@ -14,6 +14,7 @@ import SpringSheet from '@/components/SpringSheet'
 import { NUMBER_FLIP_MS } from '@/lib/durations'
 import { catalogKey, muscleGroupLabel, weightStep } from '@/lib/exerciseCatalog'
 import { suggestWeight, type WeightSuggestion } from '@/lib/strength'
+import { firstTimeSuggestion, type Body } from '@/lib/startWeight'
 import {
   RPE_SHEET_OPTIONS,
   clampSetReps,
@@ -42,6 +43,8 @@ interface SetSheetProps {
   target: SetTarget | null
   detail: WorkoutDetail
   db: TrainingDb
+  /** 性別＋最新體重，沒做過的動作估起始重量用；沒有就只給指引 */
+  body: Body | null
   run: (ops: RowOp[]) => Promise<boolean>
   /** 關閉後焦點回到哪（被點的那顆重量／次數鈕）。 */
   finalFocus: RefObject<HTMLElement | null>
@@ -63,10 +66,16 @@ interface SetView {
   remaining: number
 }
 
+/** 有紀錄走 suggestWeight；這次之前沒做過、而且是現存的動作列，改走起始重量／當場修正（spec「沒做過的動作給起點」）。 */
+function suggestOf(db: TrainingDb, exercise: Row | null, exerciseId: string, step: number, workoutId: string, body: Body | null, setId: string): WeightSuggestion {
+  const s = suggestWeight(db, exerciseId, step, workoutId)
+  return s.kind === 'insufficient' && exercise ? firstTimeSuggestion(db, exercise, step, workoutId, body, setId) : s
+}
+
 /** 「沒有重量可加」（0 kg 記法）的動作整行不出現，同徒手動作。 */
 const hideNone = (s: WeightSuggestion): Exclude<WeightSuggestion, { kind: 'none' }> | null => (s.kind === 'none' ? null : s)
 
-function viewOf(detail: WorkoutDetail, db: TrainingDb, target: SetTarget | null): SetView | null {
+function viewOf(detail: WorkoutDetail, db: TrainingDb, target: SetTarget | null, body: Body | null): SetView | null {
   if (!target) return null
   const ex = detail.exercises.find((e) => e.entry.id === target.entryId)
   const index = ex ? ex.sets.findIndex((s) => s.id === target.setId) : -1
@@ -80,7 +89,7 @@ function viewOf(detail: WorkoutDetail, db: TrainingDb, target: SetTarget | null)
     no: index + 1,
     total: ex.sets.length,
     set: ex.sets[index],
-    suggest: step === null ? null : hideNone(suggestWeight(db, exerciseId, step, detail.workout.id)),
+    suggest: step === null ? null : hideNone(suggestOf(db, ex.exercise, exerciseId, step, detail.workout.id, body, target.setId)),
     remaining: remainingSetsAfter(detail, target.setId).length,
   }
 }
@@ -206,8 +215,8 @@ function StepLine({
   )
 }
 
-export default function SetSheet({ open, onClose, target, detail, db, run, finalFocus, onSynced, onDeleted }: SetSheetProps) {
-  const fresh = viewOf(detail, db, target)
+export default function SetSheet({ open, onClose, target, detail, db, body, run, finalFocus, onSynced, onDeleted }: SetSheetProps) {
+  const fresh = viewOf(detail, db, target, body)
   const cache = useRef<SetView | null>(null)
   if (fresh) cache.current = fresh
   const view = fresh ?? cache.current
@@ -255,7 +264,12 @@ export default function SetSheet({ open, onClose, target, detail, db, run, final
               {suggest.kind === 'suggest' ? (
                 <>
                   <span className="set-suggest-text">
-                    <span className="set-suggest-num">建議 {formatKg(suggest.weight_kg)} kg</span> · {suggest.reason}
+                    <span className="set-suggest-num">
+                      {suggest.perHand ? '建議每手 ' : '建議 '}
+                      {formatKg(suggest.weight_kg)}
+                      {suggest.max_kg !== undefined ? `–${formatKg(suggest.max_kg)}` : ''} kg
+                    </span>{' '}
+                    · {suggest.reason}
                   </span>
                   <button
                     type="button"
@@ -266,8 +280,11 @@ export default function SetSheet({ open, onClose, target, detail, db, run, final
                     {weight === suggest.weight_kg ? '已套用' : '套用'}
                   </button>
                 </>
+              ) : suggest.askRpe ? (
+                /* 沒做過、這次已做一組但沒填吃力程度：填了才調得出下一組（spec「沒做過的動作給起點」當場修正） */
+                <span className="set-none"><span>剛做完那組填了還能做幾下，</span><span>就能幫你調下一組</span></span>
               ) : (
-                /* 這次之前沒做過這個動作（補記舊訓練時，之後才做過的不算）：只給指引、不編數字（spec 階段 4 丙 階段 1，使用者 2026-10-28 裁決；Helms 2016：靠熱身組的 RPE 挑重量） */
+                /* 這次之前沒做過、也估不出起點（自建動作、對照表沒有、沒有體重）：只給指引（Helms 2016：靠熱身組的 RPE 挑重量） */
                 <span className="set-none"><span>之前沒做過這個動作：</span><span>先輕輕做一組熱身，</span><span>再挑做完還能多做 2–3 下的重量</span></span>
               )}
             </div>

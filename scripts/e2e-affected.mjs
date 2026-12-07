@@ -63,6 +63,8 @@ const FILES = {
   'src/lib/restTimer.ts': TRAIN,
   'src/lib/recovery.ts': ANALYSIS,
   'src/lib/strength.ts': [...TRAIN, ...ANALYSIS],
+  'src/lib/startWeight.ts': TRAIN, // 沒做過的動作起始重量，只有 SetSheet 用
+  'src/lib/strengthStandards.ts': TRAIN,
   'src/lib/trainingHome.ts': [...TRAIN, ...ANALYSIS], // 訓練首頁天空、開始選項、完成畫面亮點、卡頭 1RM
   'src/lib/weightTrend.ts': [...ANALYSIS, 'settings-nav', 'weight-trend', 'weekly-compare'],
   'src/lib/weeklyCompare.ts': ['settings-nav', 'weight-trend', 'weekly-compare'],

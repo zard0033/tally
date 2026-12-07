@@ -105,11 +105,20 @@ export interface ChartPoint extends StrengthPoint {
 /* ═══════════ 重量建議（B；雙重進階的簡化版）═══════════ */
 
 /** 沒有課表目標次數時，用多少下當「做到了」的門檻（使用者 2026-10-20 裁決 12）。 */
-const DEFAULT_SUGGEST_REPS = 12
+export const DEFAULT_SUGGEST_REPS = 12
 
 export type WeightSuggestion =
-  | { readonly kind: 'suggest'; readonly weight_kg: number; readonly reason: string }
-  | { readonly kind: 'insufficient' }
+  | {
+      readonly kind: 'suggest'
+      readonly weight_kg: number
+      readonly reason: string
+      /** 起始重量的範圍上限（器械、滑輪；spec「沒做過的動作給起點」）；「套用」只填 weight_kg（下限，從輕的試） */
+      readonly max_kg?: number
+      /** 數字是每手（啞鈴） */
+      readonly perHand?: true
+    }
+  /** 沒有可估的根據（自建、徒手記法以外但沒有對照表的動作，或沒有體重）。`askRpe`＝這次已做過一組但沒填吃力程度，填了就能調下一組 */
+  | { readonly kind: 'insufficient'; readonly askRpe?: true }
   /** 這個動作沒有重量可加（最近一次最高重量 0 kg，徒手記法）：畫面整行不出現，不說「資料不足」（再記也不會變）。 */
   | { readonly kind: 'none' }
 
@@ -118,7 +127,7 @@ const countText = (n: number): string => NUMERALS[n] || String(n)
 const round2 = (n: number): number => Math.round(n * 100) / 100
 
 /** 這次訓練所屬課表替該動作設的目標次數；沒有課表、沒設、設成 0 都回 null。 */
-function routineTargetReps(db: TrainingDb, workoutId: string, exerciseId: string): number | null {
+export function routineTargetReps(db: TrainingDb, workoutId: string, exerciseId: string): number | null {
   const routineId = db.workouts.find((w) => w.id === workoutId)?.routine_id
   if (typeof routineId !== 'string') return null
   const re = db.routine_exercises.find((r) => r.routine_id === routineId && r.exercise_id === exerciseId)

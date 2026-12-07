@@ -60,10 +60,13 @@ import {
   type WorkoutExerciseDetail,
 } from '@/lib/training'
 import { exerciseBests } from '@/lib/trainingHome'
+import type { Body } from '@/lib/startWeight'
 
 interface TrainingSessionProps {
   detail: WorkoutDetail
   db: TrainingDb
+  /** 性別＋最新體重（沒做過的動作估起始重量）；沒有就 null */
+  body: Body | null
   onWrite: (ops: RowOp[]) => Promise<void>
   onBack: () => void
 }
@@ -118,7 +121,7 @@ function SessionSkyArt() {
   )
 }
 
-export default function TrainingSession({ detail, db, onWrite, onBack }: TrainingSessionProps) {
+export default function TrainingSession({ detail, db, body, onWrite, onBack }: TrainingSessionProps) {
   const { workout, exercises } = detail
   const inProgress = workout.ended_at == null
   const backfilled = isBackfilled(workout)
@@ -547,6 +550,7 @@ export default function TrainingSession({ detail, db, onWrite, onBack }: Trainin
         target={setTarget}
         detail={detail}
         db={db}
+        body={body}
         run={run}
         finalFocus={setOpener}
         onSynced={showFlash}
