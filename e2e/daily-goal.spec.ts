@@ -6,6 +6,7 @@
    蛋白質 1.8 g/kg、goal=cut、rate_kg_per_week=0.5（每天差 550）、無體脂率 → 走 Mifflin-St Jeor。 */
 import { test, expect, type Page } from '@playwright/test'
 import { monthDay, shiftDate } from '../src/lib/dates'
+import { WINDOW_DAYS } from '../src/lib/baseline'
 import { FIX, TODAY } from './fixtures'
 import { openApp, openAppAt } from './harness'
 
@@ -371,7 +372,7 @@ test('切自動／自訂時捲動位置回頂：自訂第一格不會被捲走',
 
 /* ═══════════ 維持熱量與確認（spec.md「每日目標改版」）═══════════ */
 
-/** 近 28 天每天吃 kcalPerDay、體重全程持平 75 kg（6 筆橫跨 26 天）⇒ 回推＝kcalPerDay。
+/** 近 8 週每天吃 kcalPerDay、體重全程持平 75 kg（每週一筆、6 筆橫跨 35 天）⇒ 回推＝kcalPerDay。
  *  體重陣列最新在前：stub 對 getLatestWeight 與 listWeights 回同一份，rows[0] 就是「最新」。 */
 /** 一天的完整記錄：午、晚餐各一列平分（v2.137 起回推只算午、晚餐都有記的日子） */
 const fullDay = (eaten_on: string, kcal: number) => [
@@ -379,9 +380,9 @@ const fullDay = (eaten_on: string, kcal: number) => [
   { eaten_on, qty: 1, kcal: kcal / 2, meal: 'dinner' },
 ]
 
-function windowFix(kcalPerDay: number, weighInDays = [0, 5, 10, 15, 20, 26]): typeof FIX {
+function windowFix(kcalPerDay: number, weighInDays = [0, 7, 14, 21, 28, 35]): typeof FIX {
   const kcalWindow = [
-    ...Array.from({ length: 28 }, (_, i) => fullDay(shiftDate(TODAY, -1 - i), kcalPerDay)).flat(),
+    ...Array.from({ length: WINDOW_DAYS }, (_, i) => fullDay(shiftDate(TODAY, -1 - i), kcalPerDay)).flat(),
     // 今天還沒記完，不進窗口：stub 不看 filter 會把這列一起回，守住的是「窗尾是昨天」
     ...fullDay(TODAY, 9999),
   ]
@@ -410,7 +411,7 @@ test('記錄不夠：說差什麼、有進度條、不給數字、不問', async
   await openApp(page)
   await openGoal(page)
 
-  await expect(card(page)).toContainText('午、晚餐都有記的天數還差 21 天')
+  await expect(card(page)).toContainText('午、晚餐都有記的天數還差 42 天')
   await expect(card(page)).toContainText('體重還差 4 筆')
   await expect(card(page)).toContainText('就算得出來')
   await expect(estVal(page, '紀錄回推')).toHaveText('還算不出來')
@@ -444,7 +445,7 @@ test('有新數字：確認卡列出前後目標、原因與依據；不按什�
   const weekly = (Math.abs(before - 2000) * 7) / 7700
   await expect(confirm(page)).toContainText(`照現在的目標吃，每週約瘦 ${weekly.toFixed(2)} kg`)
   await expect(confirm(page)).toContainText('你設定的是每週約瘦 0.50 kg')
-  await expect(confirm(page)).toContainText(`依據 ${monthDay(shiftDate(TODAY, -28))}–${monthDay(shiftDate(TODAY, -1))} 這串記錄：有記午、晚餐 28 天、體重 6 筆`)
+  await expect(confirm(page)).toContainText(`依據 ${monthDay(shiftDate(TODAY, -WINDOW_DAYS))}–${monthDay(shiftDate(TODAY, -1))} 這串記錄：有記午、晚餐 ${WINDOW_DAYS} 天、體重 6 筆`)
   await expect(confirm(page)).toContainText('漏記的餐會讓這個數字偏低')
   await expect(confirm(page), '體重少於 8 筆要加註誤差').toContainText('體重只有 6 筆，誤差可能到幾百卡')
   // 移一半後約 1608，仍低於 BMR（約 1684）
@@ -454,7 +455,7 @@ test('有新數字：確認卡列出前後目標、原因與依據；不按什�
   expect(await writes(page), '打開頁面不該寫任何東西').toBe(0)
 
   /* 查詢的日期範圍：stub 不看 filter、estimateMaintenance 又會自己再過濾一次，所以窗口寫錯在其他斷言裡看不見。
-     月份小點也會打同形狀的區間查詢，卡片的窗口是 118 天，取跨度最大的那支。 */
+     月份小點也會打同形狀的區間查詢，卡片的窗口是 146 天（56 天窗口＋往回 90 天），取跨度最大的那支。 */
   const req = await page.evaluate(() => {
     const span = (u: string) => {
       const from = /eaten_on=gte\.([\d-]+)/.exec(u)?.[1]
@@ -467,7 +468,7 @@ test('有新數字：確認卡列出前後目標、原因與依據；不按什�
       .sort((a, b) => span(b) - span(a))[0]
   })
   expect(req, '沒有送出區間查詢').toBeTruthy()
-  expect(req).toContain(`eaten_on=gte.${shiftDate(TODAY, -118)}`)
+  expect(req).toContain(`eaten_on=gte.${shiftDate(TODAY, -146)}`)
   expect(req).toContain(`eaten_on=lte.${shiftDate(TODAY, -1)}`)
 })
 
@@ -482,7 +483,7 @@ test('改用：寫入三欄、目標與來源都變、活動量消失；今日�
   // v2.143：只移一半；從公式換過去，前值是 null（沒有可還原的回推值，回公式有「改回公式」）
   expect((await profilePatches(page))[0].body).toEqual({ measured_tdee: next, measured_tdee_on: TODAY, measured_tdee_prev: null })
   await expect(heroNum(page)).toHaveText(String(next - 550))
-  await expect(src(page)).toContainText('用你最近 28 天的紀錄算的')
+  await expect(src(page)).toContainText('用你最近 8 週的紀錄算的')
   await expect(page.locator('.goal-sec-h', { hasText: '① 維持熱量（TDEE）' }).locator('.out')).toHaveText(`${next} 卡`)
   // v2.143：不只按「改用」會變（每週也會自動調），副標從「確認的數字」改成「更新的數字」
   await expect(est(page, '紀錄回推')).toContainText(`${monthDay(TODAY)} 採用的數字`)
@@ -524,7 +525,7 @@ test('已改用的帳號：吃資料庫的值（numeric 字串）；改回公式
   await openGoal(page)
 
   await expect(heroNum(page)).toHaveText('1450')
-  await expect(src(page)).toContainText('用你最近 28 天的紀錄算的')
+  await expect(src(page)).toContainText('用你最近 8 週的紀錄算的')
   await expect(page.locator('.goal-sec-h', { hasText: '① 維持熱量（TDEE）' }).locator('.out')).toHaveText('2000 卡')
   await expect(est(page, '紀錄回推')).toContainText('10/30 採用的數字') // v2.143 用詞，見「改用」那條
   await expect(confirm(page)).toHaveCount(0)
@@ -553,7 +554,7 @@ test('剛改用：不打擾，沒有「要更新嗎」', async ({ page }) => {
 })
 
 test('沒有低於基礎代謝就沒有紅字；體重滿 8 筆就沒有誤差加註', async ({ page }) => {
-  await openApp(page, {}, windowFix(2600, [0, 3, 6, 9, 12, 15, 20, 26]))
+  await openApp(page, {}, windowFix(2600, [0, 5, 10, 15, 20, 25, 30, 35]))
   await openGoal(page)
 
   // v2.143 只移一半：round((公式 ＋ 2600) ÷ 2) − 550 ≈ 1908，仍高於 BMR（原本是 2600 − 550 ＝ 2050）
@@ -657,7 +658,7 @@ test('③ 怎麼分的 ⓘ：點了才出現脂肪碳水的規則，點外面、
   await expect(pop).toHaveCount(0)
 })
 
-/* v2.143：2300 對回推 2000 差 300，超過 2 SE（6 筆體重 ⇒ 1 SE ≈ 143）才問；差 1–2 SE 會在開 App 時自動調，見下面「每週自動調整」 */
+/* v2.143：2300 對回推 2000 差 300，超過 2 SE（每週一筆、6 筆跨 35 天 ⇒ 1 SE ≈ 105）才問；差 1–2 SE 會在開 App 時自動調，見下面「每週自動調整」 */
 test('已改用、最新回推差很多：自己展開確認框；先不要之後有「要更新嗎」那一列', async ({ page }) => {
   const fix = windowFix(2000)
   Object.assign(fix.profile[0], { measured_tdee: 2300, measured_tdee_on: '2026-10-30' })
@@ -683,7 +684,7 @@ test('已改用、最新回推差很多：自己展開確認框；先不要之�
 })
 
 test('回推在範圍內：不自己跳確認框，但點紀錄回推那一列照樣能改用；切自訂再切回不會自己又開', async ({ page, context }) => {
-  // 公式值依年齡與體重而變：先用同一份體重（windowFix 是 75 kg）讀出來，再開一頁把近 28 天每天都吃這麼多、
+  // 公式值依年齡與體重而變：先用同一份體重（windowFix 是 75 kg）讀出來，再開一頁把近 8 週每天都吃這麼多、
   // 體重持平 ⇒ 回推＝公式值，落在範圍內
   await openApp(page, {}, windowFix(2000))
   await openGoal(page)
@@ -776,10 +777,10 @@ test('設定頁入口：記錄不夠時不多那一句', async ({ page }) => {
 test('體重有雜訊：怎麼算的裡顯示估計範圍，且包住估計值', async ({ page }) => {
   const noisy: typeof FIX = {
     ...windowFix(2000),
-    // 同樣 6 筆、同樣橫跨 26 天，但上下抖動——斜率的標準誤差不是 0，區間才有寬度
+    // 同樣 6 筆、同樣橫跨 35 天，但上下抖動——斜率的標準誤差不是 0，區間才有寬度
     weight: [75.0, 75.9, 74.4, 75.7, 74.8, 75.3].map((kg, n) => ({
       weight_kg: kg,
-      measured_on: shiftDate(TODAY, -1 - [0, 5, 10, 15, 20, 26][n]),
+      measured_on: shiftDate(TODAY, -1 - [0, 7, 14, 21, 28, 35][n]),
       body_fat_pct: null,
     })),
   }
@@ -799,14 +800,14 @@ test('體重全程持平：範圍收斂成一點就不顯示那一列', async ({
   await openGoal(page)
   await page.locator('.goal-how summary').click()
   await expect(page.locator('.goal-calc')).not.toContainText('實際大概落在')
-  await expect(page.locator('.goal-how')).toContainText(`依據 ${monthDay(shiftDate(TODAY, -28))}–${monthDay(shiftDate(TODAY, -1))} 這串記錄：有記午、晚餐 28 天、體重 6 筆`)
+  await expect(page.locator('.goal-how')).toContainText(`依據 ${monthDay(shiftDate(TODAY, -WINDOW_DAYS))}–${monthDay(shiftDate(TODAY, -1))} 這串記錄：有記午、晚餐 ${WINDOW_DAYS} 天、體重 6 筆`)
 })
 
 test('一筆體重打錯（57.5 之於 75.5）：說資料有誤，不給離譜的數字，也不問', async ({ page }) => {
-  const dates = [0, 5, 10, 15, 20, 26].map((i) => shiftDate(TODAY, -1 - i))
+  const dates = [0, 7, 14, 21, 28, 35].map((i) => shiftDate(TODAY, -1 - i))
   const mistyped: typeof FIX = {
     ...windowFix(1800),
-    // 最舊的一筆在窗口最前端；最新在前的順序不變。窗口最前端打錯會讓斜率變成每週 +3.6 kg
+    // 打錯的是最舊的一筆（距昨天 35 天）；最新在前的順序不變。最舊那筆打錯會讓斜率變成每週約 +2.6 kg
     weight: dates.map((d, n) => ({ weight_kg: n === 5 ? 57.5 : 75.5, measured_on: d, body_fat_pct: null })),
   }
   await openApp(page, {}, mistyped)
@@ -829,10 +830,10 @@ test('飲食記錄打錯（體重走勢正常）：叫人去查飲食記錄，�
   await expect(card(page), '真因是飲食記錄時不該叫人去查體重').not.toContainText('體重紀錄有沒有打錯')
 })
 
-test('近 28 天沒記、更早有完整一段：只當參考、明寫起訖日期，不能改用', async ({ page }) => {
-  // 記錄只有「距昨天 30–57 天前」那 28 天，其後完全沒記；體重全程 75 持平（6 筆橫跨 27 天）
-  const kcalWindow = Array.from({ length: 28 }, (_, i) => fullDay(shiftDate(TODAY, -1 - (30 + i)), 1800)).flat()
-  const weight = [30, 35, 40, 45, 50, 57].map((o) => ({
+test('近 8 週沒記、更早有完整一段：只當參考、明寫起訖日期，不能改用', async ({ page }) => {
+  // 記錄只有「距昨天 60–115 天前」那 56 天，其後完全沒記；體重全程 75 持平（6 筆橫跨 55 天）
+  const kcalWindow = Array.from({ length: 56 }, (_, i) => fullDay(shiftDate(TODAY, -1 - (60 + i)), 1800)).flat()
+  const weight = [60, 70, 80, 90, 100, 115].map((o) => ({
     weight_kg: 75,
     measured_on: shiftDate(TODAY, -1 - o),
     body_fat_pct: null,
@@ -840,16 +841,16 @@ test('近 28 天沒記、更早有完整一段：只當參考、明寫起訖日�
   await openApp(page, {}, { ...FIX, kcalWindow, weight } as unknown as typeof FIX)
   await openGoal(page)
 
-  const from = shiftDate(TODAY, -1 - 57)
-  const end = shiftDate(TODAY, -1 - 30)
+  const from = shiftDate(TODAY, -1 - 115)
+  const end = shiftDate(TODAY, -1 - 60)
   // 日期要在**標題那一列**就出現：只放在灰色說明框的話，掃一眼的人會把舊數字當成現在的（review M4）
   const row = card(page).locator('.goal-row', { hasText: '紀錄回推（' })
   await expect(row.locator('.lb')).toContainText(`${monthDay(from)}–${monthDay(end)}`)
   await expect(row.locator('.val')).toHaveText('約 1800 卡')
-  await expect(card(page)).toContainText('不是近 28 天')
+  await expect(card(page)).toContainText('不是近 8 週')
   await expect(card(page)).toContainText('只給你參考，不會拿來用')
   // 同時說最新窗口缺什麼，使用者才知道怎麼讓它跟上現在
-  await expect(card(page)).toContainText('午、晚餐都有記的天數還差 21 天')
+  await expect(card(page)).toContainText('午、晚餐都有記的天數還差 42 天')
   await expect(card(page)).toContainText('接回記錄（午、晚餐都記）後')
   await expect(confirm(page), '舊的一段不能改用').toHaveCount(0)
   await expect(est(page, '紀錄回推'), '舊的一段不能點那一列改用').not.toHaveJSProperty('tagName', 'BUTTON')
@@ -857,9 +858,9 @@ test('近 28 天沒記、更早有完整一段：只當參考、明寫起訖日�
 })
 
 test('天天有記只是體重太少：說「多量幾次體重」，不說「接回記錄」', async ({ page }) => {
-  // 連續 60 天都有記；近 28 天只有 1 筆體重（不足 4 筆），但整串有 5 筆、橫跨 50 天 ⇒ 回溯到整串
-  const kcalWindow = Array.from({ length: 60 }, (_, i) => fullDay(shiftDate(TODAY, -1 - i), 1800)).flat()
-  const weight = [5, 40, 45, 50, 55].map((o) => ({
+  // 連續 100 天都有記；近 8 週只有 1 筆體重（不足 4 筆），但整串有 5 筆、橫跨 94 天 ⇒ 回溯到整串
+  const kcalWindow = Array.from({ length: 100 }, (_, i) => fullDay(shiftDate(TODAY, -1 - i), 1800)).flat()
+  const weight = [5, 70, 80, 90, 99].map((o) => ({
     weight_kg: 75,
     measured_on: shiftDate(TODAY, -1 - o),
     body_fat_pct: null,
@@ -873,14 +874,14 @@ test('天天有記只是體重太少：說「多量幾次體重」，不說「�
 })
 
 test('intake 超過一頁（2520 列）要翻頁抓完，不能只拿第一頁', async ({ page }) => {
-  // 近 28 天每天 90 筆 × 20 卡 ＝ 1800 卡/天，共 2520 列；只拿第一頁（1000 列）就只剩約 11 天，會變記錄不夠
-  const kcalWindow = Array.from({ length: 28 * 90 }, (_, n) => ({
-    eaten_on: shiftDate(TODAY, -1 - Math.floor(n / 90)),
+  // 近 8 週每天 45 筆 × 40 卡 ＝ 1800 卡/天，共 2520 列；只拿第一頁（1000 列）就只剩約 22 天，會變記錄不夠
+  const kcalWindow = Array.from({ length: 56 * 45 }, (_, n) => ({
+    eaten_on: shiftDate(TODAY, -1 - Math.floor(n / 45)),
     qty: 1,
-    kcal: 20,
+    kcal: 40,
     meal: n % 2 === 0 ? 'lunch' : 'dinner', // 列數不變（翻頁測的是 2520 列），每天照樣午、晚都有
   }))
-  const weight = [0, 5, 10, 15, 20, 26].map((i) => ({
+  const weight = [0, 7, 14, 21, 28, 35].map((i) => ({
     weight_kg: 75,
     measured_on: shiftDate(TODAY, -1 - i),
     body_fat_pct: null,
@@ -890,13 +891,13 @@ test('intake 超過一頁（2520 列）要翻頁抓完，不能只拿第一頁',
 
   await expect(estVal(page, '紀錄回推')).toHaveText('1800 卡')
 
-  // 只數這張卡自己的那條（from＝今天往前 118 天）；月份小點的查詢形狀相同，不能混進來
+  // 只數這張卡自己的那條（from＝今天往前 146 天）；月份小點的查詢形狀相同，不能混進來
   const offsets = await page.evaluate(
     (from) =>
       (window as unknown as { __allFetches: string[] }).__allFetches
         .filter((u) => u.includes('/rest/v1/intake') && decodeURIComponent(u).includes(`eaten_on=gte.${from}`))
         .map((u) => new URL(u).searchParams.get('offset')),
-    shiftDate(TODAY, -118),
+    shiftDate(TODAY, -146),
   )
   expect(offsets).toEqual(['0', '1000', '2000', '2520'])
 })
@@ -1195,7 +1196,7 @@ test('自訂切回自動、舊資料沒有速度：一起補速度，不會算�
 test('補登舊日期的體重：最新一筆沒變也要重算回推', async ({ page }) => {
   await openApp(page, {}, windowFix(2000))
   await page.locator('.tab[aria-label^="設定"]').click()
-  const from = shiftDate(TODAY, -118)
+  const from = shiftDate(TODAY, -146)
   await expect.poll(() => fetchesTo(page, `eaten_on=gte.${from}`)).toBeGreaterThan(0)
   const before = await fetchesTo(page, `eaten_on=gte.${from}`)
 
@@ -1358,14 +1359,14 @@ test('自訂改到一半直接切回自動：新值先存、開關也關，自�
   expect(merged.use_custom_targets).toBe(false)
 })
 
-/* 量法斷點（v2.138；v2.146 起只切體脂，spec「⑤ 量法斷點」的修訂）：近 28 天每天 2000 卡；後段體重比前段高 1 kg。
+/* 量法斷點（v2.138；v2.146 起只切體脂，spec「⑤ 量法斷點」的修訂）：近 8 週每天 2000 卡；後段體重比前段高 1 kg。
    標不標斷點，回推都把它當成真的變胖——斷點不再切體重。 */
 const breakWeights = (brk: boolean) =>
-  [0, 5, 10, 15, 20, 26].map((i) => ({
-    weight_kg: i <= 10 ? 76 : 75,
+  [0, 7, 14, 21, 28, 35].map((i) => ({
+    weight_kg: i <= 14 ? 76 : 75,
     measured_on: shiftDate(TODAY, -1 - i),
     body_fat_pct: null,
-    method_break: brk && i === 10,
+    method_break: brk && i === 14,
   }))
 const breakFix = (brk: boolean) => ({ ...windowFix(2000), weight: breakWeights(brk) }) as unknown as typeof FIX
 
@@ -1411,7 +1412,7 @@ test('更新身體數據：勾「換了秤或電池」才帶斷點；沒勾不�
 })
 
 /* ═══════════ v2.143 每日目標省心：小改自動、大改才問（spec.md 同名節） ═══════════
-   windowFix 的體重 6 筆、橫跨 26 天、全程持平 ⇒ 殘差 0，1 SE 取理論值 0.4 × 7700 ÷ √463.3 ≈ 143（2 SE 286）。
+   windowFix 的體重每週一筆、6 筆橫跨 35 天、全程持平 ⇒ 殘差 0，1 SE 取理論值 0.4 × 7700 ÷ √857.5 ≈ 105（2 SE 210）。
    回推 2500、現用 2700 ⇒ 差 200，落在 1–2 SE 之間 ⇒ 自動移一半到 2600；目標 2600 − 550 ＝ 2050，高於 BMR（約 1684）。 */
 const autoFix = (measuredOn: string, extra: Record<string, unknown> = {}) => {
   const fix = windowFix(2500)

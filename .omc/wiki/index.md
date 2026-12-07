@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 59 pages | Last updated: 2026-12-03T08:34:47.979Z
+> 60 pages | Last updated: 2026-12-07T05:07:05.298Z
 
 ## debugging
 
@@ -14,6 +14,7 @@
 
 ## pattern
 
+- [lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）](lesson-baseline-weekly-weighin-2026-12-07.md) — # lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）
 - [lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）](lesson-ai-accuracy-tests-ai-2026-11-22.md) — # lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）
 - [lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）](lesson-b2-sort-and-mutation-b2-mutation-2026-10-17.md) — # lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）
 - [lesson-cardio-merge 有氧併入動作的四條通則（2026-10-22）](lesson-cardio-merge-2026-10-22.md) — # lesson-cardio-merge 有氧併入動作的四條通則（2026-10-22）

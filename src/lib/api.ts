@@ -224,7 +224,7 @@ const withMods = <R extends object>(r: R): R & { mods: string[]; vendor: string 
 }
 
 /** 區間內每筆的 eaten_on／qty／kcal（單份快照），實測維持熱量用。只撈三欄、不 join foods。
- *  **分頁抓到完**：PostgREST 單次最多 1000 列，超過會被**靜默截斷**——窗口拉到 118 天之後
+ *  **分頁抓到完**：PostgREST 單次最多 1000 列，超過會被**靜默截斷**——窗口拉到 146 天之後（56 天＋往回 90 天）
  *  不能再靠「每天不到幾筆」估。排序鍵含 id，翻頁才不會漏列或重複。 */
 export async function listIntakeKcal(
   from: string,

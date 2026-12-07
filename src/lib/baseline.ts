@@ -1,4 +1,4 @@
-/* 實測維持熱量（spec.md「實測維持熱量」節）：用「近 28 天吃了多少」加上「體重怎麼變」
+/* 實測維持熱量（spec.md「實測維持熱量」節）：用「近 8 週吃了多少」加上「體重怎麼變」
    反推這個人實際每天燒多少，拿來對帳 computeTargets 的公式上限；v2.143 起每週一次，差得不多就自動往它移一半（maintenanceAdvice）。
 
      維持熱量 ＝ 平均攝取 − 體重斜率(kg/天) × 7700
@@ -15,6 +15,8 @@
    ② 最新 28 天也只用其中「完整記錄最多的一連串」，跟回溯段同一套（原本整窗平均，整天沒記的週末不在平均裡、卻照樣推高斜率）；
    ③ 最近 7 天完整不到 4 天就暫停、不出新數字（畫面改顯示回溯到的舊段）；
    ④ 開始訓練後頭 28 天的飲食與體重都不用（那幾週的體重變化多半是水和肝醣，7700 卡／kg 不成立）。
+   **2026-12-07 窗口 28 → 56 天**（spec「實測維持熱量」窗口那條）：使用者一週量一次、不改成每天量，28 天湊不到 4 筆，
+   8–12 月最新窗口一次都沒算出來，目標一直停在公式值。拉長後改由跨度把關（14 → 35 天），體重筆數照使用者裁決維持 4。
    lib 內禁止碰 window／document。 */
 import { dayIndex, shiftDate } from './dates'
 import { KCAL_PER_KG } from './formulas'
@@ -83,11 +85,16 @@ export function segmentIds(points: readonly { brk?: boolean }[]): number[] {
   return points.map((p, i) => (p.brk && i > 0 ? ++seg : seg))
 }
 
-/** 窗口長度。spec 寫死 28 天、不開放調整。 */
-export const WINDOW_DAYS = 28
+/** 窗口長度。spec 寫死 8 週、不開放調整。 */
+export const WINDOW_DAYS = 56
 
-/** 資料夠不夠的門檻，改數字要連 spec.md 一起改。recentDays：最近 RECENT_DAYS 天裡至少幾天完整，不到就暫停（MacroFactor 的做法）。 */
-export const BASELINE_NEEDS = { loggedDays: 21, weighIns: 4, weightSpanDays: 14, recentDays: 4 } as const
+/** 畫面上講窗口用週數（「近 8 週」）。WINDOW_DAYS 必須是 7 的倍數，不然會印出小數。 */
+export const WINDOW_WEEKS = WINDOW_DAYS / 7
+
+/** 資料夠不夠的門檻，改數字要連 spec.md 一起改。loggedDays 照原本 21/28 的比例；weighIns 使用者 2026-10-27 裁決維持 4；
+ *  weightSpanDays 35 是假設——窗口拉長後主要靠跨度壓誤差（4 筆攤在 35 天約 ±118 卡，6 筆約 ±105）。
+ *  recentDays：最近 RECENT_DAYS 天裡至少幾天完整，不到就暫停（MacroFactor 的做法）。 */
+export const BASELINE_NEEDS = { loggedDays: 42, weighIns: 4, weightSpanDays: 35, recentDays: 4 } as const
 
 /** 「最近一週」的長度（含窗尾）。 */
 export const RECENT_DAYS = 7
@@ -192,7 +199,7 @@ export const LOOKBACK_DAYS = 90
 const windowStart = (end: string): string => shiftDate(end, -(WINDOW_DAYS - 1))
 
 /**
- * 呼叫端的窗口：窗尾是**昨天**（今天還沒記完不算），窗首往前 27 天。
+ * 呼叫端的窗口：窗尾是**昨天**（今天還沒記完不算），窗首往前 WINDOW_DAYS − 1 天。
  * 抓資料的範圍與 estimateMaintenance 的過濾共用這一處定義，不各自推一份（review L4）。
  */
 export function baselineWindow(today: string): { from: string; end: string } {
@@ -274,7 +281,7 @@ type SpanResult =
   | Omit<Extract<BaselineResult, { status: 'insufficient' }>, 'recentDays' | 'settlingUntil'>
 
 /**
- * 任意一段 [startDate, endDate]（含）的估計。最新窗口是固定 28 天；回溯時用的是「一連串記錄」
+ * 任意一段 [startDate, endDate]（含）的估計。最新窗口是固定 WINDOW_DAYS 天；回溯時用的是「一連串記錄」
  * 的整段，長度不一——所以把算法與窗口長度拆開。範圍外的攝取與體重完全不參與。
  */
 
@@ -403,7 +410,7 @@ export interface ShownBaseline {
   /** 這一段的第一天／最後一天（含） */
   from: string
   end: string
-  /** true＝不是最新窗口，是回溯找到的——畫面必須明寫起訖日期，不能讓人當成近 28 天 */
+  /** true＝不是最新窗口，是回溯找到的——畫面必須明寫起訖日期，不能讓人當成最新窗口 */
   stale: boolean
 }
 
@@ -451,7 +458,7 @@ function loggedRuns(dailyKcal: readonly DailyKcal[], from: string, end: string):
  * 整段的好處是兩個洞一起補：窗尾落在最後有記的那天（不含停記後的上升），又用上整段的所有體重
  * （點數多、跨度長，斜率才穩）。
  *
- * `current` 一律回最新窗口的結果，讓卡片在顯示舊的一段時仍能說「近 28 天缺什麼」。
+ * `current` 一律回最新窗口的結果，讓卡片在顯示舊的一段時仍能說「最新窗口缺什麼」。
  */
 export function baselineWithFallback(
   dailyKcal: readonly DailyKcal[],

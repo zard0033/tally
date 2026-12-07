@@ -24,6 +24,7 @@ import type { ProfileRow, Weight } from '@/lib/api'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { checkBodyBasics, checkCustomTargets } from '@/lib/goalForm'
 import { localDate } from '@/lib/dates'
+import { WINDOW_WEEKS } from '@/lib/baseline'
 import { trendPoints } from '@/lib/weightTrend'
 import {
   arrivalText,
@@ -311,7 +312,7 @@ export default function DailyGoal(props: DailyGoalProps) {
 
   const inUseTdee = isCustom ? null : (preview?.tdee ?? null)
   const advice = adviceOf(estimate, adviceContext(effective, isCustom ? null : preview))
-  /* 最新 28 天算得出來就能改用：要人判斷時自己展開確認框（advice 'ask'），其餘不打擾，但點那一列照樣可以改用。
+  /* 最新窗口算得出來就能改用：要人判斷時自己展開確認框（advice 'ask'），其餘不打擾，但點那一列照樣可以改用。
      改用一律只移一半（advice.next），跟自動調整同一個步伐。 */
   const current = advice !== null && advice.result.status === 'ok' ? advice.result : null
   const adopted = advice !== null && 'next' in advice ? advice.next : null
@@ -462,7 +463,7 @@ export default function DailyGoal(props: DailyGoalProps) {
 
   const heroKcal = isCustom ? (Number.isFinite(customKcal) ? customKcal : null) : (preview?.kcal ?? null)
   const customSource = !customValid ? '填完才生效' : customDirty ? '未儲存' : '自己填的，不從維持熱量算'
-  const autoSource = usingMeasured ? '用你最近 28 天的紀錄算的' : '用公式估的，可能偏樂觀'
+  const autoSource = usingMeasured ? `用你最近 ${WINDOW_WEEKS} 週的紀錄算的` : '用公式估的，可能偏樂觀'
 
   /* 每種變動都蓋今天的日期（7 天內不再自動也不問，不然還原完下次開 App 又被調回去）、記下變動前的值給「還原」。 */
   const measuredNow = numOrNull(effective.measured_tdee)

@@ -1,7 +1,7 @@
 /* 每日目標頁的「① 維持熱量（TDEE）」與「怎麼算的」（spec.md「每日目標改版」，樣張 _design-sample/daily-goal-v2.html）。
    算法、窗口與回溯規則全在 src/lib/baseline.ts（純函式，有單元測試），這裡只決定怎麼說。
 
-   維持熱量有兩種算法並排：公式推導（BMR × 活動係數）與紀錄回推（近 28 天吃的與體重走勢）。
+   維持熱量有兩種算法並排：公式推導（BMR × 活動係數）與紀錄回推（近 8 週吃的與體重走勢）。
    圓點標使用中的那個；沒在用的那一列整列可點：紀錄回推先展開確認框、按了才生效（漏記會讓它偏低，
    一次可能差幾百卡），公式推導直接改回。回溯到舊的一段只當參考，要明寫起訖日期。
    v2.143（spec「每日目標省心」）：差得不多時 App 每週自己往回推值移一半，這裡多一行「M/D 依紀錄調整 −80 卡　還原」。 */
@@ -10,7 +10,7 @@ import {
   BASELINE_NEEDS,
   RECENT_DAYS,
   SETTLE_DAYS,
-  WINDOW_DAYS,
+  WINDOW_WEEKS,
   expectedWeeklyChangeKg,
   insufficientShortfalls,
   type BaselineResult,
@@ -220,9 +220,9 @@ export default function MaintenanceSection(p: MaintenanceSectionProps) {
       />
     )
   } else if (estimate.state === 'loading') {
-    recordRow = <EstRow on={false} label="紀錄回推" sub="看近 28 天吃多少、體重怎麼變來算" value={<SkelInline w="3.6em" />} />
+    recordRow = <EstRow on={false} label="紀錄回推" sub={`看近 ${WINDOW_WEEKS} 週吃多少、體重怎麼變來算`} value={<SkelInline w="3.6em" />} />
   } else if (estimate.state === 'error') {
-    recordRow = <EstRow on={false} label="紀錄回推" sub="看近 28 天吃多少、體重怎麼變來算" value="讀不到紀錄" />
+    recordRow = <EstRow on={false} label="紀錄回推" sub={`看近 ${WINDOW_WEEKS} 週吃多少、體重怎麼變來算`} value="讀不到紀錄" />
   } else if (cur?.status === 'ok') {
     recordRow = (
       <EstRow
@@ -239,7 +239,7 @@ export default function MaintenanceSection(p: MaintenanceSectionProps) {
       <EstRow
         on={false}
         label="紀錄回推"
-        sub="看近 28 天吃多少、體重怎麼變來算"
+        sub={`看近 ${WINDOW_WEEKS} 週吃多少、體重怎麼變來算`}
         value={cur?.status === 'implausible' ? '資料看起來有誤' : '還算不出來'}
       />
     )
@@ -383,13 +383,13 @@ export function CalcDetail(p: CalcDetailProps) {
               <>
                 還算不出來，要符合這幾件：
                 <ul className="goal-need" role="list">
-                  <li>近 {WINDOW_DAYS} 天裡，連續 {BASELINE_NEEDS.loggedDays} 天有記午、晚餐（中間最多空 2 天）</li>
+                  <li>近 {WINDOW_WEEKS} 週裡，連續 {BASELINE_NEEDS.loggedDays} 天有記午、晚餐（中間最多空 2 天）</li>
                   <li>量 {BASELINE_NEEDS.weighIns} 次體重，第一次和最後一次隔 {BASELINE_NEEDS.weightSpanDays} 天以上</li>
                   <li>最近 {RECENT_DAYS} 天裡至少 {BASELINE_NEEDS.recentDays} 天有記午、晚餐</li>
                   <li>開始訓練後的頭 {SETTLE_DAYS} 天不算</li>
                 </ul>
               </>
-            ) : '近 28 天的資料看起來有誤，這段先不算（上面那一列有說要查什麼）。'}
+            ) : `近 ${WINDOW_WEEKS} 週的資料看起來有誤，這段先不算（上面那一列有說要查什麼）。`}
         </div>
       )}
 
@@ -414,14 +414,14 @@ export function CalcDetail(p: CalcDetailProps) {
   )
 }
 
-/** 「依據哪一段」：用的是一連串完整記錄，不是整個 28 天，所以寫出起訖日期（v2.137）。 */
+/** 「依據哪一段」：用的是一連串完整記錄，不是整個窗口，所以寫出起訖日期（v2.137）。 */
 function basisText(res: Extract<BaselineResult, { status: 'ok' }>): string {
   return `依據 ${monthDay(res.from)}–${monthDay(res.end)} 這串記錄：有記午、晚餐 ${res.loggedDays} 天、體重 ${res.weighIns} 筆。`
 }
 
 function staleText(shown: ShownBaseline, current: BaselineResult): string {
   const { loggedDays, weighIns } = shown.result
-  const base = `依據 ${monthDay(shown.from)}–${monthDay(shown.end)}（較早一段記得比較齊的日子，不是近 ${WINDOW_DAYS} 天）：有記午、晚餐 ${loggedDays} 天、體重 ${weighIns} 筆。只給你參考，不會拿來用。`
+  const base = `依據 ${monthDay(shown.from)}–${monthDay(shown.end)}（較早一段記得比較齊的日子，不是近 ${WINDOW_WEEKS} 週）：有記午、晚餐 ${loggedDays} 天、體重 ${weighIns} 筆。只給你參考，不會拿來用。`
   /* 要補的是什麼要看最新窗口：天天有記只是體重太少時，寫「接回記錄」就是錯的（review）。 */
   if (current.status === 'insufficient' && current.settlingUntil !== null) {
     return `${base}開始訓練後頭 ${SETTLE_DAYS} 天的體重多半是水分，不算；之後每天記午、晚餐，最快 ${monthDay(current.settlingUntil)} 之後這裡會自己更新。`
@@ -429,7 +429,7 @@ function staleText(shown: ShownBaseline, current: BaselineResult): string {
   const missingLogs =
     current.status === 'insufficient' &&
     (current.loggedDays < BASELINE_NEEDS.loggedDays || current.recentDays < BASELINE_NEEDS.recentDays)
-  const caveat = missingLogs ? '接回記錄（午、晚餐都記）後，這裡會自己更新到近 28 天。' : '多量幾次體重後，這裡會自己更新到近 28 天。'
+  const caveat = missingLogs ? `接回記錄（午、晚餐都記）後，這裡會自己更新到近 ${WINDOW_WEEKS} 週。` : `多量幾次體重後，這裡會自己更新到近 ${WINDOW_WEEKS} 週。`
   return `${base}${caveat}`
 }
 
@@ -437,11 +437,11 @@ function staleText(shown: ShownBaseline, current: BaselineResult): string {
 function implausibleText(res: Extract<BaselineResult, { status: 'implausible' }>): string {
   switch (res.reason) {
     case 'slope':
-      return `近 ${WINDOW_DAYS} 天體重算出每週變化 ${Math.abs(res.slopeKgPerWeek).toFixed(1)} kg，不像真的。檢查一下這段時間的體重紀錄有沒有打錯。`
+      return `近 ${WINDOW_WEEKS} 週體重算出每週變化 ${Math.abs(res.slopeKgPerWeek).toFixed(1)} kg，不像真的。檢查一下這段時間的體重紀錄有沒有打錯。`
     case 'range':
-      return `算出的維持熱量是 ${r(res.maintenance)} 卡，超出合理範圍。體重走勢正常，所以先檢查近 ${WINDOW_DAYS} 天的飲食記錄有沒有打錯份量或熱量。`
+      return `算出的維持熱量是 ${r(res.maintenance)} 卡，超出合理範圍。體重走勢正常，所以先檢查近 ${WINDOW_WEEKS} 週的飲食記錄有沒有打錯份量或熱量。`
     default:
-      return `近 ${WINDOW_DAYS} 天算不出結果。檢查一下體重與飲食記錄有沒有打錯。`
+      return `近 ${WINDOW_WEEKS} 週算不出結果。檢查一下體重與飲食記錄有沒有打錯。`
   }
 }
 
