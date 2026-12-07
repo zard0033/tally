@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { DUR, EASE, sec } from '@/lib/durations'
 
-export type Tab = 'today' | 'training' | 'settings'
+export type Tab = 'today' | 'settings'
 
 const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -10,21 +10,11 @@ const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   {
     id: 'today',
     label: '飲食',
-    /* 刀叉（v2.53：分頁從「日記」改名「飲食」——這頁現在只管吃，訓練有自己的分頁） */
+    /* 刀叉（v2.53：分頁從「日記」改名「飲食」） */
     icon: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10.5V21" />
         <path d="M17.5 21V3c-2.4 1.6-3.5 4.2-3.5 7 0 1.8 1.2 3 3.5 3" />
-      </svg>
-    ),
-  },
-  {
-    id: 'training',
-    label: '訓練',
-    /* 啞鈴（樣張 ①）：兩端的片與中間的槓 */
-    icon: (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />
       </svg>
     ),
   },

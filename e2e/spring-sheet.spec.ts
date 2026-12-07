@@ -1,21 +1,30 @@
-/* SpringSheet（全站精緻度改版 B0）：自製 spring sheet 取代 vaul。試點是「開始訓練」（無輸入、貼合內容）
-   與「新課表」（有輸入欄，驗焦點）。這裡守的是元件本身的行為——開啟落定、各種關閉方式、下滑手勢的
+/* SpringSheet（全站精緻度改版 B0）：自製 spring sheet 取代 vaul。原本的試點「開始訓練」隨訓練模組移除（v2.182），
+   元件行為改用記一筆 sheet 驗。這裡守的是元件本身的行為——開啟落定、各種關閉方式、下滑手勢的
    三種結果（慢拖回彈／拖過門檻關／輕甩關）、背景 inert、焦點、減少動態。
    **鍵盤升起時的位置（`--kb`／`--vvtop`）桌面測不出來，只能真機驗**（DESIGN v2.34–v2.35 同一條限制）。 */
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { SHEET_CLOSE_GUARD_MS } from '../src/lib/durations'
-import { armClickDuringClose, centerOf, closeClickResult, openApp, springSettled } from './harness'
+import { armClickDuringClose, centerOf, closeClickResult, openApp, openAppAt, springSettled } from './harness'
 
-const sheet = (page: Page) => page.locator('[data-screen="start-sheet"]')
+const sheet = (page: Page) => page.locator('[data-screen="log-sheet"]')
+const cta = (page: Page) => page.locator('button.cta[aria-label="記一筆"]')
 const scrim = (page: Page) => page.locator('.scrim')
 
 async function openStartSheet(page: Page) {
   await openApp(page)
-  await page.locator('.tab[aria-label="訓練"]').click()
-  await page.waitForSelector('[data-screen="training"]')
-  await page.getByRole('button', { name: '開始訓練' }).click()
+  await cta(page).click()
   await expect(sheet(page)).toBeVisible()
 }
+
+/* 收合中點頁面內容的兩條：點天空裡的日期列（落在 sheet 上緣 96px 以上）。釘在週三，同一週裡才有前一天可點 */
+const PIN = '2026-12-09'
+const PREV = '2026-12-08'
+async function openSheetPinned(page: Page) {
+  await openAppAt(page, PIN)
+  await cta(page).click()
+  await expect(sheet(page)).toBeVisible()
+}
+const prevDay = (page: Page) => page.locator(`.datectl-day[data-date="${PREV}"]`)
 
 /** sheet 目前的 translateY（px）。 */
 const ty = (el: Locator) => el.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).m42)
@@ -34,34 +43,29 @@ async function dragHandle(page: Page, dy: number, steps: number, gap: number) {
   }
 }
 
-test('開啟：spring 進場後落定在 0，是 dialog、貼合內容高度、scrim 全亮', async ({ page }) => {
+test('開啟：spring 進場後落定在 0，是 dialog、scrim 全亮', async ({ page }) => {
   await openStartSheet(page)
   await settled(sheet(page))
   expect(Math.abs(await ty(sheet(page))), '落定後 y 應為 0').toBeLessThan(0.5)
   await expect(sheet(page)).toHaveAttribute('role', 'dialog')
-  const h = (await sheet(page).boundingBox())!.height
-  expect(h, `開始訓練 sheet 應貼合內容（原本近全高約 649px），實際 ${h}`).toBeLessThan(500)
   expect(Number(await scrim(page).evaluate((n) => getComputedStyle(n).opacity))).toBeGreaterThan(0.95)
 })
 
 test('開啟的瞬間不會先出現在最終位置再跳走（第一幀就在畫面下方）', async ({ page }) => {
   await openApp(page)
-  await page.locator('.tab[aria-label="訓練"]').click()
-  await page.waitForSelector('[data-screen="training"]')
   // 在 sheet 節點一出現就量它的 y：必須已經在下方，不是 0
   const first = await page.evaluate(
     () =>
       new Promise<number>((resolve) => {
         const mo = new MutationObserver(() => {
-          const n = document.querySelector('[data-screen="start-sheet"]')
+          const n = document.querySelector('[data-screen="log-sheet"]')
           if (n) {
             mo.disconnect()
             resolve(new DOMMatrix(getComputedStyle(n).transform).m42)
           }
         })
         mo.observe(document.body, { childList: true, subtree: true })
-        const btn = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '開始訓練' || b.textContent?.includes('開始訓練'))
-        ;(btn as HTMLButtonElement).click()
+        document.querySelector<HTMLButtonElement>('button.cta[aria-label="記一筆"]')!.click()
       }),
   )
   expect(first, '節點剛掛上時 y 應該在畫面下方').toBeGreaterThan(100)
@@ -80,7 +84,7 @@ test('關閉後焦點回到開啟它的按鈕', async ({ page }) => {
   await settled(sheet(page))
   await page.keyboard.press('Escape')
   await expect(sheet(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '開始訓練' })).toBeFocused()
+  await expect(cta(page)).toBeFocused()
 })
 
 test('點 scrim 關閉', async ({ page }) => {
@@ -90,37 +94,37 @@ test('點 scrim 關閉', async ({ page }) => {
   await expect(sheet(page)).toHaveCount(0)
 })
 
-/* 收合約 0.8 秒，頭 300ms 擋連按（training.spec 的「第二下不會穿透」守），之後頁面要能點：scrim 與 popup 自己關掉
+/* 收合約 0.8 秒，頭 300ms 擋連按，之後頁面要能點：scrim 與 popup 自己關掉
    pointerEvents 還不夠，Base UI 在 modal 時另有一層蓋滿全螢幕的內部背板。 */
 test('收合中點頁面內容：點得到，不用等收合跑完', async ({ page }) => {
-  await openStartSheet(page)
+  await openSheetPinned(page)
   await settled(sheet(page))
-  const point = await centerOf(page.locator('[data-action="open-analysis"]'))
-  await armClickDuringClose(page, 'start-sheet', point, SHEET_CLOSE_GUARD_MS + 60)
+  const point = await centerOf(prevDay(page))
+  await armClickDuringClose(page, 'log-sheet', point, SHEET_CLOSE_GUARD_MS + 60)
   await sheet(page).getByRole('button', { name: '關閉' }).click()
   expect((await closeClickResult(page)).sheetStillThere, '前提：點擊落在收合中').toBe(true)
-  await expect(page.locator('[data-screen="analysis"]'), '這一下被吃掉了').toBeVisible()
+  await expect(prevDay(page), '這一下被吃掉了').toHaveAttribute('aria-pressed', 'true')
   await expect(sheet(page)).toHaveCount(0)
 })
 
 test('收合一開始點頁面內容：這一下被擋住，連按關閉不會穿透', async ({ page }) => {
-  await openStartSheet(page)
+  await openSheetPinned(page)
   await settled(sheet(page))
-  const point = await centerOf(page.locator('[data-action="open-analysis"]'))
-  await armClickDuringClose(page, 'start-sheet', point, 100)
+  const point = await centerOf(prevDay(page))
+  await armClickDuringClose(page, 'log-sheet', point, 100)
   await sheet(page).getByRole('button', { name: '關閉' }).click()
   const { sheetStillThere, elapsedMs } = await closeClickResult(page)
   expect(sheetStillThere, '前提：點擊落在收合中').toBe(true)
   expect(elapsedMs, '前提：點擊落在透明罩還在的時候（機器太忙會超過，紅在這裡才不會誤報穿透）').toBeLessThan(SHEET_CLOSE_GUARD_MS)
   await expect(sheet(page)).toHaveCount(0)
-  await expect(page.locator('[data-screen="analysis"]'), '第二下穿透了').toHaveCount(0)
+  await expect(prevDay(page), '第二下穿透了').toHaveAttribute('aria-pressed', 'false')
 })
 
 test('收合中重開：回到定位、焦點在 sheet 裡、背景鎖回去，之後照常收得掉', async ({ page }) => {
   await openStartSheet(page)
   await settled(sheet(page))
-  const point = await centerOf(page.locator('button.cta[aria-label="開始訓練"]'))
-  await armClickDuringClose(page, 'start-sheet', point, SHEET_CLOSE_GUARD_MS + 60)
+  const point = await centerOf(cta(page))
+  await armClickDuringClose(page, 'log-sheet', point, SHEET_CLOSE_GUARD_MS + 60)
   await sheet(page).getByRole('button', { name: '關閉' }).click()
   expect((await closeClickResult(page)).sheetStillThere, '前提：點擊落在收合中').toBe(true)
   await page.waitForTimeout(1200) // 比收合久：點擊沒接到的話 sheet 這時已經卸載
@@ -146,7 +150,7 @@ test('關閉後再開：仍從畫面下方進場、再落定（不殘留上一�
   await settled(sheet(page))
   await page.keyboard.press('Escape')
   await expect(sheet(page)).toHaveCount(0)
-  await page.getByRole('button', { name: '開始訓練' }).click()
+  await cta(page).click()
   await expect(sheet(page)).toBeVisible()
   await settled(sheet(page))
   expect(Math.abs(await ty(sheet(page)))).toBeLessThan(0.5)
@@ -173,11 +177,35 @@ test('下滑手勢（慢拖過門檻）：放手後關閉', async ({ page }) => 
   await expect(sheet(page)).toHaveCount(0)
 })
 
+/* 輕甩在頁面內送 pointer 事件，不用 page.mouse（v2.182 換成記一筆 sheet 時踩到）。motion 的放手速度＝相鄰兩幀的
+   位移÷幀時間戳差；這台 WebKit 拖動記一筆 sheet 時一幀要約 180ms，page.mouse 每步又等畫完，
+   70px 分五步只量得到約 200–300 px/s，過不了 500 的輕甩門檻。所以先送 12px 讓拖曳開始，下一幀一次跳到 150px：
+   幀長 270ms 以內速度都過 500；150px 仍低於 35%（約 227px），只靠位移不會關。 */
+const flick = (page: Page) =>
+  sheet(page)
+    .locator('.sheet-grab')
+    .evaluate(async (n) => {
+      const r = n.getBoundingClientRect()
+      const x = r.left + r.width / 2
+      const y0 = r.top + 6
+      const send = (type: string, target: EventTarget, dy: number) =>
+        target.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerId: 9, clientX: x, clientY: y0 + dy, button: 0, buttons: 1, isPrimary: true, pointerType: 'touch' }),
+        )
+      const frame = () => new Promise((res) => requestAnimationFrame(() => res(null)))
+      send('pointerdown', n, 0)
+      await frame()
+      send('pointermove', window, 12)
+      await frame()
+      send('pointermove', window, 150)
+      await frame()
+      send('pointerup', window, 150)
+    })
+
 test('下滑手勢（輕輕一甩）：位移不大但速度快也會關', async ({ page }) => {
   await openStartSheet(page)
   await settled(sheet(page))
-  await dragHandle(page, 70, 5, 6) // 約 30ms 拖 70px：速度遠超 500 px/s
-  await page.mouse.up()
+  await flick(page)
   await expect(sheet(page)).toHaveCount(0)
 })
 
@@ -199,13 +227,14 @@ test('關閉中點一下把手：sheet 仍然收完並卸載（不會卡在半�
   await tapGrab(page)
   await expect(sheet(page)).toHaveCount(0, { timeout: 2000 })
   // 卸載之後還能再開、再關，證明 Dialog 沒有殘留在 modal 狀態
-  await page.getByRole('button', { name: '開始訓練' }).click()
+  await cta(page).click()
   await expect(sheet(page)).toBeVisible()
   await settled(sheet(page))
   await page.keyboard.press('Escape')
   await expect(sheet(page)).toHaveCount(0)
 })
 
+/* 開啟 spring 會衝過頭到負值再回來；點在那一段時 y<0，接回條件只看 y>0.5 就會卡在頂端上方幾 px（v2.182 換成較高的記一筆 sheet 才撞到） */
 test('開啟中點一下把手：sheet 接回去落定在 0（不會停在半路）', async ({ page }) => {
   await openStartSheet(page)
   await page.waitForTimeout(50) // 開啟 spring 還在跑
@@ -217,16 +246,16 @@ test('開啟中點一下把手：sheet 接回去落定在 0（不會停在半路
     .toBeLessThan(0.5)
 })
 
-test('貼合內容的 sheet：scrim 是跟著 sheet 自己的高度淡出，落定時全亮、關到底時是 0', async ({ page }) => {
+test('scrim 是跟著 sheet 自己的高度淡出，落定時全亮、關到底時是 0', async ({ page }) => {
   await openStartSheet(page)
   await settled(sheet(page))
   expect(Number(await scrim(page).evaluate((n) => getComputedStyle(n).opacity))).toBeGreaterThan(0.99)
   const h = (await sheet(page).boundingBox())!.height
   await dragHandle(page, Math.round(h * 0.6), 10, 25) // 不放手，停在 60% 處
   const mid = Number(await scrim(page).evaluate((n) => getComputedStyle(n).opacity))
-  // 以自己的高度算：1 − 0.6 ≈ 0.4。若誤用螢幕高度的 0.6 倍（約 447px）當分母，這裡會是 0.56 上下
+  // 以自己的高度算：1 − 0.6 ≈ 0.4。若誤用螢幕高度（745）當分母，這裡會是 0.48 上下
   expect(mid, `拖到自己高度的 60% 時 scrim 約剩 0.4，實際 ${mid}`).toBeGreaterThan(0.3)
-  expect(mid).toBeLessThan(0.5)
+  expect(mid).toBeLessThan(0.45)
   await page.mouse.up()
 })
 
@@ -253,7 +282,7 @@ test('往上拖不會把 sheet 拉出頂端（y 不為負）', async ({ page }) 
 test('開著時背景對輔助技術是藏起來的、焦點留在 sheet 裡', async ({ page }) => {
   await openStartSheet(page)
   await settled(sheet(page))
-  const inside = await page.evaluate(() => !!document.activeElement?.closest('[data-screen="start-sheet"]'))
+  const inside = await page.evaluate(() => !!document.activeElement?.closest('[data-screen="log-sheet"]'))
   expect(inside, '開啟後焦點應進到 sheet').toBe(true)
   // 連按 Tab 走完一圈還多：焦點必須一直留在 sheet 裡。Base UI 的焦點陷阱靠兩端的 guard 接力，轉移可能是非同步的，
   // 所以每按一下就輪詢到「在 sheet 裡」，並記下走過哪些元素，證明確實在 sheet 內循環（不是卡在原地）
@@ -261,13 +290,12 @@ test('開著時背景對輔助技術是藏起來的、焦點留在 sheet 裡', a
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab')
     await expect
-      .poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-screen="start-sheet"]')), { message: `第 ${i + 1} 次 Tab 後焦點應在 sheet 裡` })
+      .poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-screen="log-sheet"]')), { message: `第 ${i + 1} 次 Tab 後焦點應在 sheet 裡` })
       .toBe(true)
     seen.add(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute('aria-label') ?? (document.activeElement as HTMLElement).textContent?.trim().slice(0, 12) ?? ''))
   }
-  // FIX 沒有課表：sheet 裡可聚焦的只有「空白開始」與「關閉」兩個（v2.89 拿掉「記一筆有氧」前是三個）。
-  // 6 次 Tab 兩個都走過＝在 sheet 內循環；卡在原地只會有一個
-  expect([...seen].sort(), `6 次 Tab 應在 sheet 內的元素間循環，實際只走過 ${[...seen].join('、')}`).toEqual(['空白開始一個一個加動作', '關閉'].sort())
+  // 每次都換到不同的元素＝焦點確實在 sheet 裡移動；卡在原地只會有一個
+  expect(seen.size, `6 次 Tab 應在 sheet 內的元素間移動，實際只走過 ${[...seen].join('、')}`).toBeGreaterThanOrEqual(3)
   // Base UI 為了保留 aria-live 區域（讓讀屏仍念得出狀態變化），不會把 #root 整個藏起來，而是逐層往下藏沒有 live region 的兄弟；
   // 所以要驗的是「背景裡真正可操作的東西」（分頁按鈕）在輔助技術眼裡被藏起來，不是 #root 本身
   const bgHidden = await page.evaluate(() => {
@@ -275,19 +303,6 @@ test('開著時背景對輔助技術是藏起來的、焦點留在 sheet 裡', a
     return !!tab && !!tab.closest('[aria-hidden="true"],[inert]')
   })
   expect(bgHidden, '背景的分頁按鈕應被標成 aria-hidden 或 inert（讀屏不該掃到 sheet 後面）').toBe(true)
-})
-
-test('有輸入欄的 sheet（新課表）：開啟後焦點直接落在名稱欄', async ({ page }) => {
-  await openApp(page)
-  await page.locator('.tab[aria-label="訓練"]').click()
-  await page.waitForSelector('[data-screen="training"]')
-  await page.locator('[data-action="open-routines"]').click() // v2.160 起新課表在課表子頁
-  await page.locator('[data-action="new-routine"]').click()
-  const nameSheet = page.locator('[data-screen="routine-name"]')
-  await expect(nameSheet).toBeVisible()
-  await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('課表名稱')
-  await settled(nameSheet)
-  expect(Math.abs(await ty(nameSheet))).toBeLessThan(0.5)
 })
 
 test('減少動態：進場與關閉改為幾乎瞬間（不跑 spring 位移）', async ({ page }) => {
@@ -423,7 +438,7 @@ test('記一筆 sheet：點餐別 chip 仍是切換餐別，sheet 不動、不�
 })
 
 /* v2.65：鍵盤升起時 sheet 頂緣收到狀態列（safe-area）下方，原本剛好貼著，使用者回報不好看，改留 12px
-   （`--sheet-top-gap`，`.sheet` 的 top 與 `.sheet-fit` 的 max-height 共用）。桌面產生不出鍵盤、
+   （`--sheet-top-gap`，`.sheet` 的 top 用）。桌面產生不出鍵盤、
    env(safe-area-inset-top) 也回 0，所以直接把 `--kb` 設在 sheet 元素身上（理由見 food-library.spec 那條）。
    沒有鍵盤時仍是 96px——只有鍵盤升起那一刻才多這 12px。 */
 test('鍵盤升起時近全高 sheet 的頂緣留 12px；沒有鍵盤時仍是 96px', async ({ page }) => {
@@ -432,22 +447,6 @@ test('鍵盤升起時近全高 sheet 的頂緣留 12px；沒有鍵盤時仍是 9
   expect(await top(), '沒有鍵盤時頂緣應為 96px（今日頁主數字露在上方）').toBe(96)
   await logSheet(page).evaluate((el) => el.style.setProperty('--kb', '400px'))
   expect(await top(), '鍵盤升起時頂緣應收到 safe-area（桌面 0）＋12px，不是貼著狀態列的 0').toBe(12)
-})
-
-test('鍵盤升起時貼合內容 sheet 的最大高度也扣掉那 12px', async ({ page }) => {
-  await openStartSheet(page)
-  await settled(sheet(page))
-  const vh = await page.evaluate(() => window.innerHeight)
-  // computed 的 max-height 是 calc() 字串、讀不到數字；塞一段很高的內容讓 sheet 長到它的上限，再量實際高度
-  await sheet(page).evaluate((el) => {
-    const filler = document.createElement('div')
-    filler.style.cssText = 'height:3000px;flex-shrink:0'
-    el.appendChild(filler)
-  })
-  const maxH = () => sheet(page).evaluate((el) => el.getBoundingClientRect().height)
-  expect(Math.round(await maxH()), '沒有鍵盤時最大高度＝視窗高扣 96px').toBe(vh - 96)
-  await sheet(page).evaluate((el) => el.style.setProperty('--kb', '400px'))
-  expect(Math.round(await maxH()), '鍵盤升起時最大高度＝視窗高扣 12px 扣鍵盤高').toBe(vh - 12 - 400)
 })
 
 /* 滑鼠不走 touch-action，桌面測不出實際手勢仲裁（只能真機）；這條守的是「線有接上」：

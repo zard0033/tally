@@ -182,6 +182,7 @@ alter table meal_skip enable row level security;
 create policy owner_all on meal_skip for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- ── 訓練記錄（2026-10-13 建；2026-12-04 從 spec 搬來，欄位已對過線上 information_schema）──
+-- 2026-12-07（v2.182）前端移除訓練模組、改用 openGym：這六張表留著不讀寫，openGym 用穩了再 drop（屆時另問）。
 -- 主鍵 uuid 由客戶端產生、不給 default：離線寫入用 upsert 才冪等（與上面四表的 identity id 不同，是刻意的）。
 -- 預設動作的 id 由 user_id＋動作 key 算（uuid v5），Safari 分頁與主畫面各自預填也只會 upsert 到同一列。
 -- 刻意不加 unique (workout_exercise_id, set_no)：離線編輯／重排會短暫撞號，排序用 set_no、created_at。

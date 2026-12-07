@@ -15,7 +15,6 @@ import SegmentedControl from '@/components/SegmentedControl'
 import SubPageTop from '@/components/SubPageTop'
 import TrendNoRecords from '@/components/TrendNoRecords'
 import { listWeights, setWeightBreak, type Weight } from '@/lib/api'
-import type { TrainingDb } from '@/lib/training'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { dayIndex, localDate, monthDay, tableDate } from '@/lib/dates'
 import { fmt1, PACE_MIN_SPAN_DAYS, planAt, rangeStart, signed1, spanDomain, TREND_RANGES, trendPoints, withPlan, xDomain, xTicks, yTicks, type TrendPoint, type TrendRange } from '@/lib/weightTrend'
@@ -32,10 +31,8 @@ export interface WeightTrendProps {
   weights: Weight[] | null
   /** 現在設定的每週速度（kg，減重為負）；自訂目標是 null，不畫計畫線（v2.137） */
   plannedKgPerWeek: number | null
-  /** 現在的每日目標（吃、練、體重並排的目標虛線，v2.148）；算不出來是 null */
+  /** 現在的每日目標（攝取與體重並排的目標虛線，v2.148）；算不出來是 null */
   targetKcal: number | null
-  /** 訓練資料（並排卡的訓練次數，v2.148）；null＝App 還沒載到 */
-  training: TrainingDb | null
   /** 明細表改了量法斷點：設定頁重撈體重（v2.138；v2.146 起斷點只切體脂，不再叫 App 重算回推） */
   onBreakChange: () => void
   onBack: () => void
@@ -52,7 +49,7 @@ function ChartNote({ viewBox, text, anchor, dx, dy }: { viewBox?: { x: number; y
   return <text className="trend-chart-note" x={viewBox.x + dx} y={viewBox.y + dy} textAnchor={anchor}>{text}</text>
 }
 
-export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, training, onBreakChange, onBack }: WeightTrendProps) {
+export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, onBreakChange, onBack }: WeightTrendProps) {
   const [range, setRange] = useState<TrendRange>('90')
   const [full, setFull] = useState<Weight[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -181,11 +178,11 @@ export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, tra
       <EmptyNote art="scale">還沒有體重紀錄</EmptyNote>
     )
   } else if (points.length === 0) {
-    // 範圍內沒量體重，飲食與訓練照樣可能有：並排卡照畫（v2.148 review）
+    // 範圍內沒量體重，飲食照樣可能有：並排卡照畫（v2.148 review）
     body = (
       <>
         <TrendNoRecords onSeeAll={() => setRange('all')} />
-        <WeeklyCompare from={weekFrom} today={today} trend={allTrend} targetKcal={targetKcal} training={training} />
+        <WeeklyCompare from={weekFrom} today={today} trend={allTrend} targetKcal={targetKcal} />
       </>
     )
   } else {
@@ -295,7 +292,7 @@ export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, tra
           </section>
         </div>
 
-        <WeeklyCompare from={weekFrom} today={today} trend={allTrend} targetKcal={targetKcal} training={training} />
+        <WeeklyCompare from={weekFrom} today={today} trend={allTrend} targetKcal={targetKcal} />
 
         <section className="trend-card" aria-label="明細">
           <table className="trend-table">

@@ -8,9 +8,8 @@ import { localDate } from '@/lib/dates'
 import { FIXED_SCENE_MIN, minutesOf, skyAt, type Sky } from '@/lib/todayScene'
 
 /* 山坡帶在 393×76 的插圖座標裡，畫面只露出下面一段：上緣 y=28 以上是山頭，靠 overflow:visible 照樣畫出來、但不佔版面。
-   訓練頁露到 y=76（48 高，v2.126）；今日頁 v2.166 只露到 y=48（20 高）——紙色地面的稜線最低在 y≈42，再往下全是紙，
+   v2.166 起只露到 y=48（20 高）——紙色地面的稜線最低在 y≈42，再往下全是紙，
    原本那一截是給踏腳石站的。高度同步 app.css 的 --band（.sky.is-today）。 */
-const BAND_H = { today: 20, training: 48 } as const
 
 function sunStyle(sky: Sky): CSSProperties {
   if (sky.kind === 'moon') return {}
@@ -39,8 +38,7 @@ function useNow(): Date {
   return now
 }
 
-/** variant training（訓練分頁改版 A）：訓練頁用同一幅天空；右邊地面上一支啞鈴，山坡帶比今日頁高（見 BAND_H）。 */
-export default function TodayScene({ date, variant = 'today' }: { date: string; variant?: 'today' | 'training' }) {
+export default function TodayScene({ date }: { date: string }) {
   const now = useNow()
   const isToday = date === localDate(now)
   const sky = skyAt(isToday ? minutesOf(now) : FIXED_SCENE_MIN)
@@ -84,7 +82,7 @@ export default function TodayScene({ date, variant = 'today' }: { date: string; 
       )}
       {/* v2.126：左半邊壓成一片低谷、右半邊隆起。左邊是大數字與量尺，山頭不能爬到字後面——
           量尺的淡色數字（--ink-sky）在遠山上只剩 4.28:1，所以左半邊的山要低於山坡帶上緣（y 28）；右邊讓給太陽與樹 */}
-      <svg className="scene-hills" viewBox={`0 28 393 ${BAND_H[variant]}`}>
+      <svg className="scene-hills" viewBox="0 28 393 20">
         <path d="M0 31 C 90 30, 180 30, 240 28 S 326 -10, 393 -4 V76 H0Z" fill="var(--hill-far)" />
         <path d="M0 37 C 90 33, 180 33, 250 30 S 350 16, 393 22 V76 H0Z" fill="var(--hill-mid)" />
         <g transform="translate(286 20)">
@@ -94,15 +92,6 @@ export default function TodayScene({ date, variant = 'today' }: { date: string; 
         {/* 最前面這層是紙：頁面就是畫裡的地面，營養素與餐別長在這塊地上（v2.125）。原本是最深的 --hill-near，
             整頁最暗的一條直接貼最亮的紙（5.19:1），天空讀起來像貼上去的一塊長方形 */}
         <path d="M0 42 C 90 32, 200 35, 290 42 S 370 39, 393 41 V76 H0Z" fill="var(--paper)" />
-        {variant === 'training' && (
-          <g transform="translate(336 52) rotate(-9)">
-            <rect x="-15" y="-2" width="30" height="4" rx="2" fill="var(--ink)" />
-            <rect x="-21" y="-8.5" width="6.4" height="17" rx="3.2" fill="var(--accent)" />
-            <rect x="14.6" y="-8.5" width="6.4" height="17" rx="3.2" fill="var(--accent)" />
-            <rect x="-25" y="-5" width="4.2" height="10" rx="2.1" fill="var(--ink)" />
-            <rect x="20.8" y="-5" width="4.2" height="10" rx="2.1" fill="var(--ink)" />
-          </g>
-        )}
       </svg>
     </div>
   )

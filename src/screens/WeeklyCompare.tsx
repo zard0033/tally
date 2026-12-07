@@ -1,6 +1,7 @@
-/* 吃、練、體重並排（spec「階段 4 丁」，v2.148，樣張 _design-sample/weekly-compare.html 的 A）：體重趨勢頁體重卡下面那張。
-   三排小圖共用週的 X 軸（syncId）：平均體重、每週平均攝取＋目標虛線、訓練一次一格——三種量尺度不同，不做雙軸（dataviz）。
-   讀數預設上週；手指在任一排拖曳（滑鼠移過、鍵盤方向鍵）選週，三排同一欄打底色、讀數換那週，放開回到上週（同 v2.146 體重卡）。
+/* 攝取與體重並排（spec「階段 4 丁」，v2.148，樣張 _design-sample/weekly-compare.html 的 A）：體重趨勢頁體重卡下面那張。
+   兩排小圖共用週的 X 軸（syncId）：平均體重、每週平均攝取＋目標虛線——尺度不同，不做雙軸（dataviz）。
+   v2.182 訓練改在 openGym 記，拿掉原本第三排「訓練一次一格」。
+   讀數預設上週；手指在任一排拖曳（滑鼠移過、鍵盤方向鍵）選週，兩排同一欄打底色、讀數換那週，放開回到上週（同 v2.146 體重卡）。
    選取底色用 ReferenceArea 畫在長條底下：tooltip 的自訂游標在 recharts 3 畫在所有圖形上面，會蓋住長條。
    運算在 src/lib/weeklyCompare.ts；只並排，不下因果結論。 */
 import { useEffect, useMemo, useState } from 'react'
@@ -10,8 +11,7 @@ import { useChartHover } from '@/components/useChartHover'
 import { listIntakeKcal } from '@/lib/api'
 import { dailyKcalFromRows, type DailyKcal } from '@/lib/baseline'
 import { monthDay } from '@/lib/dates'
-import type { TrainingDb } from '@/lib/training'
-import { countedWorkoutDates, defaultWeekIndex, gapTexts, weeklyRows, WEEK_FULL_DAYS, type WeekRow } from '@/lib/weeklyCompare'
+import { defaultWeekIndex, gapTexts, weeklyRows, WEEK_FULL_DAYS, type WeekRow } from '@/lib/weeklyCompare'
 import { isoOfDay, signed1, spanDomain, yTicks } from '@/lib/weightTrend'
 
 export interface WeeklyCompareProps {
@@ -22,15 +22,11 @@ export interface WeeklyCompareProps {
   trend: readonly { date: string; trend: number }[]
   /** 現在的每日目標；算不出來是 null，不畫虛線 */
   targetKcal: number | null
-  /** 訓練資料；null＝App 還沒載到 */
-  training: TrainingDb | null
 }
 
 type Intake = { from: string; to: string; daily: DailyKcal[] } | { from: string; to: string; failed: true }
 
-const SQ = 9 // 訓練一次一格的邊長
-const SQ_GAP = 2
-const AXIS_W = 36 // 三排的 Y 軸同寬，X 才對得齊（同體重卡）
+const AXIS_W = 36 // 兩排的 Y 軸同寬，X 才對得齊（同體重卡）
 const MARGIN = { top: 4, right: 8, bottom: 0, left: 0 }
 
 const weekLabel = (w: WeekRow) => `${monthDay(w.from)}–${monthDay(w.to)}`
@@ -55,21 +51,7 @@ function GapMark({ x, y, width, height, payload }: BarShapeProps) {
   return <text className="wk-gap" x={x + width / 2} y={y + height - 4} textAnchor="middle">{gapText}</text>
 }
 
-/** 訓練：一次一格，從底往上疊 */
-function WorkoutStack({ x, y, width, height, payload }: BarShapeProps) {
-  const n = (payload as WeekRow).workouts
-  const cx = x + width / 2
-  const base = y + height
-  return (
-    <g>
-      {Array.from({ length: n }, (_, k) => (
-        <rect key={k} className="wk-sq" x={cx - SQ / 2} y={base - SQ - k * (SQ + SQ_GAP)} width={SQ} height={SQ} rx={2} />
-      ))}
-    </g>
-  )
-}
-
-export default function WeeklyCompare({ from, today, trend, targetKcal, training }: WeeklyCompareProps) {
+export default function WeeklyCompare({ from, today, trend, targetKcal }: WeeklyCompareProps) {
   const [intake, setIntake] = useState<Intake | null>(null)
   /* 切範圍就重撈；舊範圍的結果晚到不能蓋掉新的（alive）。新的回來之前沿用舊的那份、整張調淡（stale），
      不換成骨架——換成 300px 骨架的話，下面的明細表每切一次範圍就跳一次 */
@@ -84,11 +66,9 @@ export default function WeeklyCompare({ from, today, trend, targetKcal, training
   const stale = intake !== null && (intake.from !== from || intake.to !== today)
   const daily = intake && 'daily' in intake ? intake.daily : null
 
-  /* 訓練資料沒載到（App 還在讀，或本機與伺服器都讀不到）：攝取與體重照畫，訓練寫「還沒載到」，不讓整張卡卡在骨架 */
-  const workoutDates = useMemo(() => (training ? countedWorkoutDates(training) : []), [training])
   const rows = useMemo(
-    () => (daily ? weeklyRows({ from, today, daily, workoutDates, trend }) : null),
-    [daily, workoutDates, from, today, trend],
+    () => (daily ? weeklyRows({ from, today, daily, trend }) : null),
+    [daily, from, today, trend],
   )
   /* 圖上「沒記」那格要一個非 null 的值才畫得出 shape；跟攝取同一疊（stackId），所以不會擠到旁邊 */
   const data = useMemo(() => {
@@ -97,21 +77,21 @@ export default function WeeklyCompare({ from, today, trend, targetKcal, training
     return rows.map((w, i) => ({ ...w, gap: w.avgKcal === null ? 1 : null, gapText: texts[i] }))
   }, [rows])
 
-  /* 三排（體重 0、攝取 1、訓練 2）共用一份「指到哪週」，規則見 useChartHover（v2.149） */
-  const hover = useChartHover(3)
+  /* 兩排（體重 0、攝取 1）共用一份「指到哪週」，規則見 useChartHover（v2.149） */
+  const hover = useChartHover(2)
 
   if (intake === null || (stale && rows === null)) {
     return (
-      <section className="trend-card wk-card" aria-label="吃、練、體重">
-        <h2 className="wk-title">吃、練、體重：每週</h2>
+      <section className="trend-card wk-card" aria-label="攝取與體重">
+        <h2 className="wk-title">攝取與體重：每週</h2>
         <div className="trend-skel wk-skel" aria-busy="true" aria-label="載入中" />
       </section>
     )
   }
   if (rows === null || rows.length === 0) {
     return (
-      <section className="trend-card wk-card" aria-label="吃、練、體重">
-        <h2 className="wk-title">吃、練、體重：每週</h2>
+      <section className="trend-card wk-card" aria-label="攝取與體重">
+        <h2 className="wk-title">攝取與體重：每週</h2>
         <p className="trend-empty">{rows === null ? '連不上伺服器，載不到飲食紀錄。連上網路後再開一次。' : '這段期間沒有紀錄'}</p>
       </section>
     )
@@ -124,15 +104,11 @@ export default function WeeklyCompare({ from, today, trend, targetKcal, training
   const kgDomain = spanDomain(kgVals, 0.3, 1, 3)
   const kcalMax = Math.max(...rows.map((w) => w.avgKcal ?? 0), targetKcal ?? 0)
   const kcalDomain: [number, number] = [0, Math.max(500, Math.ceil((kcalMax * 1.1) / 500) * 500)]
-  const maxWorkouts = Math.max(1, ...rows.map((w) => w.workouts))
-  const trainH = maxWorkouts * (SQ + SQ_GAP) + 8
-  const trained = training !== null
   const fullDays = rows.reduce((a, w) => a + w.fullDays, 0)
   const weighIns = trend.filter((p) => p.date >= from && p.date <= today).length
-  const workouts = rows.reduce((a, w) => a + w.workouts, 0)
   const tickEvery = Math.max(1, Math.ceil(rows.length / 4))
 
-  /* 只有攝取那張圖可以用鍵盤聚焦（方向鍵選週，另兩張跟著 syncId 走）：三張都可聚焦的話是三個沒有名字的 tab 停點 */
+  /* 只有攝取那張圖可以用鍵盤聚焦（方向鍵選週，另一張跟著 syncId 走）：兩張都可聚焦的話是兩個沒有名字的 tab 停點 */
   const KEYBOARD_TITLE = '每週平均攝取；方向鍵切換週，上面的讀數跟著換'
   const tipActive = hover.tipActive
   const common = (i: number) => (
@@ -150,13 +126,12 @@ export default function WeeklyCompare({ from, today, trend, targetKcal, training
   const kgSub = sel.trendDelta === null ? '這週沒量體重' : span(sel) ? `平均體重・${span(sel)}` : '平均體重變化'
 
   return (
-    <section className={`trend-card wk-card${stale ? ' is-stale' : ''}`} aria-label="吃、練、體重" aria-busy={stale || undefined}>
-      <h2 className="wk-title">吃、練、體重：每週</h2>
+    <section className={`trend-card wk-card${stale ? ' is-stale' : ''}`} aria-label="攝取與體重" aria-busy={stale || undefined}>
+      <h2 className="wk-title">攝取與體重：每週</h2>
       {/* 讀數：不設 live region（拖曳時會一直播報）；同樣的數字在下面的週明細表 */}
       <div className="wk-read-k">{readK}</div>
       <dl className="wk-stats">
         <div><dt>{kcalSub}</dt><dd>{sel.avgKcal === null ? '—' : <>{sel.avgKcal}<small>卡</small></>}</dd></div>
-        <div><dt>{trained ? '訓練' : '訓練資料還沒載到'}</dt><dd>{trained ? <>{sel.workouts}<small>次</small></> : '—'}</dd></div>
         <div><dt>{kgSub}</dt><dd>{sel.trendDelta === null ? '—' : <>{signed1(sel.trendDelta)}<small>kg</small></>}</dd></div>
       </dl>
 
@@ -181,7 +156,7 @@ export default function WeeklyCompare({ from, today, trend, targetKcal, training
       <ResponsiveContainer width="100%" height={96}>
         <ComposedChart data={data} syncId="weekly-compare" margin={MARGIN} title={KEYBOARD_TITLE}>
           {common(1)}
-          <XAxis dataKey="t" hide />
+          <XAxis dataKey="t" tickFormatter={(t: number) => monthDay(isoOfDay(t))} interval={tickEvery - 1} tickLine={false} axisLine={{ stroke: 'var(--rule)' }} />
           <YAxis width={AXIS_W} domain={kcalDomain} ticks={[kcalDomain[1] / 2, kcalDomain[1]]} tickLine={false} axisLine={false} />
           <ReferenceLine y={0} stroke="var(--rule)" />
           <Bar dataKey="avgKcal" name="平均攝取" stackId="k" maxBarSize={14} shape={KcalBar} isAnimationActive={false} />
@@ -193,42 +168,27 @@ export default function WeeklyCompare({ from, today, trend, targetKcal, training
       </ResponsiveContainer>
       </div>
 
-      <h3 className="wk-band">訓練{!trained && '（訓練資料還沒載到）'}</h3>
-      {/* 30＝recharts XAxis 預設高度：少算的話最上面那格會超出繪圖區、選取底色蓋不到 */}
-      <div className="trend-chart-hit" {...hover.bind(2)}>
-      <ResponsiveContainer width="100%" height={trainH + 30}>
-        <ComposedChart data={data} syncId="weekly-compare" margin={MARGIN} accessibilityLayer={false}>
-          {common(2)}
-          <XAxis dataKey="t" tickFormatter={(t: number) => monthDay(isoOfDay(t))} interval={tickEvery - 1} tickLine={false} axisLine={{ stroke: 'var(--rule)' }} />
-          <YAxis width={AXIS_W} domain={[0, maxWorkouts]} tick={false} axisLine={false} />
-          <Bar dataKey="workouts" name="訓練次數" maxBarSize={14} shape={WorkoutStack} isAnimationActive={false} />
-        </ComposedChart>
-      </ResponsiveContainer>
-      </div>
-
       <ul className="trend-legend wk-legend">
         <li><i className="k-line" aria-hidden="true" />平均體重</li>
         <li><i className="k-bar" aria-hidden="true" />平均攝取</li>
         <li><i className="k-hollow" aria-hidden="true" />這週午晚餐記不到 {WEEK_FULL_DAYS} 天</li>
         {targetKcal !== null && <li><i className="k-plan" aria-hidden="true" />現在的目標</li>}
-        <li><i className="k-sq" aria-hidden="true" />訓練一次</li>
       </ul>
       <p className="trend-note wk-note">
-        這段：有記午、晚餐 {fullDays} 天、量體重 {weighIns} 次{trained && `、訓練 ${workouts} 次`}。攝取只算午、晚餐都有記的天。
+        這段：有記午、晚餐 {fullDays} 天、量體重 {weighIns} 次。攝取只算午、晚餐都有記的天。
         {targetKcal !== null && '目標虛線是現在的設定，以前改過目標不回溯。'}只並排，不代表誰造成誰。
       </p>
 
       <details className="wk-details">
         <summary>每週明細</summary>
         <table className="wk-table">
-          <caption className="sr-only">每週的平均攝取、訓練次數與平均體重變化，新到舊</caption>
-          <thead><tr><th scope="col">週</th><th scope="col">平均攝取</th><th scope="col">訓練</th><th scope="col">體重</th></tr></thead>
+          <caption className="sr-only">每週的平均攝取與平均體重變化，新到舊</caption>
+          <thead><tr><th scope="col">週</th><th scope="col">平均攝取</th><th scope="col">體重</th></tr></thead>
           <tbody>
             {[...rows].reverse().map((w) => (
               <tr key={w.monday}>
                 <th scope="row">{monthDay(w.from)}{w.current && <small>進行中</small>}</th>
                 <td>{w.avgKcal === null ? '沒記' : <>{w.avgKcal} 卡<small>{w.fullDays} 天</small></>}</td>
-                <td>{trained ? `${w.workouts} 次` : '—'}</td>
                 <td>{w.trendDelta === null ? '—' : <>{signed1(w.trendDelta)} kg{span(w) && <small>{span(w)}</small>}</>}</td>
               </tr>
             ))}

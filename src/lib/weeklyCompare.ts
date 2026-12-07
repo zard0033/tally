@@ -1,8 +1,7 @@
-/* 吃、練、體重並排（spec「階段 4 丁」，v2.148）的純運算：把每天的攝取、每次訓練、體重趨勢切成週。
-   以週為單位是因為體重約一週量一次、訓練一週一兩次，照天畫只看得到雜訊。不沾 DOM。 */
+/* 攝取與體重並排（spec「階段 4 丁」，v2.148；v2.182 訓練改在 openGym 記，拿掉訓練那排）的純運算：把每天的攝取、體重趨勢切成週。
+   以週為單位是因為體重約一週量一次，照天畫只看得到雜訊。不沾 DOM。 */
 import type { DailyKcal } from './baseline'
 import { dayIndex, shiftDate, weekDates } from './dates'
-import { cardioRecorded, type TrainingDb } from './training'
 
 /** 一週記完整不到這麼多天＝「記得不完整」，跟完整的週分開畫；沿用回推「一週完整 <4 天暫停」的門檻。 */
 export const WEEK_FULL_DAYS = 4
@@ -21,8 +20,6 @@ export interface WeekRow {
   fullDays: number
   /** 記完整那幾天的平均攝取（四捨五入到整數）；一天都沒有是 null */
   avgKcal: number | null
-  /** 這週訓練幾次 */
-  workouts: number
   /** 這週最後一筆量測時的趨勢體重；這週沒量是 null */
   trend: number | null
   /** 這週的趨勢變化＝這週最後一筆的趨勢 − 這週以前最後一筆的趨勢；這週沒量、或之前從沒量過是 null（不插值） */
@@ -33,18 +30,6 @@ export interface WeekRow {
 }
 
 /**
- * 算「一次」的訓練，回傳它們的日期（同一天兩次就出現兩次）：有打勾的組，或有記有氧分鐘。
- * 開了訓練卻什麼都沒做的不算。
- */
-export function countedWorkoutDates(db: TrainingDb): string[] {
-  const doneEntries = new Set(db.workout_sets.filter((s) => s.done === true).map((s) => String(s.workout_exercise_id)))
-  const counted = new Set(
-    db.workout_exercises.filter((we) => doneEntries.has(we.id) || cardioRecorded(we)).map((we) => String(we.workout_id)),
-  )
-  return db.workouts.filter((w) => counted.has(w.id) && typeof w.performed_on === 'string').map((w) => w.performed_on as string)
-}
-
-/**
  * [from, today] 切成週（週一開始），由舊到新。
  * trend 是**全部歷史**算出的趨勢點（由舊到新），所以範圍第一週也拿得到「這週以前」的趨勢來算變化。
  */
@@ -52,10 +37,9 @@ export function weeklyRows(args: {
   from: string
   today: string
   daily: readonly DailyKcal[]
-  workoutDates: readonly string[]
   trend: readonly { date: string; trend: number }[]
 }): WeekRow[] {
-  const { from, today, daily, workoutDates, trend } = args
+  const { from, today, daily, trend } = args
   if (from > today) return []
   const out: WeekRow[] = []
   for (let monday = weekDates(from)[0]; monday <= today; monday = shiftDate(monday, 7)) {
@@ -79,7 +63,6 @@ export function weeklyRows(args: {
       current: sunday > today,
       fullDays: full.length,
       avgKcal: full.length > 0 ? Math.round(sum / full.length) : null,
-      workouts: workoutDates.filter(inWeek).length,
       trend: end,
       trendDelta: end !== null && prev !== null ? end - prev : null,
       deltaWeeks: endPt && prevPt ? Math.max(1, Math.round((dayIndex(endPt.date) - dayIndex(prevPt.date)) / 7)) : null,

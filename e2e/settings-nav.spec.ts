@@ -62,7 +62,7 @@ test('設定頁入口分三組加小標：目標與身體、資料庫、AI', asy
   await expect(groups).toHaveCount(3)
   await expect(groups.nth(2).locator('.entry-row .lb')).toHaveText(['AI 額度', '模型'])
   await expect(groups.nth(0).locator('.entry-row .lb')).toHaveText(['每日目標', '更新身體數據', '體重趨勢'])
-  await expect(groups.nth(1).locator('.entry-row .lb')).toHaveText(['食品庫管理', '動作庫管理'])
+  await expect(groups.nth(1).locator('.entry-row .lb')).toHaveText(['食品庫管理'])
   // 小標緊貼在自己那組上面
   const h = (await page.locator('.settings h2').nth(1).boundingBox())!
   const g = (await groups.nth(1).boundingBox())!
@@ -142,13 +142,6 @@ test('多欄輸入群組一律包在 form 裡（iOS 鍵盤上下箭頭靠它分�
     '在欄位按 Enter 讓表單送出並重整了頁面——onSubmit 的 preventDefault 不見了',
   ).toBe(1)
   await expect(page.locator('#lf-kcal'), 'Enter 之後表單狀態不見了').toHaveValue('123')
-})
-
-/* 動作示意圖是 Gym visual 的，著作權人要求每次使用都附標示（NOTICE.md）：設定頁底部固定印一行。 */
-test('設定頁底部有動作示意圖的著作權標示', async ({ page }) => {
-  await openApp(page)
-  await openSettings(page)
-  await expect(page.locator('.settings-credit')).toHaveText('動作示意圖 © Gym visual — https://gymvisual.com/')
 })
 
 /* v2.157：版本號由 build 從 DESIGN.md 版本紀錄＋git commit 注入，回報說「vX 已部署」時拿來對手機上是不是新版 */

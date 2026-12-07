@@ -191,39 +191,8 @@ export async function seedFetchStub(
       w.__estimateFixCalls = []
       w.__readLabelBodies = []
 
-      const TRAINING_TABLES = [
-        'exercises',
-        'routines',
-        'routine_exercises',
-        'workouts',
-        'workout_exercises',
-        'workout_sets',
-      ]
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-
-      /* 訓練六張表的假資料庫：由 fix 起頭，寫入真的落地、之後的 GET 讀得回來（不像 intake 的 stub
-         不落地）。離線記錄 → 回線同步 → 重新載入這條鏈，要寫入落地才驗得出「沒有重複、沒有消失」。
-         語意只做到這份 App 用到的：POST＝upsert（Prefer 帶 ignore-duplicates 時已存在就略過），
-         回傳實際動到的列（`.select('id')` 要靠它數筆數）；PATCH／DELETE 以 `id=eq.` 定位；
-         刪除 workouts／workout_exercises 會 cascade（跟 DDL 一樣）。 */
-      const trainStore: Record<string, Map<string, Record<string, unknown>>> = {}
-      for (const t of TRAINING_TABLES) {
-        const seed = ((fix as unknown as Record<string, unknown>)[t] ?? []) as Record<string, unknown>[]
-        trainStore[t] = new Map(seed.map((r) => [String(r.id), { ...r }]))
-      }
-      const removeCascade = (table: string, id: string) => {
-        trainStore[table].delete(id)
-        if (table === 'workouts') {
-          for (const [k, r] of [...trainStore.workout_exercises]) if (r.workout_id === id) removeCascade('workout_exercises', k)
-        }
-        if (table === 'workout_exercises') {
-          for (const [k, r] of [...trainStore.workout_sets]) if (r.workout_exercise_id === id) trainStore.workout_sets.delete(k)
-        }
-      }
-      ;(window as unknown as { __trainRows: (t: string) => Record<string, unknown>[] }).__trainRows = (t) => [
-        ...trainStore[t].values(),
-      ]
 
       // 昨天，只給「undo 跨日期」的 intake 查詢分流用（跟 e2e/fixtures.ts 的 YDAY 算法一致）
       const yday = (() => {
@@ -393,32 +362,6 @@ export async function seedFetchStub(
           const rejected = w.__rejectWrite?.[table]
           if (rejected) return json({ code: rejected === 409 ? '23503' : 'PGRST000', message: '模擬的拒絕' }, rejected)
 
-          if (TRAINING_TABLES.includes(table)) {
-            const prefer = new Headers((opts.headers ?? {}) as HeadersInit).get('prefer') ?? ''
-            const rows = (Array.isArray(body) ? body : body ? [body] : []) as Record<string, unknown>[]
-            const id = new URL(u).searchParams.get('id')?.replace(/^eq\./, '') ?? null
-            if (method === 'POST') {
-              const touched: { id: string }[] = []
-              for (const r of rows) {
-                const rid = String(r.id)
-                const cur = trainStore[table].get(rid)
-                if (cur && prefer.includes('ignore-duplicates')) continue
-                trainStore[table].set(rid, { ...cur, ...r })
-                touched.push({ id: rid })
-              }
-              return json(touched, 201)
-            }
-            if (method === 'PATCH' && id) {
-              const cur = trainStore[table].get(id)
-              if (!cur) return json([])
-              trainStore[table].set(id, { ...cur, ...(body as Record<string, unknown>) })
-              return json([{ id }])
-            }
-            if (method === 'DELETE' && id) {
-              removeCascade(table, id)
-              return new Response(null, { status: 204 })
-            }
-          }
           /* 量法斷點的開關（v2.138，setWeightBreak）：以 measured_on 定位、落地到 fix.weight，之後重撈讀得到 */
           if (table === 'weight' && method === 'PATCH') {
             const on = new URL(u).searchParams.get('measured_on')?.replace(/^eq\./, '') ?? null
@@ -511,14 +454,6 @@ export async function seedFetchStub(
           const qs = new URL(u).searchParams
           if (qs.get('category') === 'is.null') return json(foodStore.filter(foodFilter(qs)))
           return json(fix.foods)
-        }
-        // 訓練表（階段 2）：stub 不看 filter，回該表目前的全部列（fixture ＋ 已落地的寫入）。
-        // 認 offset／limit（分頁）：執行期的分頁迴圈停在空頁，stub 若每頁都回整份就停不下來。
-        if (TRAINING_TABLES.includes(table)) {
-          const qs = new URL(u).searchParams
-          const offset = Number(qs.get('offset') ?? 0)
-          const limit = qs.get('limit') === null ? Infinity : Number(qs.get('limit'))
-          return json([...trainStore[table].values()].slice(offset, offset + limit))
         }
         if (table === 'intake') {
           /* 實測維持熱量卡的區間查詢：認的是「select 欄位剛好是 eaten_on、qty、kcal、meal 這四個」，不認欄位順序

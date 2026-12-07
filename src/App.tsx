@@ -47,12 +47,8 @@ import Login from '@/screens/Login'
 import Today from '@/screens/Today'
 import LogSheet from '@/screens/LogSheet'
 import Settings from '@/screens/Settings'
-import Training from '@/screens/Training'
 import BootScreen, { type BootStatus } from '@/screens/BootScreen'
-import ConfirmDialog from '@/components/ConfirmDialog'
 import TabBar, { type Tab } from '@/screens/TabBar'
-import LiveBar from '@/components/LiveBar'
-import { liveWorkout } from '@/lib/trainingHome'
 import { useMonthMarks } from '@/useMonthMarks'
 import { useWeekData } from '@/useWeekData'
 import { useRepeatHistory } from '@/useRepeatHistory'
@@ -60,10 +56,7 @@ import { useRecentIntake } from '@/useRecentIntake'
 import { useFoodCategories } from '@/useFoodCategories'
 import { useViewportInsets } from '@/useViewportInsets'
 import { useFoods } from '@/useFoods'
-import { useTraining } from '@/useTraining'
 import { adviceContext, adviceOf, useMaintenanceEstimate, type MaintenanceEstimate } from '@/useMaintenanceEstimate'
-import { trainingDates } from '@/lib/training'
-import type { Body } from '@/lib/startWeight'
 
 interface Notice {
   headline: string
@@ -111,19 +104,6 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [loginError, setLoginError] = useState<string | null>(null)
   const [bootStatus, setBootStatus] = useState<BootStatus>('loading')
-  /* 訓練資料（階段 2）。與飲食資料完全分開載入、分開失敗：健身房沒網路時飲食那邊會亮「讀不到」，
-     訓練分頁不能跟著壞——它靠本機底與佇列照常用。所以下面的 render 把訓練分支放在飲食的
-     notice／ready 判斷之前。 */
-  const training = useTraining(session ? session.user.id : null)
-  // 訓練分頁的日期與「開始訓練」sheet 由這裡持有：主 CTA 在底部列裡，要知道選到哪天、能不能開始
-  const [trainingDate, setTrainingDate] = useState<string>(() => localDate())
-  const [trainingStartOpen, setTrainingStartOpen] = useState(false)
-  const [trainingFullPage, setTrainingFullPage] = useState(false)
-  // 開著的訓練中整頁：放在 App 而不是 Training，換分頁回來、或從「訓練中」小條點回來都接得上（訓練分頁改版 C2）
-  const [trainingSessionId, setTrainingSessionId] = useState<string | null>(null)
-  /** 登出前佇列非空：這裡放條數，非 null 就顯示確認對話框（樣張 ⑨）。 */
-  const [signOutAsk, setSignOutAsk] = useState<number | null>(null)
-
   /* 離線開機（AC 2–4）。bootedFromLocalRef＝這次是靠本機 session 進來的、refresh 還沒成功：
      資料請求會被 supabase-js 擋在 refresh 退避裡，所以 load() 先把離線提示亮出來、請求留在背景，
      資料真的回來時才清掉。第一次資料落地就歸零。offlinePendingRef＝那批背景請求還在飛，
@@ -136,8 +116,7 @@ export default function App() {
   /* 背景請求還在飛時 refresh 成功了：請求在建構當下就掛了 8 秒的 AbortSignal.timeout，多半在被放行前
      就已逾時作廢，光等它們落地會永遠等不到。記下來，等它們結束後若離線旗標還在就補撈一次。 */
   const refetchAfterPendingRef = useRef(false)
-  /* 使用者按了登出。SIGNED_OUT 事件不分主動被動，靠這個旗標分流（AC 13）：主動不顯示
-     「登入已過期」；被動時離線佇列要保留、主動才清（lib/queue.ts 的 signOutPlan／clear，接線見 signOutNow）。 */
+  /* 使用者按了登出。SIGNED_OUT 事件不分主動被動，靠這個旗標分流（AC 13）：主動不顯示「登入已過期」。 */
   const userSignOutRef = useRef(false)
   /** 這次開 App 已經送過每週自動調整（spec「每日目標省心」）：不管成敗都不重送，失敗就等下次開 App。 */
   const autoAdjustedRef = useRef(false)
@@ -503,12 +482,6 @@ export default function App() {
   const recentIntake = useRecentIntake(session ? session.user.id : null, wantsBest, currentDate, recentGen)
   const foodMap = useMemo(() => new Map((foods ?? []).map((f) => [f.id, f])), [foods])
   const weightKg = weight ? num(weight.weight_kg) : null
-  /* 沒做過的動作估起始重量用（spec「沒做過的動作給起點」）；性別不是男女之一或沒有體重就不估 */
-  const profileSex = profile?.sex
-  const trainingBody = useMemo<Body | null>(
-    () => ((profileSex === 'male' || profileSex === 'female') && weightKg !== null && weightKg > 0 ? { sex: profileSex, weightKg } : null),
-    [profileSex, weightKg],
-  )
   const dinnerBest = useMemo(
     () => (wantsBest && recentIntake && rows && targets ? bestDinner(recentIntake, currentDate, rows, (id) => foodMap.get(id), targets, weightKg) : null),
     [wantsBest, recentIntake, rows, targets, currentDate, foodMap, weightKg],
@@ -911,13 +884,6 @@ export default function App() {
 
   /* 回推估算（spec「每日目標省心」）：身體參數與當天資料到了才開始抓，不拖慢今日頁第一次載入；今日頁不吃它，不會多一次載入態。 */
   const [weightSaves, setWeightSaves] = useState(0)
-  /* 回推不用開始訓練後頭 28 天的資料（v2.137）。訓練資料還沒讀到是 undefined，回推跟著等 */
-  /* 只認伺服器那份（review HIGH）：本機快取可能是空的或缺第一次訓練，會讓「開始訓練頭 28 天不用」被跳過，
-     等伺服器那份到了才補上——那時自動調整可能已經寫進去了。跟 autoSeedOps 同一條規則。 */
-  const trainingStart = useMemo(
-    () => (training.view?.source !== 'server' ? undefined : ([...trainingDates(training.view.db)].sort()[0] ?? null)),
-    [training.view],
-  )
   /* iOS 主畫面 PWA 會常駐好幾天：回前景時換日了或上次讀不到，就重抓（review MEDIUM） */
   const [resumes, setResumes] = useState(0)
   const estimateRef = useRef<MaintenanceEstimate>({ state: 'loading' })
@@ -933,7 +899,6 @@ export default function App() {
   const estimate = useMaintenanceEstimate(
     session && profile && weight ? session.user.id : null,
     `${weightSaves}|${weight?.measured_on}|${weight?.weight_kg}|${resumes}`,
-    trainingStart,
   )
   estimateRef.current = estimate
   const advice = profile ? adviceOf(estimate, adviceContext(profile, targets)) : null
@@ -945,28 +910,13 @@ export default function App() {
     handleSaveProfile({ measured_tdee: advice.next, measured_tdee_on: localDate(), measured_tdee_prev: numOrNull(profile.measured_tdee) }).catch(() => undefined)
   }, [advice, profile, handleSaveProfile, estimate])
 
-  /** 真正登出。clearQueue＝使用者在確認對話框選了「仍要登出」：連未上傳的記錄一起清掉。
-   *  沒確認過（佇列本來就是空的）走 settleOnSignOut：空的才清本機底，有東西絕不默默丟。 */
-  const signOutNow = useCallback(
-    (clearQueue: boolean) => {
-      userSignOutRef.current = true
-      // 失敗（例如離線時伺服器端登出打不到）就把旗標放掉，免得之後一次真的被動掉線被當成主動
-      apiSignOut()
-        .then(() => (clearQueue ? training.discardAll() : training.settleOnSignOut()))
-        .catch(() => {
-          userSignOutRef.current = false
-        })
-    },
-    [training],
-  )
-
-  /** 佇列非空先問（AC 19）：那幾筆只存在這支手機，登出就找不回來。平常（空的）不多問一句。 */
   const handleSignOut = useCallback(() => {
-    void training.pendingCount().then(
-      (n) => (n > 0 ? setSignOutAsk(n) : signOutNow(false)),
-      () => signOutNow(false),
-    )
-  }, [training, signOutNow])
+    userSignOutRef.current = true
+    // 失敗（例如離線時伺服器端登出打不到）就把旗標放掉，免得之後一次真的被動掉線被當成主動
+    apiSignOut().catch(() => {
+      userSignOutRef.current = false
+    })
+  }, [])
 
   /* 開機：問一次目前 session，並訂閱後續變化（token 自動 refresh、登出、跨分頁同步
    * 都由 supabase-js 處理，這裡只反應結果）。
@@ -1103,44 +1053,23 @@ export default function App() {
   if (!session) return <Login error={loginError} />
 
   const ready = profile !== null && targets !== null && weight !== null && foods !== null
-  const gateKind = tab === 'training' ? null : notice !== null ? 'notice' : !ready ? 'loading' : null
+  const gateKind = notice !== null ? 'notice' : !ready ? 'loading' : null
   if (gateKind !== gatePrev.kind || tab !== gatePrev.tab) {
     /* 只在今日頁、而且沒換分頁的那一次播：換分頁本身就是換畫面（錯誤畫面還在時切到訓練頁不算「資料到了」）；
        設定頁頂端是 96px 矮橫幅、下面是紙，天空接不起來，淡出會是一片天空色蓋在字上 */
     if (gatePrev.kind !== null && gateKind === null && tab === gatePrev.tab && tab === 'today') setGateExit(gatePrev.kind)
     setGatePrev({ kind: gateKind, tab })
   }
-  // 全站精緻度 B1a：飲食分頁的底部列浮在內容上、內容經過時霧化；訓練與設定等各自批次再接
-  const barShown = !settingsSubView && !trainingFullPage
+  // 全站精緻度 B1a：飲食分頁的底部列浮在內容上、內容經過時霧化
+  const barShown = !settingsSubView
   const floatingBar = barShown && tab === 'today'
-  // 「訓練中」小條：底部列在的時候（訓練中整頁開著時底部列本來就收起）才有。訓練分頁正看著那一天時不出：
-  // 天空那一行已經是「訓練中 38:01 繼續」，再一條是重複（其他分頁、或訓練分頁看別天時照出）
-  const liveRow = barShown && training.view ? liveWorkout(training.view.db) : null
-  const live = liveRow && !(tab === 'training' && trainingDate === liveRow.performed_on) ? liveRow : null
 
   return (
     <div className="screen" id="view-app">
       {/* Safari 26 從這條取狀態列的顏色（見 app.css .edge-top）；要是真的元素，::before 不會被取樣 */}
       <div className="edge-top" aria-hidden="true" />
-      <main className={`main${floatingBar ? ' has-floating-bar' : ''}${live ? ' has-live' : ''}`}>
-        {tab === 'training' ? (
-          <Training
-            view={training.view}
-            error={training.error}
-            date={trainingDate}
-            onDateChange={setTrainingDate}
-            startOpen={trainingStartOpen}
-            onStartOpenChange={setTrainingStartOpen}
-            onFullPage={setTrainingFullPage}
-            onWrite={training.write}
-            onDiscard={training.discard}
-            discardImpact={training.discardImpact}
-            onRetry={training.retry}
-            sessionId={trainingSessionId}
-            onSessionChange={setTrainingSessionId}
-            body={trainingBody}
-          />
-        ) : notice ? (
+      <main className={`main${floatingBar ? ' has-floating-bar' : ''}`}>
+        {notice ? (
           /* 整頁錯誤與開機、登入同一幅畫（v2.135）；.notice 是給 e2e 與其他地方認「整頁換成錯誤」的 */
           <Gate motion="still" shifted className="notice">
             <div className="gate-foot" role="alert">
@@ -1201,8 +1130,6 @@ export default function App() {
             onArchiveFood={handleArchiveFood}
             onUnarchiveFood={handleUnarchiveFood}
             onSignOut={handleSignOut}
-            training={training.view}
-            onTrainingWrite={training.write}
             onSubViewChange={setSettingsSubView}
           />
         )}
@@ -1269,7 +1196,7 @@ export default function App() {
       </main>
 
       {/* 底部列（v2.3）：分頁 pill 靠左、56px 圓形主 CTA 靠右，同列取代 v2.2 的上下兩段
-          （138px→約 72px，時間軸多出 84px）。CTA 只在今日頁與訓練頁渲染，設定頁右端留空——
+          （138px→約 72px，時間軸多出 84px）。CTA 只在今日頁渲染，設定頁右端留空——
           這是預期行為，不是漏放。分頁改純圖示：同列已有主 CTA，三顆帶字分頁塞不下，
           aria-label 補無障礙名稱。 */}
       {/* 底部列本身是純版面容器（div），<nav> 只包分頁——CTA 是「開記一筆表單」的動作，
@@ -1277,19 +1204,7 @@ export default function App() {
           會撿到一個不切換頁面的東西（review 抓到的語意錯置）。 */}
       {floatingBar && <div className="fog" aria-hidden="true" />}
       {barShown && (
-      <div className={`bottom-bar${floatingBar ? ' is-floating' : ''}${live ? ' has-live' : ''}`}>
-        {live && training.view && (
-          <LiveBar
-            key={live.id}
-            db={training.view.db}
-            workout={live}
-            onOpen={() => {
-              setTrainingDate(String(live.performed_on))
-              setTrainingSessionId(live.id)
-              setTab('training')
-            }}
-          />
-        )}
+      <div className={`bottom-bar${floatingBar ? ' is-floating' : ''}`}>
         <TabBar tab={tab} onChange={setTab} settingsDot={advice?.kind === 'ask'} />
         {/* !notice 不可少：ready 只看 profile/targets/weight/foods，初次載入成功之後才發生的失敗
             （loadDay 掛掉、刪除送不出去）不會讓 ready 轉 false。CTA 搬出 Today 之前是跟著
@@ -1302,34 +1217,9 @@ export default function App() {
             </svg>
           </button>
         )}
-        {/* 訓練分頁的主 CTA：開「開始訓練」sheet。明天（含以後）不能開始——不能預排訓練（樣張 A2）。
-            不依賴飲食資料的 ready／notice：健身房沒網路時飲食那邊壞了，訓練照常能開始。 */}
-        {tab === 'training' && trainingDate <= localDate() && (
-          <button className="cta" type="button" aria-label="開始訓練" onClick={() => setTrainingStartOpen(true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
-        )}
       </div>
       )}
 
-      <ConfirmDialog
-        open={signOutAsk !== null}
-        title={`還有 ${signOutAsk ?? 0} 筆記錄沒上傳`}
-        cancelLabel="先不要"
-        confirmLabel="仍要登出"
-        danger
-        onCancel={() => setSignOutAsk(null)}
-        onConfirm={() => {
-          setSignOutAsk(null)
-          signOutNow(true)
-        }}
-      >
-        <p>
-          現在登出，這 {signOutAsk ?? 0} 筆（只存在這支手機）<b>會被清掉，找不回來</b>。建議先連上網路等它們傳完。
-        </p>
-      </ConfirmDialog>
 
       {ready && (
         <LogSheet

@@ -12,8 +12,6 @@ import type { MonthKey } from '@/lib/dates'
 import type { MealKey } from '@/lib/meals'
 import type { MacroRatio } from '@/lib/estimate'
 import type { RepeatByMeal, RepeatSuggestion } from '@/lib/mealSuggest'
-import type { RowOp } from '@/lib/training'
-import type { TrainingView } from '@/lib/trainingRuntime'
 import type { MaintenanceEstimate } from '@/useMaintenanceEstimate'
 import type { WeekData } from '@/useWeekData'
 import type { MainMeal } from '@/lib/weekBudget'
@@ -144,11 +142,7 @@ export interface SettingsProps {
   /** 食品庫手動改類型（標成手動，AI 補判不再覆蓋）。 */
   onSetFoodCategory: (id: number, category: FoodCategory) => Promise<void>
   onSignOut: () => void
-  /** 訓練資料（動作庫管理頁用）。null＝還沒載到：入口列顯示「載入中」、不可點，不顯示 0 個動作。 */
-  training: TrainingView | null
-  /** 動作庫管理頁的寫入（新增、改名、肌群、要點、封存）：排進離線佇列，失敗 rejects，頁面自己接住顯示。 */
-  onTrainingWrite: (ops: RowOp[]) => Promise<void>
-  /** 進入／離開次級頁面（每日目標／食品庫管理／動作庫管理／體重趨勢）時回報，App 據此隱藏底部
+  /** 進入／離開次級頁面（每日目標／食品庫管理／體重趨勢）時回報，App 據此隱藏底部
    *  navbar——這幾頁自己有返回鍵，主導覽同時存在會讓使用者以為還在設定頁根層。 */
   onSubViewChange: (isSubView: boolean) => void
 }

@@ -18,55 +18,32 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-const TRAIN = ['training', 'training-home', 'rest-timer', 'spring-sheet', 'sync-sheet', 'weight-suggest']
-const ANALYSIS = ['analysis', 'recovery-foreground']
 const FOOD = [
   'tally', 'interaction', 'quota-warning', 'food-library', 'vendor-autocomplete',
   'inline-edit', 'intake-detail', 'meal-exit-animation', 'form-macros-align', 'meal-suggest', 'portion-mods',
   'log-sheet', 'estimate', 'meal-vendor', 'help-pick',
 ]
 const SETTINGS = ['settings-nav', 'daily-goal', 'weight-trend', 'weekly-compare']
-const SHEETS = ['spring-sheet', 'sync-sheet']
+/* spring-sheet 的元件行為測試用記一筆 sheet 驗（v2.182 訓練移除後） */
+const SHEETS = ['spring-sheet']
 
-/* 動作庫／食品庫的入口列在設定頁，settings-nav 守「三個入口都進得去」，所以兩個庫多帶它 */
+/* 食品庫的入口列在設定頁，settings-nav 守「入口都進得去」，所以多帶它 */
 const SCREENS = {
-  TrainingSession: TRAIN, ExerciseCard: TRAIN, SetSheet: TRAIN, CardioSheet: TRAIN, ExercisePicker: TRAIN,
-  ExerciseEditSheet: TRAIN, ExerciseLibrary: [...TRAIN, 'settings-nav'], FinishSheet: TRAIN, FinishCelebration: TRAIN,
-  StartSheet: TRAIN, SyncSheet: TRAIN, RoutineEditor: TRAIN, RoutineNameSheet: TRAIN,
-  RoutineTargetSheet: TRAIN,
-  Training: [...TRAIN, ...ANALYSIS, 'interaction'], // 訓練分析的入口在訓練頁天空；interaction 守訓練頁的狀態列色條（v2.160 起訓練頁用 .sky）
-  TodayScene: [...FOOD, 'training-home'], // 今日頁與訓練頁共用的天空插圖
-  Analysis: ANALYSIS,
-  // 記一筆 sheet 也被 spring-sheet、sync-sheet 開來測（push 前 review 查到：漏列會讓改了 LogSheet 卻沒跑那六條）
-  Today: [...FOOD, ...SHEETS, 'training-home'], // 記完一餐的頂端提示在 training-home 守
+  TodayScene: FOOD, // 今日頁的天空插圖
+  // 記一筆 sheet 也被 spring-sheet 開來測（push 前 review 查到：漏列會讓改了 LogSheet 卻沒跑）
+  Today: [...FOOD, ...SHEETS],
   ItemEditor: [...FOOD, ...SHEETS], LogSheet: [...FOOD, ...SHEETS], FoodLibrary: [...FOOD, 'settings-nav'],
   // 記一筆的三個子元件（v2.167）：這一餐的列、找東西的列、食品庫頁
   MealSection: [...FOOD, ...SHEETS], FindRow: [...FOOD, ...SHEETS], LogLibrary: [...FOOD, ...SHEETS],
   HelpPick: [...FOOD, ...SHEETS], // 幫我想（第二段）
-  // 動作庫、食品庫都從設定頁進（training.spec、food-library.spec 的 openSettingsTab）
-  Settings: [...SETTINGS, 'training', 'food-library', 'tally', 'interaction', 'form-macros-align'], DailyGoal: SETTINGS, MaintenanceCard: SETTINGS, WeightTrend: SETTINGS, WeeklyCompare: SETTINGS,
+  // 食品庫從設定頁進（food-library.spec 的 openSettingsTab）
+  Settings: [...SETTINGS, 'food-library', 'tally', 'interaction', 'form-macros-align'], DailyGoal: SETTINGS, MaintenanceCard: SETTINGS, WeightTrend: SETTINGS, WeeklyCompare: SETTINGS,
   Login: ['interaction'],
 }
 
-/* 訓練／分析的邏輯層與 hook（import 關係查過）。分析讀訓練底，所以資料層的改動兩邊都帶。
-   useTraining 與它帶進來的同步、佇列層每次開機也會跑，但開機壞掉時這裡選到的 spec 一樣會紅，所以不必把其他 spec 都帶上。
-   strength 被 SetSheet（重量建議）與訓練頁用；體重趨勢頁只有 settings-nav、weight-trend 會開 */
+/* 邏輯層與 hook（import 關係查過）。體重趨勢頁只有 settings-nav、weight-trend、weekly-compare 會開 */
 const FILES = {
-  'src/useTraining.ts': [...TRAIN, ...ANALYSIS],
-  'src/trainingSync.ts': [...TRAIN, ...ANALYSIS],
-  'src/lib/training.ts': [...TRAIN, ...ANALYSIS, 'weekly-compare'], // 並排卡的訓練次數用 cardioRecorded
-  'src/lib/trainingRuntime.ts': [...TRAIN, ...ANALYSIS],
-  'src/lib/queue.ts': [...TRAIN, ...ANALYSIS],
-  'src/lib/queueStore.ts': [...TRAIN, ...ANALYSIS],
-  'src/lib/sender.ts': [...TRAIN, ...ANALYSIS],
-  'src/lib/exerciseCatalog.ts': [...TRAIN, ...ANALYSIS],
-  'src/lib/restTimer.ts': TRAIN,
-  'src/lib/recovery.ts': ANALYSIS,
-  'src/lib/strength.ts': [...TRAIN, ...ANALYSIS],
-  'src/lib/startWeight.ts': TRAIN, // 沒做過的動作起始重量，只有 SetSheet 用
-  'src/lib/strengthStandards.ts': TRAIN,
-  'src/lib/trainingHome.ts': [...TRAIN, ...ANALYSIS], // 訓練首頁天空、開始選項、完成畫面亮點、卡頭 1RM
-  'src/lib/weightTrend.ts': [...ANALYSIS, 'settings-nav', 'weight-trend', 'weekly-compare'],
+  'src/lib/weightTrend.ts': ['settings-nav', 'weight-trend', 'weekly-compare'],
   'src/lib/weeklyCompare.ts': ['settings-nav', 'weight-trend', 'weekly-compare'],
   'src/lib/baseline.ts': SETTINGS,
   'src/useMaintenanceEstimate.ts': SETTINGS,

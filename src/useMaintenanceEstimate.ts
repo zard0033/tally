@@ -1,8 +1,7 @@
 /* 每日目標的回推估算（spec.md「每日目標省心」）。掛在 App 這層：開 App 就算（每週自動調整不必等人進設定頁），
    設定頁入口、每日目標頁與底部列的小點讀同一份；體重更新（refreshKey 變）才重抓，重抓期間沿用上一份、不回到 loading。
    scope 是登入的使用者：null＝還沒載完身體參數，不抓；換帳號時上一個帳號的結果當成 loading，不拿來判斷要不要自動調整。
-   trainingStart（v2.137）：第一筆訓練的日期，之後 28 天不用；訓練資料還沒讀到（undefined）就維持 loading——
-   先算一份不排除的、讀到後再換，數字會在眼前跳，還可能閃出一張「有新數字」的卡。 */
+   開始訓練後頭 28 天不用（v2.137）；訓練改在 openGym 記之後（v2.182）讀不到訓練資料，日期改用 baseline.ts 的 FIRST_TRAINING_DAY。 */
 import { useEffect, useMemo, useState } from 'react'
 import { listIntakeKcal, listWeights, type ProfileRow } from '@/lib/api'
 import {
@@ -10,6 +9,7 @@ import {
   WINDOW_DAYS,
   baselineFetchRange,
   baselineWithFallback,
+  FIRST_TRAINING_DAY,
   dailyKcalFromRows,
   maintenanceAdvice,
   type AdviceContext,
@@ -33,7 +33,7 @@ const WEIGHT_FETCH = WINDOW_DAYS + LOOKBACK_DAYS + 10
 
 type Fetched = { scope: string; key: string } & ({ daily: DailyKcal[]; weights: WeightPoint[]; today: string } | { error: true })
 
-export function useMaintenanceEstimate(scope: string | null, refreshKey: string, trainingStart: string | null | undefined): MaintenanceEstimate {
+export function useMaintenanceEstimate(scope: string | null, refreshKey: string): MaintenanceEstimate {
   const [data, setData] = useState<Fetched | null>(null)
   // 登出就丟掉：同一個人再登入時不沿用登出前那份（review LOW）
   if (scope === null && data !== null) setData(null)
@@ -64,10 +64,10 @@ export function useMaintenanceEstimate(scope: string | null, refreshKey: string,
   }, [scope, refreshKey])
 
   return useMemo<MaintenanceEstimate>(() => {
-    if (data === null || data.scope !== scope || trainingStart === undefined) return { state: 'loading' }
+    if (data === null || data.scope !== scope) return { state: 'loading' }
     if ('error' in data) return { state: 'error' }
-    return { state: 'done', ...baselineWithFallback(data.daily, data.weights, data.today, { trainingStart }), today: data.today, refreshing: data.key !== refreshKey }
-  }, [data, scope, trainingStart, refreshKey])
+    return { state: 'done', ...baselineWithFallback(data.daily, data.weights, data.today, { trainingStart: FIRST_TRAINING_DAY }), today: data.today, refreshing: data.key !== refreshKey }
+  }, [data, scope, refreshKey])
 }
 
 /** 判斷要用的現況。自訂目標沒有維持熱量可比，回 null（不問也不調）。 */

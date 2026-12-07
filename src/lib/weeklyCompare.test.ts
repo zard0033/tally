@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { countedWorkoutDates, defaultWeekIndex, gapTexts, weeklyRows, WEEK_FULL_DAYS, type WeekRow } from './weeklyCompare'
-import { emptyTrainingDb, type TrainingDb } from './training'
+import { defaultWeekIndex, gapTexts, weeklyRows, WEEK_FULL_DAYS, type WeekRow } from './weeklyCompare'
 import { dailyKcalFromRows } from './baseline'
 
 // 2026-11-16 是週一，2026-11-20 是週五
 const TODAY = '2026-11-20'
 
-const base = { daily: [], workoutDates: [], trend: [] }
+const base = { daily: [], trend: [] }
 
 describe('weeklyRows：週的切法', () => {
   it('從範圍起點那週的週一切起、每週一列，頭尾被範圍與今天切掉', () => {
@@ -82,13 +81,6 @@ describe('weeklyRows：攝取只算記完整的天', () => {
   })
 })
 
-describe('weeklyRows：訓練次數', () => {
-  it('同一天兩次算兩次，範圍外的不算', () => {
-    const rows = weeklyRows({ ...base, workoutDates: ['2026-11-08', '2026-11-10', '2026-11-10', '2026-11-16'], from: '2026-11-09', today: TODAY })
-    expect(rows.map((r) => r.workouts)).toEqual([2, 1])
-  })
-})
-
 describe('weeklyRows：體重趨勢變化', () => {
   const trend = [
     { date: '2026-11-01', trend: 79 },
@@ -123,37 +115,6 @@ describe('weeklyRows：體重趨勢變化', () => {
     expect(rows[0].trend).toBe(78.6)
     expect(rows[0].trendDelta).toBeNull()
     expect(rows[0].deltaWeeks).toBeNull()
-  })
-})
-
-describe('countedWorkoutDates', () => {
-  const db = (over: Partial<Record<keyof TrainingDb, Record<string, unknown>[]>>): TrainingDb =>
-    ({ ...emptyTrainingDb(), ...over }) as unknown as TrainingDb
-
-  it('有打勾組或有記有氧分鐘才算一次；什麼都沒做的不算', () => {
-    const d = db({
-      workouts: [
-        { id: 'w1', performed_on: '2026-11-10' }, // 有打勾組
-        { id: 'w2', performed_on: '2026-11-11' }, // 組都沒打勾
-        { id: 'w3', performed_on: '2026-11-12' }, // 只有有氧、記了分鐘
-        { id: 'w4', performed_on: '2026-11-13' }, // 有氧卡但沒記分鐘
-        { id: 'w5', performed_on: '2026-11-10' }, // 同一天第二次
-      ],
-      workout_exercises: [
-        { id: 'e1', workout_id: 'w1', minutes: null },
-        { id: 'e2', workout_id: 'w2', minutes: null },
-        { id: 'e3', workout_id: 'w3', minutes: 30 },
-        { id: 'e4', workout_id: 'w4', minutes: null },
-        { id: 'e5', workout_id: 'w5', minutes: null },
-      ],
-      workout_sets: [
-        { id: 's1', workout_exercise_id: 'e1', done: false },
-        { id: 's2', workout_exercise_id: 'e1', done: true },
-        { id: 's3', workout_exercise_id: 'e2', done: false },
-        { id: 's4', workout_exercise_id: 'e5', done: true },
-      ],
-    })
-    expect(countedWorkoutDates(d).sort()).toEqual(['2026-11-10', '2026-11-10', '2026-11-12'])
   })
 })
 

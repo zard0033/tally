@@ -83,9 +83,7 @@ export default defineConfig({
        - injectRegister false：註冊由 src/registerSW.ts 自己呼叫，dev 與 e2e 不註冊。
        - manifest false：沿用 public/manifest.webmanifest。
        - 只 precache 同源外殼，沒有 runtime route，Supabase 請求不被攔。
-       - woff2 要列進來，否則離線掉字型；jpg 是動作示意縮圖（149 張約 1MB，離線健身房要看得到）。
-       - **gif（動作示意動畫，149 個共約 14MB）刻意不在 globPatterns 裡、不進 precache**：體積太大，首次安裝要多下載約 14MB、也佔手機儲存（之後更新只重抓內容變了的檔）。
-         （2026-10-19 當時的理由「項數太多 SW 會卡在 activating」不成立：2026-11-03 查明那是測試讀到頁面上過時的 state，164 項也一樣紅。）離線時檢視器退回靜態縮圖（ExerciseViewer）。
+       - woff2 要列進來，否則離線掉字型。
        - reset.html（救援頁）要「不進 precache」**且**「列入 denylist」，缺一不可：不進 precache 才走
          網路；不在 denylist 的導覽會被 navigateFallback 吞成 App 首頁。
        - denylist 的比對對象是 pathname＋search，所以救援頁的規則允許帶 query、也允許無 .html 的網址
@@ -112,12 +110,6 @@ export default defineConfig({
           },
         }),
   ],
-  build: {
-    // 動作示意圖（src/assets/exercises 縮圖 4–11KB、src/assets/exercise-gifs 動畫 46–227KB）一律不內嵌：Vite 預設把 < 4KB 的資產
-    // 轉 base64 塞進 JS，會被吞進主 bundle，還不會被當成獨立檔案 precache。其餘資產維持預設行為。
-    // 比對的是路徑前綴 `/assets/exercise`，同時涵蓋 exercises 與 exercise-gifs 兩個目錄。
-    assetsInlineLimit: (file) => (file.includes('/assets/exercise') ? false : undefined),
-  },
   server: {
     port: 5500,
     strictPort: true,

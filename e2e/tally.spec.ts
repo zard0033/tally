@@ -84,7 +84,7 @@ test('Tally UI 回歸', async ({ page }) => {
     ] as const) {
       await must(page, sel, label)
     }
-    check((await page.locator('.tabbar .tab').count()) === 3, '分頁按鈕數：預期 3（飲食／訓練／設定）')
+    check((await page.locator('.tabbar .tab').count()) === 2, '分頁按鈕數：預期 2（飲食／設定）')
     // v2.3：CTA 已無文字，改驗 aria-label
     check(
       (await page.locator('button.cta').getAttribute('aria-label')) === '記一筆',
@@ -378,7 +378,7 @@ test('Tally UI 回歸', async ({ page }) => {
 
   await step('切設定頁 — 契約與標題', async () => {
     const tabs = page.locator('.tabbar .tab')
-    await tabs.nth(2).click() // 設定（第三顆：飲食／訓練／設定）
+    await tabs.nth(1).click() // 設定（第二顆：飲食／設定）
     await settle(page, 400)
     await mustText(page, 'h1.today', '設定', '設定頁標題')
     await must(page, '.settings', '設定面板')

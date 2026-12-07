@@ -1060,14 +1060,6 @@ test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得�
   check(r.cta.cta, `記一筆 CTA 的中心點不是 CTA（被別的東西蓋住）：${JSON.stringify(r.cta)}`)
   check(r.spacerBottom <= r.barTop + 1, `捲到底後內容下緣 ${r.spacerBottom} 超過底部列上緣 ${r.barTop}，最後一列會被蓋住`)
 
-  // 訓練分頁各自批次再改，底部列仍在版面流裡
-  await page.locator('.tab[aria-label="訓練"]').click()
-  await page.waitForSelector('[data-screen="training"]')
-  const training = await page.evaluate(() => ({
-    position: getComputedStyle(document.querySelector('.bottom-bar')!).position,
-    fog: document.querySelectorAll('.fog').length,
-  }))
-  check(training.position !== 'absolute' && training.fog === 0, `訓練分頁不該套浮起與霧化：${JSON.stringify(training)}`)
 })
 
 /* review 抓到（B1a）：展開最後一列時，`scrollIntoView({ block: 'nearest' })` 對齊的是捲動區的邊緣，
@@ -1092,25 +1084,20 @@ test('記一筆的餐別膠囊：這天記過的餐前面有勾、讀屏說記�
   await expect(tick).toHaveCSS('stroke-width', '2.5px')
 })
 
-/* v2.166 AC 4：今日頁的山坡帶只留到稜線（20），訓練頁有啞鈴照舊 48——393 寬時今日頁的山坡帶比訓練頁矮 28px。
+/* v2.166 AC 4：今日頁的山坡帶只留到稜線（20）。
    量的是山坡帶（.sky 的 padding-bottom＝--band 換算），不是整塊天空：天空裡的字在 CI 的 Linux 字型下會高 2px，
-   整塊比會量到字型差而假紅（2026-11-25 CI run 45540140898：今日 226.4、訓練 252.4）。 */
-test('今日頁山坡帶比訓練頁矮 28px（踏腳石那截拿掉）', async ({ page }) => {
+   整塊比會量到字型差而假紅（2026-11-25 CI run 45540140898）。 */
+test('今日頁山坡帶只留到稜線 20px（踏腳石那截拿掉）', async ({ page }) => {
   await openApp(page)
-  /* 高度寫在兩處：CSS 的 --band（天空留的空間）與 TodayScene 的 BAND_H（山坡圖的 viewBox）。兩個都量，只改一邊會紅 */
+  /* 高度寫在兩處：CSS 的 --band（天空留的空間）與 TodayScene 山坡圖的 viewBox。兩個都量，只改一邊會紅 */
   const band = (screen: string) =>
     page.locator(`[data-screen="${screen}"] .sky`).evaluate((el) => ({
       pad: parseFloat(getComputedStyle(el).paddingBottom),
       hills: el.querySelector('.scene-hills')?.getBoundingClientRect().height ?? -1,
     }))
   const today = await band('today')
-  await page.locator('.tab[aria-label="訓練"]').click()
-  await page.waitForSelector('[data-screen="training"] .sky')
-  const training = await band('training')
-  for (const [name, got, want] of [['今日', today, 20], ['訓練', training, 48]] as const) {
-    expect(Math.abs(got.pad - want), `${name}天空留的 ${got.pad}`).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(got.hills - want), `${name}山坡圖 ${got.hills}`).toBeLessThanOrEqual(0.5)
-  }
+  expect(Math.abs(today.pad - 20), `今日天空留的 ${today.pad}`).toBeLessThanOrEqual(0.5)
+  expect(Math.abs(today.hills - 20), `今日山坡圖 ${today.hills}`).toBeLessThanOrEqual(0.5)
 })
 
 /* 過場（v2.136）：今日頁從那幅畫換成內容時疊一層 .gate.is-exit 播完就卸掉。它不擋點擊（pointer-events: none），
@@ -1163,7 +1150,7 @@ test('狀態列色條：天空頂著時染天空色，捲走、進子頁面就�
   await expect.poll(state).toEqual({ edge: null, bg: PAPER })
   await page.locator('.timeline').evaluate((tl) => (tl.scrollTop = 0))
   await expect.poll(state).toEqual({ edge: 'sky', bg: SKY })
-  /* v2.132 起設定頁與訓練頁頂端也有天空（橫幅），換過去要「仍是天空色」——原本這裡驗的是換到設定頁回紙色。
+  /* v2.132 起設定頁頂端也有天空（橫幅），換過去要「仍是天空色」——原本這裡驗的是換到設定頁回紙色。
      換分頁時舊頁卸載與新頁掛上的先後曾讓色條被洗回紙色，所以照樣要驗；回紙色改驗設定頁捲走橫幅、進子頁面 */
   await page.locator('.tab[aria-label="設定"]').click()
   await expect(page.locator('[data-screen="settings"]')).toBeVisible()
@@ -1181,22 +1168,6 @@ test('狀態列色條：天空頂著時染天空色，捲走、進子頁面就�
   await expect.poll(state).toEqual({ edge: null, bg: PAPER })
   await page.getByRole('button', { name: '返回設定' }).click()
   await expect.poll(state).toEqual({ edge: 'sky', bg: SKY })
-  await page.locator('.tab[aria-label="訓練"]').click()
-  await expect(page.locator('[data-screen="training"]')).toBeVisible()
-  await expect.poll(state).toEqual({ edge: 'sky', bg: SKY })
-  // v2.160 起訓練頁用今日頁同一副 .sky（跟著 .tr-home 一起捲）：捲走回紙色、捲回天空色；進課表子頁回紙色
-  await page.locator('.tr-home').evaluate((el) => {
-    const pad = document.createElement('div')
-    pad.style.height = '1200px'
-    el.appendChild(pad)
-    el.scrollTop = (el.querySelector('.sky') as HTMLElement).offsetHeight + 40
-  })
-  await expect.poll(state).toEqual({ edge: null, bg: PAPER })
-  await page.locator('.tr-home').evaluate((el) => (el.scrollTop = 0))
-  await expect.poll(state).toEqual({ edge: 'sky', bg: SKY })
-  await page.locator('[data-action="open-routines"]').click()
-  await expect(page.locator('[data-screen="routines"]')).toBeVisible()
-  await expect.poll(state).toEqual({ edge: null, bg: PAPER })
 })
 
 test('飲食頁展開最後一列：編輯區捲到浮起的底部列之上，不被蓋住', async ({ page }) => {
@@ -1425,7 +1396,7 @@ test('月份小點查詢在飛時登出：晚到的結果是上一個帳號的�
   await expect(dayCell(page, staleDay), '晚到的結果是上一個帳號的，不該變成小點').not.toHaveClass(/is-marked/)
 })
 
-/* 減少動態漏掉的動畫（DESIGN「互動與動效」）。這幾個元素不好走到（lazy 的骨架、掃描填入、按住的當下），
+/* 減少動態漏掉的動畫（DESIGN「互動與動效」）。這幾個元素不好走到（lazy 的骨架、掃描填入），
    所以放探針元素讀 computed style；另一條在一般模式下跑同一組探針，證明選擇器真的有命中。 */
 async function motionProbes(page: Page) {
   return page.evaluate(() => {
@@ -1438,7 +1409,6 @@ async function motionProbes(page: Page) {
     const anim = (host: HTMLElement, sel: string) => getComputedStyle(host.querySelector(sel)!).animationName
     return {
       skeleton: anim(add('<div class="trend-skel"></div>'), '.trend-skel'),
-      sub: anim(add('<div class="ex-head"><div class="sub"></div></div>'), '.sub'),
       scanName: anim(add('<div class="form-lock scan-filled"><div class="field-float"><input id="p-name" /></div></div>'), 'input'),
       scanMacro: anim(add('<div class="form-lock scan-filled"><div class="form-macros"><div class="field-float"><input id="p-fat" /></div></div></div>'), 'input'),
     }
@@ -1447,41 +1417,18 @@ async function motionProbes(page: Page) {
 
 test('一般模式：探針命中動畫（下一條的對照組）', async ({ page }) => {
   await openApp(page)
-  expect(await motionProbes(page)).toEqual({ skeleton: 'skeleton-breathe', sub: 'sub-in', scanName: 'value-in', scanMacro: 'value-in' })
+  expect(await motionProbes(page)).toEqual({ skeleton: 'skeleton-breathe', scanName: 'value-in', scanMacro: 'value-in' })
 })
 
-test('減少動態：骨架呼吸、動作卡副標位移、掃描填入淡入都關掉', async ({ page }) => {
+test('減少動態：骨架呼吸、掃描填入淡入都關掉', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openApp(page)
-  expect(await motionProbes(page)).toEqual({ skeleton: 'none', sub: 'none', scanName: 'none', scanMacro: 'none' })
+  expect(await motionProbes(page)).toEqual({ skeleton: 'none', scanName: 'none', scanMacro: 'none' })
 })
 
-test('按住組數值的縮放：一般模式有，減少動態沒有', async ({ page }) => {
-  const pressedTransform = async () => {
-    await page.evaluate(() => {
-      const b = document.createElement('button')
-      b.className = 'tr-val'
-      b.id = 'probe-val'
-      b.style.cssText = 'position:fixed;top:200px;left:50px;width:80px;z-index:9999'
-      document.body.appendChild(b)
-    })
-    await page.mouse.move(90, 220)
-    await page.mouse.down()
-    await page.waitForTimeout(250)
-    const t = await page.locator('#probe-val').evaluate((el) => getComputedStyle(el).transform)
-    await page.mouse.up()
-    await page.locator('#probe-val').evaluate((el) => el.remove())
-    return t
-  }
-  await openApp(page)
-  expect(await pressedTransform(), '一般模式要有按下回饋').not.toBe('none')
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  expect(await pressedTransform(), '減少動態不該縮放').toBe('none')
-})
-
-/* 2026-11-02 整體盤點：動作卡進度點吃到時間軸 .dot 的 margin-top，比文字中線低 2.5px；
-   熱量欄的 90ms 延遲輸給帶 :not() 的動畫簡寫，品名與熱量同時淡入；著作權標示對比不足。 */
-test('視覺規則：進度點不偏移、熱量欄延遲生效、著作權標示用 --ink-muted', async ({ page }) => {
+/* 2026-11-02 整體盤點：熱量欄的 90ms 延遲輸給帶 :not() 的動畫簡寫，品名與熱量同時淡入。
+   （同一條原本還驗動作卡進度點與著作權標示，v2.182 隨訓練模組移除） */
+test('視覺規則：掃描填入時熱量欄延遲生效', async ({ page }) => {
   await openApp(page)
   const r = await page.evaluate(() => {
     const add = (html: string) => {
@@ -1490,19 +1437,10 @@ test('視覺規則：進度點不偏移、熱量欄延遲生效、著作權標�
       document.body.appendChild(host)
       return host
     }
-    const muted = add('<span style="color:var(--ink-muted)"></span>').querySelector('span')!
-    const credit = add('<p class="settings-credit"></p>').querySelector('p')!
-    const viewer = add('<p class="ex-viewer-credit"></p>').querySelector('p')!
-    const dot = add('<div class="ex-head"><span class="dots"><span class="dot"></span></span></div>').querySelector('.dot')!
     const kcal = add('<div class="form-lock scan-filled"><div class="field-float"><input id="p-kcal" /></div></div>').querySelector('input')!
-    return {
-      dotMargin: getComputedStyle(dot).marginTop,
-      kcalDelay: getComputedStyle(kcal).animationDelay,
-      credit: getComputedStyle(credit).color === getComputedStyle(muted).color,
-      viewer: getComputedStyle(viewer).color === getComputedStyle(muted).color,
-    }
+    return getComputedStyle(kcal).animationDelay
   })
-  expect(r).toEqual({ dotMargin: '0px', kcalDelay: '0.09s', credit: true, viewer: true })
+  expect(r).toBe('0.09s')
 })
 
 /* generic 的 <div> 禁止用 aria-label 命名，要有 role（LogSheet 的 .pick-line、.macro-line 已經這樣做）。 */

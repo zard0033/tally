@@ -176,6 +176,10 @@ export function dailyKcalFromRows(
   return [...byDate].map(([date, d]) => ({ date, kcal: d.kcal, complete: d.meals.has('lunch') && d.meals.has('dinner') }))
 }
 
+/** 使用者第一次訓練的日期（v2.182 訓練改在 openGym 記，Tally 讀不到訓練資料，改寫死）。
+ *  回推窗口（LOOKBACK_DAYS）整段落在它＋SETTLE_DAYS 之後時就沒作用了，屆時連同 trainingStart 選項一起刪。 */
+export const FIRST_TRAINING_DAY = '2026-10-12'
+
 /** 估計時的額外條件。trainingStart：第一筆訓練的日期；之後 SETTLE_DAYS 天的飲食與體重都不用。 */
 export interface BaselineOptions {
   trainingStart?: string | null

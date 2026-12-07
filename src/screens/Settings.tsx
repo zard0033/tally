@@ -9,9 +9,7 @@
    這張 sheet 的容器 id 是 settings-sheet-root，退場動畫直接用 inline style 套
    sheet-out／scrim-out 這組 keyframes。 */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import GymVisualCredit from '@/components/GymVisualCredit'
 import SkyBand from '@/components/SkyBand'
-import { SkelInline } from '@/components/Skeleton'
 import SubPageTop from '@/components/SubPageTop'
 import { useSkyEdge } from '@/components/useSkyEdge'
 import { getAiCredits, listWeights, type Weight } from '@/lib/api'
@@ -21,14 +19,13 @@ import { num, plannedWeeklyKg } from '@/lib/formulas'
 import { BODY_FAT_MAX, BODY_FAT_MIN, isValidBodyFatPct, isValidWeightKg, sparklinePoints } from '@/lib/weightTrend'
 import AiSection, { type CreditsState } from './AiSection'
 import DailyGoal from './DailyGoal'
-import ExerciseLibrary from './ExerciseLibrary'
 import FoodLibrary from './FoodLibrary'
 import { adviceContext, adviceOf } from '@/useMaintenanceEstimate'
 import type { SettingsProps } from './types'
 
 const WeightTrend = lazy(() => import('./WeightTrend')) // recharts 不進主 bundle
 
-type View = 'list' | 'goal' | 'library' | 'exercises' | 'trend'
+type View = 'list' | 'goal' | 'library' | 'trend'
 
 /** 動效時長讀 app.css 的 token，reduced-motion 時降到近乎 0。 */
 function tokenMs(name: string, fallback: number): number {
@@ -48,7 +45,7 @@ export default function Settings(props: SettingsProps) {
   const {
     profile, targets, latestWeight, foods, estimate,
     onSaveProfile, onSaveLost, onSaveWeight, onCreateFood, onUpdateFood, onArchiveFood, onUnarchiveFood, onSetFoodCategory, onSignOut,
-    training, onTrainingWrite, onSubViewChange,
+    onSubViewChange,
   } = props
 
   const [view, setView] = useState<View>('list')
@@ -223,9 +220,6 @@ export default function Settings(props: SettingsProps) {
       />
     )
   }
-  if (view === 'exercises' && training) {
-    return <ExerciseLibrary exercises={training.db.exercises} onBack={() => setView('list')} onWrite={onTrainingWrite} />
-  }
   if (view === 'trend') {
     return (
       // 第一次進來要先載 recharts 的 chunk：fallback 畫出與 WeightTrend 同樣的頂列與骨架，版面不從空白跳出來（頂列與 WeightTrend 共用 SubPageTop，標記天然一致）
@@ -240,7 +234,7 @@ export default function Settings(props: SettingsProps) {
         }
       >
         <WeightTrend weights={weights} plannedKgPerWeek={plannedWeeklyKg(profile)}
-          targetKcal={Number.isFinite(targets.kcal) ? targets.kcal : null} training={training?.db ?? null}
+          targetKcal={Number.isFinite(targets.kcal) ? targets.kcal : null}
           onBreakChange={refreshWeights} onBack={() => setView('list')} />
       </Suspense>
     )
@@ -292,19 +286,11 @@ export default function Settings(props: SettingsProps) {
             <span className="lb-wrap"><span className="lb">食品庫管理</span></span>
             <svg className="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
           </button>
-          <button className="entry-row" type="button" data-action="open-exercise-library" disabled={training === null} onClick={() => setView('exercises')}>
-            <span className="lb-wrap">
-              <span className="lb">動作庫管理</span>
-              <span className="lb-sub">{training === null ? <SkelInline w="4em" /> : `${training.db.exercises.filter((e) => e.archived !== true).length} 個動作`}</span>
-            </span>
-            <svg className="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-          </button>
         </div>
         <AiSection credits={credits} />
         <button className="signout" type="button" onClick={onSignOut}>
           登出
         </button>
-        <GymVisualCredit className="settings-credit" prefix="動作示意圖 " />
         {/* v2.157：跟回報裡說的版本對得上，才知道手機是不是已經換成新版 */}
         <p className="settings-version">
           Tally v{__APP_VERSION__} · {__APP_COMMIT__}

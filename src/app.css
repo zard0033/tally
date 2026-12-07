@@ -98,15 +98,11 @@
   /* 欄位聚焦的主藍光暈（3px） */
   --accent-ring: rgba(46, 94, 147, .18);
   --bar-h: calc(72px + env(safe-area-inset-bottom, 0px));
-  /* 「訓練中」小條（訓練分頁改版 C2）：底部列多一列的高度＝條高 44＋列距 --s-2 */
-  --live-h: 52px;
   /* 霧化邊緣（scroll-edge）只蓋底部列後面那一段（v2.124）：原本 168px，是底部列的兩倍多、淡到底是實心紙色，
      真機上整個畫面下面三分之一都霧掉（使用者 2026-11-11）。浮起交給膠囊與 CTA 自己的 --shadow-2，霧化只負責
      別讓字跟按鈕疊在一起。模糊量樣張實測含蓄，真機看了可調到 12–14px */
   --fog-h: calc(var(--bar-h) + var(--s-4)); --fog-blur: 9px;
-  --rest-ask-h: 88px; /* 條上多一列 RPE 問題時多出來的高度（實測 86.8px：問題＋四顆 chip＋間距），.main.has-rest-ask 的列表留白用；改問題列的版面要重量 */
-  --rest-h: 52px; /* 組間休息倒數條（RestBar）的高度；條與 .main.has-rest 的列表底部留白共用，改一處兩邊跟著走 */
-  /* 鍵盤升起時 sheet 頂緣與狀態列（safe-area）之間留的空隙（v2.65）；.sheet 與 .sheet-fit 共用 */
+  /* 鍵盤升起時 sheet 頂緣與狀態列（safe-area）之間留的空隙（v2.65） */
   --sheet-top-gap: 12px;
 }
 * { box-sizing: border-box; }
@@ -151,7 +147,7 @@ button { -webkit-user-select: none; user-select: none; }
 .pair .sep { color: var(--ink-muted); }                   /* 分隔符 */
 .pair .tgt { color: var(--ink-muted); }                   /* 固定的參考值 */
 
-/* ── 頂欄（今日頁與訓練頁放日期元件 .datectl，見下方；設定頁的標題 v2.132 起在 .sky-band 裡） ── */
+/* ── 頂欄（今日頁放日期元件 .datectl，見下方；設定頁的標題 v2.132 起在 .sky-band 裡） ── */
 .topbar { position: relative; padding: var(--s-4) var(--s-5) 0; }
 
 /* ── 主區 ── */
@@ -189,12 +185,12 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 .scene svg { display: block; overflow: visible; }
 /* 同 .ci：全站 `.screen svg` 的線條圖示預設（stroke currentColor 1.6px）要在插圖裡關掉，否則每塊山坡都被描一圈黑邊 */
 .screen .scene svg { fill: none; stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
-/* 平塗小插圖（v2.132：設定／訓練頁的橫幅、訓練頁的空狀態）：同上，把全站線條圖示的預設關掉 */
+/* 平塗小插圖（v2.132：設定頁的橫幅、空狀態）：同上，把全站線條圖示的預設關掉 */
 .screen svg.art { display: block; fill: none; stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
 
-/* ── 設定頁與訓練頁的矮橫幅（v2.132，SkyBand）──
+/* ── 設定頁的矮橫幅（v2.132，SkyBand）──
    插圖只鋪上面 --band-h；裡面的東西照常排版。天空上的字與今日頁同一套：主字 --ink（10.16:1），
-   次要字換 --ink-sky（5.60:1）——只換標題列那一塊，訓練頁的週列在橫幅下面的紙上，維持原本的 --ink-muted／--ink-faint。 */
+   次要字換 --ink-sky（5.60:1）——只換標題列那一塊。 */
 .sky-band { --band-h: 96px; position: relative; isolation: isolate; flex-shrink: 0; min-height: var(--band-h); }
 .sky-band > .band-art { position: absolute; top: 0; left: 0; width: 100%; height: var(--band-h); z-index: 0; }
 .sky-band > :not(.band-art) { position: relative; z-index: 1; }
@@ -436,23 +432,20 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
    與 44px 的列上下緣相切，而門檻預告的 scale(1.18) 會長成 51.9px、被 .item-row 的
    overflow:clip 切掉上下各 4px——真機回報「圓角變得很大、上下被截斷」（2026-07-30 量到）。
    40px 打底後預告改 scale(1.1)＝44px，剛好貼齊列高不外溢，觸控區與 transform-only 都不動。 */
-.item-delete, .swipe-delete { width: 44px; height: 44px; border-radius: var(--r-pill); border: none;
+.item-delete { width: 44px; height: 44px; border-radius: var(--r-pill); border: none;
   background: none; color: var(--on-accent); display: flex; align-items: center;
   justify-content: center; cursor: pointer; flex-shrink: 0;
   -webkit-appearance: none; appearance: none;
   position: absolute; top: 0; bottom: 0; right: var(--s-2); margin: auto 0; }
-.item-delete::before, .swipe-delete::before { content: ''; position: absolute; inset: 2px; border-radius: var(--r-pill);
+.item-delete::before { content: ''; position: absolute; inset: 2px; border-radius: var(--r-pill);
   background: var(--over-fill); transition: transform var(--dur-base) var(--ease); }
 /* position:relative 讓圖示疊在 ::before 之上（絕對定位的 pseudo 會蓋掉靜態子元素） */
-.item-delete svg, .swipe-delete svg { position: relative; width: 18px; height: 18px; stroke: var(--on-accent); }
-.item-delete:active, .swipe-delete:active { opacity: .8; }
-/* 組列的紅鈕：中心對齊上下列的勾。勾在 .set 的最後一欄（52px）正中，距列右緣 --s-4 ＋ 26px ＝ 42px；
-   鈕 44px，所以右緣內縮 42 − 22 ＝ 20px（v2.103，使用者真機回報「紅鈕應該跟上下的勾垂直置中」） */
-.swipe-delete { right: calc(var(--s-4) + 26px - 22px); }
+.item-delete svg { position: relative; width: 18px; height: 18px; stroke: var(--on-accent); }
+.item-delete:active { opacity: .8; }
 /* 拖過「放手就刪」的門檻時圓放大一點——純 transform 的預告，讓滑到底不是盲的 */
 .item-row.is-armed .item-delete::before { transform: scale(1.1); }
 /* outline-offset 內縮：.item-row 是 overflow:clip，往外長的外框會被裁掉半圈 */
-.item-delete:focus-visible, .swipe-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.item-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 
 /* 加入成功的短暫高亮：疊一層 --accent-soft 只動 opacity，不動 layout */
 /* inset 不外擴——.item-row 是 overflow:clip，往外長會被裁掉 */
@@ -680,7 +673,7 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
   /* scrollIntoView（展開最後一列、換餐別）對齊的是捲動區邊緣，padding 不算——scroll-padding 才算 */
   scroll-padding-bottom: calc(var(--bar-h) + var(--s-4)); }
 .main.has-floating-bar .undo-bar { bottom: calc(var(--bar-h) + var(--s-2)); }
-/* 記完一餐的那句話（訓練分頁改版 D2-b）：頂端置中的深色膠囊（同復原條、休息條的語言），約 2.2 秒自己淡出；不攔點擊。
+/* 記完一餐的那句話（訓練分頁改版 D2-b）：頂端置中的深色膠囊（同復原條的語言），約 2.2 秒自己淡出；不攔點擊。
    放頂端不放底部：底部是復原條的位置。進退場只動 opacity／transform；減少動態只淡入淡出 */
 .log-toast-wrap { position: absolute; top: calc(env(safe-area-inset-top, 0px) + var(--s-2)); left: 0; right: 0; z-index: 5;
   display: flex; justify-content: center; pointer-events: none; }
@@ -697,22 +690,6 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
   /* 2200ms 的 5%＝110ms，淡入淡出都在 REDUCED_FADE_MAX_MS（120）以內 */
   @keyframes log-toast { 0% { opacity: 0; } 5%, 95% { opacity: 1; } 100% { opacity: 0; } }
 }
-/* 「訓練中」小條（spec「訓練分頁改版」C2）：底部列的第一列、佔滿整寬，分頁 pill 與 CTA 換到第二列。同休息條的深色 pill 語言——
-   它不是內容的一部分，是「有件事還在進行」。飲食分頁的底部列是浮的，時間軸底部多留一條的高度。 */
-.bottom-bar.has-live { flex-wrap: wrap; row-gap: var(--s-2); }
-.main.has-floating-bar.has-live .timeline { padding-bottom: calc(var(--bar-h) + var(--live-h) + var(--s-4));
-  scroll-padding-bottom: calc(var(--bar-h) + var(--live-h) + var(--s-4)); }
-.main.has-floating-bar.has-live .undo-bar { bottom: calc(var(--bar-h) + var(--live-h) + var(--s-2)); }
-.live-bar { flex: 1 0 100%; display: flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 0 var(--s-3) 0 var(--s-4);
-  border: none; border-radius: var(--r-pill); background: var(--ink); color: var(--paper); box-shadow: var(--shadow-2);
-  font-family: inherit; font-size: var(--t-sm); font-weight: 700; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.live-bar:active { opacity: .85; }
-.live-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sun); flex: none; }
-.live-ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.live-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.live-time { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-.live-bar .chev { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
 .fog { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fog-h); z-index: 1; pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--paper) 88%);
   -webkit-backdrop-filter: blur(var(--fog-blur)); backdrop-filter: blur(var(--fog-blur));
@@ -839,7 +816,7 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 .gate.is-exit.is-bare { animation-duration: 220ms; animation-delay: 0ms; }
 .gate.is-exit.is-bare .gate-shift { visibility: hidden; }
 
-/* ═══════════ 空狀態列（v2.132 訓練頁「還沒有課表」起，v2.135 推到食品庫、體重趨勢、訓練中、訓練分析） ═══════════ */
+/* ═══════════ 空狀態列（v2.132 起，v2.135 推到食品庫、體重趨勢） ═══════════ */
 /* 56px --plate 圓盤裡一個故事書圖示，字在右邊。圖示是裝飾，字說過一次。只給「第一次使用、還沒有東西」；
    搜尋找不到、「這段期間沒有紀錄」這類篩選結果維持純文字——配圖會把暫時的結果講得像大事。 */
 .empty-note { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-3) 0 0; }
@@ -864,8 +841,6 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 @media (hover: hover) { .settings .signout:hover { opacity: .7; } }
 .settings .signout:active { opacity: .5; }
 .settings .signout:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 第三方素材致謝（動作示意圖 © Gym visual，著作權人要求每次使用都附標示） */
-.settings-credit { margin: var(--s-6) 0 0; font-size: var(--t-xs); color: var(--ink-muted); text-align: center; line-height: 1.5; }
 .settings-version { margin: var(--s-2) 0 0; font-size: var(--t-xs); color: var(--ink-muted); text-align: center; font-variant-numeric: tabular-nums; letter-spacing: var(--track-xs); }
 
 /* ═══════════ 設定頁入口列表（v2.22，取代第一版唯讀 dl） ═══════════ */
@@ -895,7 +870,7 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 
 /* 子頁共用頂欄：返回鈕＋標題，每日目標／食品庫管理／體重趨勢都用這個，取代 .topbar
    （後者是今日頁與設定頁根層專用，日期切換那組規則跟這裡無關） */
-/* v2.147：數字跟訓練中的 .tr-top 對齊（原本上內距 16px、沒有最小高度，標題比訓練那幾頁低 8px） */
+/* v2.147：上內距與最小高度（原本上內距 16px、沒有最小高度，標題比其他子頁低 8px） */
 .lib-topbar { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-1); min-height: 52px; flex-shrink: 0; }
 .lib-topbar h1 { flex: 1; min-width: 0; font-weight: 700; font-size: var(--t-md);
   letter-spacing: var(--track-md); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1151,8 +1126,8 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .trend-link:active { opacity: .6; }
 .trend-skel { height: 260px; border-radius: var(--r-tab); background: var(--raised);
   animation: skeleton-breathe 1.1s ease-in-out infinite; }
-/* 吃、練、體重並排（v2.148，spec「階段 4 丁」）：體重卡下面一張卡，三排小圖共用週的 X 軸。
-   長條是 --ink-muted（主色留給體重趨勢線），訓練格是 --clay（跟長條、線都分得開；三排靠位置分，不靠顏色）。 */
+/* 攝取與體重並排（v2.148，spec「階段 4 丁」；v2.182 拿掉訓練那排）：體重卡下面一張卡，兩排小圖共用週的 X 軸。
+   長條是 --ink-muted（主色留給體重趨勢線）。 */
 .wk-title { margin: 0 var(--s-1) var(--s-2); font-size: var(--t-base); font-weight: 600; color: var(--ink); }
 .wk-skel { height: 300px; }
 /* 切範圍、新資料還沒回來：沿用舊的那份、調淡，不換成骨架（換成骨架下面的明細表會跳） */
@@ -1170,11 +1145,9 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .wk-bar { fill: var(--ink-muted); stroke: none; }
 .wk-bar.is-thin { fill: none; stroke: var(--ink-faint); stroke-width: 1.5px; }
 .wk-gap { font-size: var(--t-xs); fill: var(--ink-faint); stroke: none; font-family: var(--font-body); }
-.wk-sq { fill: var(--clay); stroke: none; }
 .wk-legend { flex-wrap: wrap; row-gap: var(--s-1); }
 .wk-legend .k-bar { width: 8px; height: 11px; border-radius: 2px 2px 0 0; background: var(--ink-muted); }
 .wk-legend .k-hollow { width: 8px; height: 11px; box-sizing: border-box; border: 1.5px solid var(--ink-faint); border-bottom: 0; border-radius: 2px 2px 0 0; }
-.wk-legend .k-sq { width: 9px; height: 9px; border-radius: 2px; background: var(--clay); }
 .wk-note { margin-top: var(--s-3); }
 .wk-details { margin: var(--s-3) var(--s-1) 0; }
 .wk-details summary { min-height: 44px; display: flex; align-items: center; font-size: var(--t-sm); font-weight: 600; color: var(--accent); cursor: pointer; }
@@ -1201,7 +1174,7 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .skel-row > .skel:last-child:not(:first-child) { margin-left: auto; }
 
 /* ═══════════ 食品庫管理：店家分組卡片 ═══════════
-   v2.147（子頁換皮 B）：店家名是卡片外的段頭（同訓練頁的 .tr-sec），卡片跟頁面同寬（原本在 .settings 的 20px 內距裡再縮 12px）、
+   v2.147（子頁換皮 B）：店家名是卡片外的段頭（v2.147 起），卡片跟頁面同寬（原本在 .settings 的 20px 內距裡再縮 12px）、
    用 --shadow-1 不用邊框（同 .tr-card）；篩選 chip 的左右內距跟搜尋框對齊。 */
 .tabrow { display: flex; gap: var(--s-2); padding: 0 var(--s-5) var(--s-3); flex-shrink: 0; }
 .lib-group { margin: 0 0 var(--s-3); }
@@ -1266,14 +1239,10 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
    右緣被 .lib-group 的 overflow: clip 切掉（2026-08-05 使用者真機截圖回報）。 */
 .lib-edit-actions .pick-bar-btn { flex: 1 1 auto; width: auto;
   min-height: 44px; font-size: var(--t-sm); }
-.lib-edit-actions .cancel-btn, .sheet-actions .cancel-btn { flex: 0 0 88px; min-height: 44px; border-radius: var(--r-btn);
+.lib-edit-actions .cancel-btn { flex: 0 0 88px; min-height: 44px; border-radius: var(--r-btn);
   border: none; background: none; color: var(--accent); font-family: inherit; font-size: var(--t-sm);
   font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.lib-edit-actions .cancel-btn:active, .sheet-actions .cancel-btn:active { opacity: .6; }
-.sheet-actions .cancel-btn:disabled { opacity: .45; cursor: default; }
-/* 釘底列裡的次要鈕＋主鈕並排（v2.147 編輯動作 sheet 的封存）：主鈕的 width: 100%＋flex-shrink: 0 要覆寫，理由同 .lib-edit-actions */
-.sheet-actions { display: flex; gap: var(--s-2); }
-.sheet-actions .pick-bar-btn { flex: 1 1 auto; width: auto; }
+.lib-edit-actions .cancel-btn:active { opacity: .6; }
 
 .lib-fab { position: fixed; right: var(--s-5); bottom: calc(var(--s-5) + var(--s-4)); z-index: 5;
   width: 56px; height: 56px; border-radius: var(--r-pill); border: none; cursor: pointer;
@@ -1340,13 +1309,8 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
   letter-spacing: var(--track-xs); cursor: pointer; white-space: nowrap; -webkit-appearance: none; appearance: none;
   transition: opacity var(--dur-base) var(--ease); }
 .date-today-btn:active { opacity: .6; }
-/* 標題列右邊的按鈕群（「回今天」＋訓練頁的「課表」「分析」，訓練分頁改版 B1） */
+/* 標題列右邊的按鈕群（「回今天」，訓練分頁改版 B1） */
 .datectl-acts { display: flex; align-items: center; }
-.sky-ib { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0;
-  border: none; background: none; color: var(--ink); border-radius: var(--r-pill); cursor: pointer; -webkit-appearance: none; appearance: none; }
-.sky-ib svg { width: 22px; height: 22px; }
-.sky-ib:active { opacity: .6; }
-.sky-ib:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .datectl-title:focus-visible, .datectl-day:focus-visible, .datectl-mnav:focus-visible, .date-today-btn:focus-visible {
   outline: 2px solid var(--accent); outline-offset: -2px; }
 .datectl-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
@@ -1457,12 +1421,8 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
    closeDurationMs()）與 scrim-out（--dur-fast，scrimFadeMs()——暗幕先清，理由見 Settings.tsx），
    SpringSheet 由 motion 驅動，不掛這兩支 */
 .sheet.opening { animation: sheet-in var(--dur-sheet) var(--ease-sheet) both; }
-/* SpringSheet（自製；spec 全站基礎）：transform 由 motion 驅動，所以不掛 CSS 動畫。
-   貼合內容的版本：top 放掉、只留最大高度，頂部仍守 --kb／--vvtop 那套（v2.34–v2.46）。
-   含大量輸入欄位的 sheet（記一筆、新增食物、身體數據）不加 .sheet-fit，維持近全高。 */
+/* SpringSheet（自製；spec 全站基礎）：transform 由 motion 驅動，所以不掛 CSS 動畫。 */
 .sheet.spring-sheet { border-top: none; box-shadow: var(--shadow-3); will-change: transform; }
-.sheet.sheet-fit { top: auto;
-  max-height: calc(100% - max(env(safe-area-inset-top, 0px) + var(--sheet-top-gap), 96px - var(--kb, 0px)) - var(--vvtop, 0px) - var(--kb, 0px)); }
 .sheet-grab { touch-action: none; cursor: grab; flex-shrink: 0; }
 /* 下滑起手區的其他列（SheetGrabZone）。**.chiprow 要自己寫一份**：touch-action 只在「被按的元素」到「最近的捲動容器」
    之間取交集，.chiprow 是 overflow-x:auto 的捲動容器，從 chip 起手時算不到外層 .chip-bar 的值（review 抓到）。 */
@@ -1959,7 +1919,7 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .pick-bar-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pick-bar-btn:disabled { opacity: .6; cursor: default; }
 /* 寫入失敗就地可見，已選內容不清空——記錄的地點正好是收訊最差的地方 */
-.sheet-error, .ed-error, .scan-error, .tr-form-error { color: var(--over); font-size: var(--t-sm); }
+.sheet-error, .ed-error, .scan-error { color: var(--over); font-size: var(--t-sm); }
 .sheet-error { margin: 0; }
 
 /* ═══════════ 表單（新增食物／設定編輯／記體重） ═══════════ */
@@ -2102,7 +2062,7 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .field-float { position: relative; margin-bottom: var(--s-4); padding-top: 22px; }
 /* 表單控件一律 --t-md（16px）：iOS Safari 對 <16px 的輸入框聚焦會自動 zoom，
    heuristic 關不掉，唯一乾淨解法就是別低於 16（真機實測撞到，2026-07-29） */
-.field-float input, .field-float select, .search-box, .tr-search, .tr-field input, .tr-field textarea { --line: var(--rule-field);
+.field-float input, .field-float select, .search-box { --line: var(--rule-field);
   background: linear-gradient(var(--line), var(--line)) no-repeat center bottom / calc(100% - 2 * var(--s-3)) 2px, var(--fill);
   border: none; border-radius: var(--r-tab); }
 .field-float input, .field-float select { width: 100%; min-height: 48px;
@@ -2110,8 +2070,7 @@ h3.sect-lb { margin: 0; font-weight: 700; }
   padding: 0 var(--s-3); -webkit-appearance: none; appearance: none;
   transition: box-shadow var(--dur-base) var(--ease); }
 /* 聚焦：底線變主藍、整欄換 --card 底並加 3px 主藍光暈（--accent-ring） */
-.field-float input:focus, .field-float select:focus, .search-box:focus-within, .tr-search:focus-within,
-.tr-field input:focus, .tr-field textarea:focus { outline: none;
+.field-float input:focus, .field-float select:focus, .search-box:focus-within { outline: none;
   --line: var(--accent);
   background: linear-gradient(var(--line), var(--line)) no-repeat center bottom / calc(100% - 2 * var(--s-3)) 2px, var(--card);
   box-shadow: 0 0 0 3px var(--accent-ring); }
@@ -2189,665 +2148,4 @@ h3.sect-lb { margin: 0; font-weight: 700; }
   /* 權重要對齊那條帶 :not() 的動畫規則，少一段就輸給它、等於沒寫 */
   .form-lock.scan-filled .field-float input:not([id$="vendor"]) { animation: none; }
 }
-
-/* ═══ 訓練分頁（階段 2；樣式來自已核可的 _design-sample/training.html，token 一律引用） ═══ */
-.tr-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-1) var(--s-5) var(--s-4);
-  transition: padding-bottom var(--dur-base) var(--ease); }
-.tr-scroll::-webkit-scrollbar { display: none; }
-/* 訓練首頁（訓練分頁改版 A）：同今日頁，天空在捲動區裡、跟著內容一起捲；捲動區不留左右內距（天空要貼邊），內容在 .tr-home-body 裡 */
-.tr-home { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
-.tr-home::-webkit-scrollbar { display: none; }
-.tr-home-body { padding: var(--s-1) var(--s-5) var(--s-4); }
-.tr-home-body .tr-sec:first-child { margin-top: var(--s-3); }
-/* 天空裡那一行：四種狀態同一個高度＝今日頁「還能吃」那塊（393 寬實測 .sky .gauge 84.6px），兩頁天空一樣高、切日期時下面不跳。
-   高度寫死而不是跟著內容：「繼續」鈕比今日頁的量尺高，讓它撐的話訓練頁天空會多 14px。內容超出一點（中文大字）落在山坡帶上緣，不另撐 */
-.tr-hero { height: 84.6px; box-sizing: border-box; }
-.tr-hero-title { font-size: var(--t-hero); font-weight: 900; letter-spacing: var(--track-hero); line-height: .9; color: var(--ink); }
-/* 沒練的那幾態：上面一行小字（「今天適合練」），大字換到下一行，不跟它並排——中文大字比數字寬，並排會壓到右邊的太陽／月亮 */
-.sky .tr-hero:not([data-hero="live"]):not([data-hero="done"]) .gauge-top > div { flex-direction: column; align-items: flex-start; gap: 2px; }
-.tr-hero-go { display: inline-flex; align-items: center; gap: 2px; min-height: 26px; padding: 0 var(--s-2) 0 var(--s-3); position: relative;
-  border: none; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-family: inherit;
-  font-size: var(--t-sm); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.tr-hero-go::before { content: ''; position: absolute; inset: -9px 0; }
-.tr-hero-go svg { width: 16px; height: 16px; }
-.tr-hero-go:active { opacity: .7; }
-.tr-hero-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-/* 開始選項：建議標籤與右邊的開始鈕 */
-.tr-suggest { display: inline-block; margin-left: var(--s-2); padding: 1px var(--s-2); border-radius: var(--r-pill); vertical-align: 2px;
-  background: var(--accent-soft); color: var(--accent); font-size: var(--t-xs); font-weight: 700; letter-spacing: var(--track-xs); }
-.tr-go { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%;
-  background: var(--accent-soft); color: var(--accent); }
-.tr-go svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
-.tr-scroll .muted { color: var(--ink-muted); margin: var(--s-4) 0 0; }
-/* 空狀態小插圖（v2.132，樣張方向 B）：這天沒有訓練＝一張小景置中、字在下面；還沒有課表＝圓盤裡一本筆記本、字在右邊 */
-.tr-empty-day { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); margin: var(--s-5) 0 var(--s-1); }
-.tr-empty-day .art { border-radius: var(--r-btn); }
-.tr-scroll .tr-empty-day .muted { margin: 0; }
-.tr-sec { font-size: var(--t-xs); font-weight: 600; color: var(--ink-muted); letter-spacing: var(--track-xs);
-  margin: var(--s-4) 0 var(--s-2); }
-.tr-sec:first-child { margin-top: var(--s-2); }
-.tr-card { background: var(--card); box-shadow: var(--shadow-1); border-radius: var(--r-tab); overflow: clip; }
-/* 訓練頁載入中的骨架：兩張卡、每張兩列，列高同 .tr-row */
-.tr-skel { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-2); }
-.tr-skel-row { min-height: 56px; padding: 0 var(--s-4); }
-.tr-row { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: 0 var(--s-4);
-  border: none; border-top: 1px solid var(--rule-subtle); background: none; text-align: left;
-  font-family: inherit; color: inherit; }
-.tr-card > :first-child { border-top: none; }
-.tr-row .grow { flex: 1; min-width: 0; }
-.tr-row .nm { display: block; font-size: var(--t-base); font-weight: 600;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-row .sub { display: block; font-size: var(--t-xs); color: var(--ink-muted); margin-top: 2px;
-  font-family: var(--font-num); font-variant-numeric: tabular-nums; letter-spacing: var(--track-xs); }
-/* 狀態細條（離線／未同步）：一直在、不擋操作，不是 toast */
-.tr-status { display: flex; align-items: center; gap: var(--s-2); margin: 0 var(--s-5) var(--s-2); min-height: 36px;
-  padding: 0 var(--s-3); border-radius: var(--r-pill); background: var(--raised); color: var(--ink-muted);
-  font-size: var(--t-xs); font-weight: 600; letter-spacing: var(--track-xs); flex-shrink: 0; }
-/* role=status 的外層：寬度與 margin 在這裡，內層 .tr-status 在裡面不再自己留邊；空的時候不佔位 */
-.tr-status-wrap { flex-shrink: 0; }
-.tr-status-wrap:not(:empty) { margin: 0 var(--s-5) var(--s-2); }
-.tr-status-wrap .tr-status { margin: 0; }
-.tr-status .grow { flex: 1; min-width: 0; }
-.tr-status.is-error { color: var(--over); }
-/* 有東西可看時整條是一顆按鈕（點開未同步 sheet），尾端小箭頭；高度 44 是觸控下限 */
-.tr-status.is-action { width: 100%; min-height: 44px; border: none; text-align: left;
-  font-family: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.tr-status.is-action:active { opacity: .6; }
-.tr-status.is-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tr-status .chev { width: 14px; height: 14px; flex-shrink: 0; }
-/* 組間休息倒數條（RestBar）：**浮在底部列上方的深色 pill**，絕對定位、不走版面流（沿用 .undo-bar 的深色 pill 語言：
-   `--ink` 底、`--paper` 字；另加 `--shadow-2`——.undo-bar 本身沒有陰影，這條要壓在動作卡上，需要浮起來的訊號），
-   所以一眼不會跟動作卡混在一起；.tr-bottom 是定位基準，bottom: 100% 貼著底部列上緣。
-   時間用等寬數字，跳秒不抖。歸零（回前景時已超時）整條換強調色。按鈕都是 44px 觸控下限。
-   條出現時 .main.has-rest 給列表多留底部空間（--rest-h ＋ 與底部列的間距），最後一列捲得到條的上方；
-   scroll-padding 同值，Tab 聚焦捲進來的卡不會落在條底下。留白的變化走 transition，條淡出時列表不會突然跳下去。 */
-.tr-rest { position: absolute; left: var(--s-5); right: var(--s-5); bottom: calc(100% + var(--s-2)); z-index: 2;
-  display: flex; flex-direction: column; padding: 0 var(--s-2) 0 var(--s-4);
-  border-radius: var(--r-pill); background: var(--ink); color: var(--paper); box-shadow: var(--shadow-2); }
-.tr-rest .rest-row { display: flex; align-items: center; gap: var(--s-1); min-height: var(--rest-h); }
-/* RPE 問題列（spec.md「階段 4 乙」）：條長高成兩列，上列問題＋四顆 chip，下列是原本的倒數。長高後不能再是整顆 pill（半徑會變成橢圓），改圓角矩形。
-   深色底上的 chip 不新增 token：未選＝--paper 疊 14%；選中＝--paper 實心、--ink 字（對比最高），其餘退淡。 */
-.tr-rest.has-ask { border-radius: var(--r-tab); }
-.rest-ask { overflow: hidden; }
-.rest-ask .q { display: block; padding-top: var(--s-2); font-size: var(--t-xs); font-weight: 600; letter-spacing: var(--track-xs); opacity: .7; }
-.rpe-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); margin-top: var(--s-2); padding: 0 var(--s-2) var(--s-2) var(--s-1);
-  border-bottom: 1px solid color-mix(in srgb, var(--paper) 18%, transparent); }
-.rpe-chip { min-height: 44px; padding: 0 var(--s-1); border: none; border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--paper) 14%, transparent); color: inherit; font-family: inherit;
-  font-size: var(--t-sm); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.rpe-chip:active { opacity: .6; }
-.rpe-chip:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
-.rpe-chip.is-on { background: var(--paper); color: var(--ink); }
-.rpe-chips.is-picked .rpe-chip:not(.is-on) { opacity: .35; }
-.tr-rest .grow { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s-2); }
-.tr-rest .lbl { font-size: var(--t-xs); font-weight: 600; letter-spacing: var(--track-xs); opacity: .7; }
-.tr-rest .time { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-lg); font-weight: 700; }
-.tr-rest-btn { min-width: 44px; min-height: 44px; padding: 0 var(--s-2); border: none; border-radius: var(--r-pill);
-  background: none; color: inherit; font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer;
-  -webkit-appearance: none; appearance: none; }
-.tr-rest-btn:active { opacity: .6; }
-.tr-rest-btn:focus-visible { outline: 2px solid var(--paper); outline-offset: -2px; }
-.tr-rest.is-over { background: var(--accent); color: var(--on-accent); }
-.tr-rest.is-over .tr-rest-btn:focus-visible { outline-color: var(--on-accent); }
-.main.has-rest .tr-scroll { padding-bottom: calc(var(--s-4) + var(--rest-h) + var(--s-2)); scroll-padding-bottom: calc(var(--rest-h) + var(--s-2)); }
-.main.has-rest-ask .tr-scroll { padding-bottom: calc(var(--s-4) + var(--rest-h) + var(--rest-ask-h) + var(--s-2)); scroll-padding-bottom: calc(var(--rest-h) + var(--rest-ask-h) + var(--s-2)); }
-button.tr-row { cursor: pointer; -webkit-appearance: none; appearance: none; }
-button.tr-row:active { opacity: .6; }
-button.tr-row:disabled { opacity: .45; cursor: default; }
-button.tr-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tr-row .chev { width: 14px; height: 14px; color: var(--ink-muted); flex-shrink: 0; }
-.tr-row-compact { min-height: 48px; }
-.tr-row .lead { width: 20px; height: 20px; color: var(--ink-muted); flex-shrink: 0; }
-.tr-entry { margin-top: var(--s-4); }
-
-/* 訓練中整頁（樣張 ③）：頂欄、三格統計、動作卡、一組一列、調整列、底部列 */
-.tr-top { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-1);
-  min-height: 52px; flex-shrink: 0; }
-.tr-top h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-md); font-weight: 700; letter-spacing: var(--track-md);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-ib { width: 44px; height: 44px; border: none; background: none; color: var(--ink-muted); display: flex;
-  align-items: center; justify-content: center; border-radius: var(--r-pill); cursor: pointer;
-  -webkit-appearance: none; appearance: none; flex-shrink: 0; }
-.tr-ib:active { opacity: .6; }
-/* 刪除類的圖示鈕（訓練中頂欄的「刪除這次訓練」、動作卡的移除）：用 --over（對 paper 5.73:1）。v2.101 */
-.tr-ib.is-danger { color: var(--over); }
-.tr-ib:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tr-ib svg { width: 20px; height: 20px; }
-.tr-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 var(--s-5) var(--s-3);
-  background: var(--card); box-shadow: var(--shadow-1); border-radius: var(--r-tab); flex-shrink: 0; }
-.tr-stat { padding: var(--s-3) var(--s-2); text-align: center; border-left: 1px solid var(--rule-subtle); }
-.tr-stat:first-child { border-left: none; }
-.tr-stat .v { display: block; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-lg);
-  font-weight: 600; letter-spacing: var(--track-lg); line-height: 1.1; }
-.tr-stat .l { display: block; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); margin-top: 2px; }
-/* ── 訓練中頂端坐在天空上（訓練換皮 B，2026-11-16，樣張 training-reskin.html）──
-   天空色鋪在容器底色；太陽雲與山坡各一張圖（TrainingSession 的 SessionSkyArt），頂端高度隨字級變時太陽不會被拉成橢圓。
-   天空上的字同今日頁：主字 --ink（10.16:1）、次要字 --ink-sky（5.60:1）；刪除鈕 --over 對 --sky 4.62:1（圖示門檻 3:1）。
-   下內距 42px 讓給山坡（高 45px，遠山的峰在上緣往下約 5px）：統計的標籤不能壓在遠山上（--ink-sky 對遠山 4.28，不到 4.5）。
-   頂端合計約 155px（393 寬），比換皮前的頂欄＋白色統計卡多約 20px。 */
-/* 次要字在容器層換成 --ink-sky（同 .sky）：之後加進頂端的灰字不會掉到 --ink-muted 對 --sky 的 4.30:1 */
-.tr-sky { --ink-muted: var(--ink-sky); position: relative; isolation: isolate; flex-shrink: 0; background: var(--sky); padding-bottom: 42px; }
-.tr-sky > .tr-sky-hills { position: absolute; left: 0; bottom: -1px; width: 100%; height: 45px; z-index: 0; }
-/* 太陽在「訓練中」與刪除鈕之間：刪除鈕佔右邊 12–56px，太陽的光暈外緣離右邊約 63px */
-.tr-sky > .tr-sky-sun { position: absolute; top: 10px; right: 60px; width: 96px; height: 42px; z-index: 0; }
-.tr-sky > .tr-top, .tr-sky > .tr-stats { position: relative; z-index: 1; }
-/* 統計不再是白卡：時長是主數字（Nunito 900，同今日頁「還能吃」的大數字語言），訓練量與組數接在右邊、底線對齊 */
-/* 最壞情況（時長破百分鐘、訓練量六位數）在 375 寬以下放不下一行：允許換行，第二行落在第一行下面、山坡照樣墊底，不會溢出（review 2026-11-16） */
-.tr-sky .tr-stats { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: var(--s-5); row-gap: var(--s-2); margin: 0; padding: 0 var(--s-5);
-  background: none; box-shadow: none; border-radius: 0; }
-.tr-sky .tr-stat { min-width: 0; padding: 0; border-left: none; text-align: left; }
-.tr-sky .tr-stat .v { font-weight: 800; }
-.tr-sky .tr-stat:first-child .v { font-size: var(--t-hero); font-weight: 900; letter-spacing: var(--track-hero); line-height: .9; }
-.tr-sky .tr-stat .l { margin-top: var(--s-1); }
-
-/* ── 訓練中動作的時間軸（訓練換皮 B）──
-   跟今日頁的餐別時間軸同一組數字（溝 30px、節點 18px、2px --rule 的線）與同一套說法：做完＝實心打勾、正在做（展開中）＝藍圈光暈、
-   做了一部分＝藍框空心、還沒做＝灰框空心。外框 .ex-tl 掛排序的 ref，節點跟著整列一起拖。
-   只有展開中的動作是白卡；收合的動作是紙上的一列（拖曳中墊回白卡與陰影，才看得出拿起來的是哪一列）。
-   節點中心對齊卡片頭的中心：卡片頭有縮圖時高 60px（44＋上下 8），中心 30px。 */
-.ex-tl { position: relative; padding-left: 30px; margin-bottom: var(--s-2); }
-.ex-tl::before { content: ""; position: absolute; left: 8px; top: 30px; bottom: calc(var(--s-2) * -1 - 21px); width: 2px; border-radius: 1px;
-  background: var(--rule); }
-.ex-tl:last-child::before { display: none; }
-/* 拖曳中：dnd-kit 在被拖那列後面插一份隱藏的 placeholder，被拖的那列因此永遠不是 :last-child——浮起來的那列不帶線；
-   placeholder 整份 visibility: hidden，它的線要另外打開，空出來的位置軌道才不斷（review 2026-11-16） */
-.ex-tl[data-dnd-dragging]::before { display: none; }
-.ex-tl[data-dnd-placeholder]::before { visibility: visible; }
-.ex-node { position: absolute; left: 0; top: 21px; z-index: 1; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%;
-  border: 2px solid var(--ink-faint); background: var(--paper); display: grid; place-items: center;
-  transition: background-color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease); }
-.ex-tl[data-node="partial"] .ex-node { border-color: var(--accent); }
-.ex-tl[data-node="current"] .ex-node { border-color: var(--accent); box-shadow: 0 0 0 5px var(--accent-ring); }
-.ex-tl[data-node="done"] .ex-node { border-color: var(--accent); background: var(--accent); }
-.ex-tl[data-node="done"] .ex-node::after { content: ""; width: 7px; height: 4px; border: 2px solid var(--on-accent); border-top: 0; border-right: 0;
-  transform: translateY(-1px) rotate(-45deg); }
-.ex-tl > .ex { margin-bottom: 0; transition: background-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease); }
-/* 變透明掛在 .is-flat（組列的收合動畫結束才加）而不是 .collapsed：不然白卡先淡掉，組列自己的白底（.swipe-slide）在紙上留成一條條白塊，
-   展開時反過來（review 2026-11-16） */
-.ex-tl > .ex.is-flat:not(.is-dragging) { background: transparent; box-shadow: none; overflow: visible; }
-/* 收合的動作在紙上、不在卡裡，不需要卡片的左內距：16→8px，名稱欄多 8px（393 寬下「全部完成」才不被截成「全部…」）。
-   拖曳中也維持 8px（拿起來時版面不跳，dnd-kit 已經凍結了高度）。握把的 44px 命中區因此往左超出列 4px，所以透明時不裁（沒有組列要裁） */
-.ex-tl > .ex.collapsed .ex-head { padding-left: var(--s-2); }
-
-/* 訓練首頁的「進行中／已完成」：時間軸的一節（同上），不是白卡。.tr-card 留著（e2e 與區塊結構靠它），外觀拿掉 */
-.tr-card.is-timeline { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
-.tr-card.is-timeline > .tr-row { position: relative; padding-left: 30px; padding-right: var(--s-2); border-top: none; }
-.tr-card.is-timeline > .tr-row::before { content: ""; position: absolute; left: 0; top: 50%; margin-top: -9px; width: 18px; height: 18px;
-  box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: var(--paper); }
-.tr-card.is-timeline[data-node="current"] > .tr-row::before { box-shadow: 0 0 0 5px var(--accent-ring); }
-.tr-card.is-timeline[data-node="done"] > .tr-row::before { background: var(--accent); }
-.tr-card.is-timeline[data-node="done"] > .tr-row::after { content: ""; position: absolute; left: 5.5px; top: 50%; margin-top: -3px; width: 7px; height: 4px;
-  border: 2px solid var(--on-accent); border-top: 0; border-right: 0; transform: rotate(-45deg); }
-/* 排序中：捲動區往上多開 14px（內距補回，內容位置不動），橡皮筋露出的部分畫得出來、不被捲動區裁掉 */
-.tr-scroll.is-sorting { margin-top: -14px; padding-top: calc(var(--s-1) + 14px); }
-.ex.is-dragging { position: relative; z-index: 2; scale: 1.02; box-shadow: var(--shadow-2); }
-/* 卡片頭：握把｜名稱（點了收合／展開）｜箭頭｜替換｜移除。每張卡一模一樣、上下對齊。
-   右側三個圖示等距（中心相隔 44px：箭頭放進 44px 寬的格子、替換與移除貼著排）。v2.101：右內距 20→8px（使用者嫌右邊空隙大）——
-   最右圖示的外緣距卡片 8＋12＝20px，與握把圖示距左緣 20px 對稱，也與每組勾的圓外緣（44px 圓、中心距右 42px）同一條線；
-   不再是「中心對齊勾那一欄」（中心對齊要 20px 內距）。 */
-.ex-head { display: flex; align-items: center; gap: var(--s-1); min-height: 60px;
-  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); }
-.ex-head > .ex-swap, .ex-head > .ex-remove { margin-left: calc(var(--s-1) * -1); }
-/* 握把圖示的中心（距卡片 30px）與 .set 的組號欄中心同一條線（16＋28/2） */
-.ex-head > .tr-grip { margin-left: calc(var(--s-2) * -1); }
-.ex.collapsed .ex-head { min-height: 56px; }
-.ex-toggle { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--s-2);
-  padding: 0; border: none; background: none; text-align: left; font-family: inherit; color: inherit;
-  cursor: pointer; -webkit-appearance: none; appearance: none; }
-.ex-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--s-1); }
-.ex-toggle .grow { flex: 1; min-width: 0; }
-.ex-head .nm { display: block; font-size: var(--t-md); font-weight: 600; letter-spacing: var(--track-md); line-height: 1.2; }
-/* 第二行：展開＝推估極限（沒有紀錄的退回肌群）、收合＝進度。換內容時整段下移 35% 淡入（元件用 key 重掛） */
-.ex-head .sub { display: flex; align-items: center; min-height: 18px; margin-top: 3px; font-size: var(--t-xs);
-  color: var(--ink-muted); font-family: var(--font-num); font-variant-numeric: tabular-nums;
-  letter-spacing: var(--track-xs); animation: sub-in var(--dur-base) var(--ease) both; }
-@keyframes sub-in { from { opacity: 0; transform: translateY(35%); } }
-/* 有縮圖之後名稱欄少了約 60px：圓點多、下一組又長時要截斷「下一組…」，不能把箭頭與 ⓘ 擠出卡片 */
-.ex-head .sub, .ex-head .prog { min-width: 0; max-width: 100%; }
-/* 展開時第二行＝推估極限（訓練分頁改版，使用者 2026-11-23）：「1RM 80 kg」；破紀錄換成「82 kg」接主色「+2.3 kg」。
-   名稱欄只有約 86px（393 寬實測），「1RM 82.3 kg +2.3 kg」要 126px，所以取整數、破紀錄時拿掉「1RM」；還是放不下（三位數＋兩位數增加量）就截斷 */
-.ex-head .sub:has(.ex-rm) { overflow: hidden; }
-.ex-head .sub .ex-rm { white-space: nowrap; }
-.ex-head .sub .ex-rm-up { margin-left: var(--s-1); color: var(--accent); font-weight: 700; white-space: nowrap; }
-.ex-head .sub.is-record .ex-rm { color: var(--ink); }
-.ex-head .prog { display: inline-flex; align-items: center; gap: var(--s-2); }
-.ex-head .prog > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ex-head .dots { display: inline-flex; flex-shrink: 0; gap: var(--s-1); }
-.ex-head .dot { width: 7px; height: 7px; margin-top: 0; border-radius: var(--r-pill); background: var(--fill);
-  box-shadow: inset 0 0 0 1px var(--rule-field); }
-.ex-head .dot.is-done { background: var(--accent); box-shadow: none; }
-/* margin-right 15px＝(44−14)/2：箭頭放進 44px 寬的格子，中心才跟替換、移除兩顆 44px 鈕等距 */
-.ex-toggle .chev { width: 14px; height: 14px; margin-right: 15px; color: var(--ink-muted); flex-shrink: 0;
-  transition: transform var(--dur-base) var(--ease); }
-.ex-toggle .chev.is-open { transform: rotate(90deg); }
-/* 有氧卡（spec「有氧併入動作」，樣張 cardio-card.html）：沒有組列，永遠是收合的外觀，名稱鈕點了開有氧 sheet。
-   第二行是摘要（.cardio-sum，同 .sub 的灰字）；沒填時「點一下填寫」字較深較粗（同 RPE 的「還沒填」，不加顏色）。 */
-.ex.is-cardio .sub .cardio-sum { color: var(--ink-muted); }
-/* 393 寬下名稱欄只剩約 150px，健走三欄的摘要會折成兩行、卡片多約 18px 高：允許折行。
-   一行截斷會把坡度的數值截掉，而摘要正是這張卡唯一的內容（v2.89） */
-.ex.is-cardio .sub > span { min-width: 0; overflow-wrap: anywhere; }
-.ex.is-cardio .sub .is-missing { color: var(--ink); font-weight: 700; }
-/* 動作示意縮圖（ExerciseThumb）：正方形（Gym visual 的圖是 180×180、白底 3D 人形標出肌群）、尺寸固定、底色先鋪，
-   圖載入前後列不跳高跳寬；沒有圖的動作用肌群單字。1px 內描邊讓白底圖在淺色卡片上有個邊。
-   52px：列的 min-height 是 56，縮圖與放大鈕都 ≤ 55，有圖與沒圖（肌群單字）的列才一樣高。 */
-.ex-thumb { display: block; width: 52px; height: 52px; flex-shrink: 0; border-radius: 8px; background: var(--fill); object-fit: cover;
-  outline: 1px solid var(--rule-subtle); outline-offset: -1px; }
-/* 訓練中卡片的名稱欄很擠（滿 8 組的圓點＋長的「下一組」），縮圖縮成 40×40；列表類畫面（動作庫、加動作、課表編輯）是 52×52 */
-.ex-head .ex-thumb { width: 40px; height: 40px; }
-.ex-thumb.is-glyph { display: flex; align-items: center; justify-content: center; font-size: var(--t-md); font-weight: 600;
-  color: var(--ink-muted); outline: none; }
-/* 沒有圖、但類型有自己的線稿圖示（有氧拳擊的手套，v2.90）：同一個單字方塊，圖示占 60%——卡片頭 40px 裡 24px、列表 52px 裡約 31px；
-   描邊 1.6 跟著 viewBox 縮放，視覺重量與旁邊的肌群單字相近（樣張 cardio-icon.html） */
-.ex-thumb.is-icon svg { width: 60%; height: 60%; }
-/* 點縮圖放大（ExerciseThumb zoom）：外包一顆鈕（≥ 44px 觸控下限），與圖同大；
-   圖右下角疊一顆放大鏡角標——使用者 2026-10-20 回報「點圖看大圖很難觸發、看不出能點」，角標就是那個提示。
-   按下時圖淡一階，與其他列按鈕的 :active 同語言 */
-.ex-zoom { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 52px; height: 52px;
-  padding: 0; border: none; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.ex-zoom:active .ex-thumb { opacity: .6; }
-.ex-zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
-.ex-zoom-badge { position: absolute; right: 1px; bottom: 1px; width: 20px; height: 20px; padding: var(--s-1); box-sizing: border-box;
-  border-radius: var(--r-pill); background: var(--card); box-shadow: var(--shadow-1); pointer-events: none; }
-.ex-head > .ex-zoom { width: 44px; height: 44px; margin-right: var(--s-1); }
-.ex-head > .ex-zoom .ex-zoom-badge { right: 0; bottom: 0; width: 16px; height: 16px; padding: 3px; }
-/* 編輯動作 sheet 最上面的示意圖列：縮圖（點了開放大檢視）＋一行淡色說明 */
-.tr-edit-demo { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3); font-size: var(--t-sm); color: var(--ink-muted); }
-/* 放大檢視（ExerciseViewer）：一個 180×180 的動畫（GIF），放大到最寬 270px 置中；離線或減少動態時退成靜態縮圖 */
-.ex-viewer { display: flex; flex-direction: column; gap: var(--s-3); }
-.ex-viewer-group { margin: 0; font-size: var(--t-xs); font-weight: 600; color: var(--ink-muted); letter-spacing: var(--track-xs); }
-.ex-viewer-fig { margin: 0; }
-.ex-viewer-fig img { display: block; width: min(100%, 270px); height: auto; aspect-ratio: 1; margin: 0 auto; border-radius: var(--r-tab);
-  background: var(--fill); object-fit: cover; outline: 1px solid var(--rule-subtle); outline-offset: -1px; }
-.ex-viewer-fig figcaption { margin-top: var(--s-2); font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs);
-  text-align: center; }
-.ex-viewer-credit { margin: 0; font-size: var(--t-xs); color: var(--ink-muted); text-align: center; }
-/* 列表類畫面（動作庫、加動作、課表編輯、訓練中）底部的著作權標示（GymVisualCredit）；用 --ink-muted：
-   這是授權要求每次使用都附的文字，不是裝飾，對比要夠（--ink-faint 對 --paper 只有 3.20:1，文字要 4.5:1）。 */
-.img-credit { margin: var(--s-4) 0 0; font-size: var(--t-xs); color: var(--ink-muted); text-align: center; line-height: 1.5; }
-/* 要點條（展開的動作卡頂部）：有要點＝柔和底色塊、最多兩行，點一下原地變輸入框；沒寫過＝同一個色塊，只是字換成淡色「加要點」
-   （v2.102：使用者要預設狀態就跟有值時的輸入框一樣，點進去只多出游標與聚焦外框，整條不跳）。
-   輸入框的聚焦外框畫在內側（卡片頭到組列之間被 .ex-body 的 overflow 裁著，外側會被切掉）。
-   兩種都最少 44px、符合觸控下限；文字左緣（距卡片 24px）與欄頭「組」字的左緣同一條線。 */
-.ex-tips, .ex-tips-input { box-sizing: border-box; width: calc(100% - var(--s-3) * 2); margin: 0 var(--s-3) var(--s-2);
-  padding: var(--s-2) var(--s-3); border: none; border-radius: var(--r-tab); font-family: inherit; font-size: var(--t-sm); line-height: 1.5;
-  text-align: left; -webkit-appearance: none; appearance: none; }
-.ex-tips:not(.is-empty) { padding-right: 44px; } /* 與編輯中的輸入框同寬（那邊為清空鈕留 44px），要點長度落在兩者之間時點進去才不換行、不跳高（v2.104 review） */
-.ex-tips { min-height: 44px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; background: var(--raised); color: var(--ink);
-  white-space: pre-wrap; cursor: pointer; }
-.ex-tips.is-empty { color: var(--ink-muted); }
-.ex-tips:active { opacity: .6; }
-.ex-tips:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ex-tips-wrap { position: relative; width: calc(100% - var(--s-3) * 2); margin: 0 var(--s-3) var(--s-2); }
-.ex-tips-wrap .ex-tips-input { width: 100%; margin: 0; padding-right: 44px; }
-/* 清空鈕：輸入框右上角 44px 的觸控區，圖示是淡色 ✕（不是危險動作，不用紅色） */
-.ex-tips-clear { position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
-  border: none; background: none; color: var(--ink-muted); cursor: pointer; -webkit-appearance: none; appearance: none; }
-.ex-tips-clear svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.ex-tips-clear:active { opacity: .6; }
-.ex-tips-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: var(--r-pill); }
-.ex-tips-input { display: block; min-height: 44px; max-height: 40vh; resize: none; overflow-y: auto; background: var(--raised); color: var(--ink);
-  outline: 2px solid var(--accent); outline-offset: -2px; }
-/* 一組一列：組｜重量｜次數｜勾。欄頭最後一格是「全部完成」雙勾 */
-.ex-body { padding-bottom: var(--s-1); }
-.set-head, .set { display: grid; grid-template-columns: 28px 1fr 1fr 52px; gap: var(--s-2); align-items: center;
-  padding: 0 var(--s-4); }
-.set-head { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); text-align: center; min-height: 40px; }
-.tr-all { justify-self: center; width: 36px; height: 36px; border: none; border-radius: var(--r-pill);
-  background: var(--fill); color: var(--ink-faint); display: flex; align-items: center; justify-content: center;
-  cursor: pointer; -webkit-appearance: none; appearance: none;
-  transition: background-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease), transform 200ms cubic-bezier(.23, 1, .32, 1); }
-.tr-all svg { width: 20px; height: 20px; stroke-width: 2.2; }
-.tr-all.is-on { background: var(--accent); color: var(--on-accent); }
-.tr-all:disabled { opacity: .4; cursor: default; }
-.tr-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.set { padding-top: var(--s-1); padding-bottom: var(--s-1); }
-.set .no { position: relative; text-align: center; color: var(--ink-muted); font-family: var(--font-num); font-variant-numeric: tabular-nums;
-  font-size: var(--t-sm); }
-/* 組號格右上角的 RPE 小標籤（v2.105，樣張 _design-sample/rpe-badge.html 的 A）：v2.106 起 --accent-soft 底、--accent 字（使用者嫌 --fill／--ink 不明顯），不分強度；
-   `--card` 的 1.5px 外圈讓它在底下有東西時也分得開。組號欄只有 28px 寬、數字在正中，所以標籤要小（16px 高、--t-xs 字）並貼右上角
-   （right -8px＝右緣剛好碰到重量鈕左緣、不壓它）；字級用 --t-xs，不另開 px（review 抓到寫死 10px 超出字階）；--t-xs 比 10px 大，標籤變寬，所以再往上提到 top -11px，避開組號數字（列高 56px、這個格子上方有餘裕，不會被 overflow 裁掉）：第一版往左挪（right -4px）會蓋住組號數字本身（實機截圖看到「5」被「10」蓋掉）。 */
-.rpe-badge { position: absolute; top: -11px; right: -8px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box;
-  border: none; cursor: pointer; -webkit-appearance: none; appearance: none;
-  display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-pill);
-  background: var(--accent-soft); color: var(--accent); box-shadow: 0 0 0 1.5px var(--card);
-  font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); font-weight: 700; line-height: 1; }
-/* v2.107 起標籤是按鈕（點了開那一組的組編輯 sheet，RPE 只剩那裡能填）：16px 太小按不到，用 ::after 把點擊範圍往左、下放大；
-   右邊不放（標籤右緣剛好碰到重量鈕左緣，放了會壓進重量鈕）；往上只多 2px，列有 overflow: clip 本來就碰不到上一列 */
-.rpe-badge::after { content: ''; position: absolute; inset: -2px 0 -12px -10px; }
-.rpe-badge:active { opacity: .6; }
-.rpe-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* 重量與次數是按鈕（點了開組編輯 sheet），不是輸入框；預填（還沒做）＝淡、打勾（做完了）＝墨色加深 */
-.tr-val { width: 100%; min-height: 48px; border: none; border-radius: var(--r-tab); background: var(--fill);
-  font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-md); font-weight: 600;
-  text-align: center; color: var(--ink-muted); cursor: pointer; -webkit-appearance: none; appearance: none;
-  transition: transform var(--dur-fast) ease-out, color var(--dur-base) var(--ease); }
-.tr-val:active { transform: scale(.97); }
-.tr-val:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.set.done .tr-val { color: var(--ink); }
-/* 圈裡一直有勾：未勾淡灰、已勾主藍實心；圈 .86→1 不彈跳 */
-.tr-check { width: 48px; height: 48px; border-radius: var(--r-pill); border: none; background: var(--fill);
-  color: var(--ink-faint); display: flex; align-items: center; justify-content: center; cursor: pointer;
-  -webkit-appearance: none; appearance: none; justify-self: center;
-  transition: background-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease), transform 200ms cubic-bezier(.23, 1, .32, 1); }
-.tr-check svg { width: 22px; height: 22px; stroke-width: 2.2; }
-.set.done .tr-check { background: var(--accent); color: var(--on-accent); }
-.tr-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 勾與雙勾的按下回饋（v2.92）：縮小＋底色深一階。標記由 usePressed 的 [data-pressed] 給（iOS 在可捲容器裡的 :active 靠不住），
-   :active 只留給鍵盤空白鍵（`:focus-visible:active`）——指標按著不放時 :active 會一直在，左滑超過 10px 後 usePressed 已經收掉標記、勾還縮著（v2.131）。只縮放的話手指蓋住圓心就看不到——圓周縮進才 3px；底色變深在指縫與圓周露出來的地方看得到。
-   未勾 --fill → --track（v2.122 起，原 --rule，理由見下一行）、已勾 --accent → --accent-dark。
-   顏色沿用上面 transition 清單的 160ms，不另開。 */
-.tr-all:focus-visible:active, .tr-all[data-pressed], .tr-check:focus-visible:active, .tr-check[data-pressed] { transform: scale(.88); background: var(--track); } /* v2.122：--rule 對 --fill 只差 1.05:1，按下去看不出深一階；--track 是 1.10:1，加上縮放夠用 */
-.tr-all.is-on:focus-visible:active, .tr-all.is-on[data-pressed],
-.set.done .tr-check:focus-visible:active, .set.done .tr-check[data-pressed] { background: var(--accent-dark); }
-/* 全部完成：資料一次換完，這一輪被換的列依序延後（--cascade-delay 由元件內聯給，間隔 CASCADE_STEP_MS＝60ms）。
-   只延後顏色；transform（按下縮放）維持 0，回饋在按下的當下發生。逐項的順序要與上面各自的 transition 清單一致：
-   .tr-check＝background-color／color／transform，.tr-val＝transform／color */
-.set.is-cascade .tr-check { transition-delay: var(--cascade-delay, 0ms), var(--cascade-delay, 0ms), 0ms; }
-.set.is-cascade .tr-val { transition-delay: 0ms, var(--cascade-delay, 0ms); }
-/* 減少動態（v2.88）：按下只留底色變深、不縮放。寫在這裡而不是檔案前面那個 reduced-motion 區塊：
-   選擇器權重相同，要排在上面的按下規則之後才壓得過 */
-@media (prefers-reduced-motion: reduce) {
-  .tr-all:focus-visible:active, .tr-all[data-pressed], .tr-check:focus-visible:active, .tr-check[data-pressed] { transform: none; }
-  /* 這兩條要排在原規則之後：權重相同時後面的贏，所以放這裡，不放前面那個區塊 */
-  .tr-val:active { transform: none; }
-  .ex-head .sub { animation: none; }
-}
-/* 同步剩餘組數：被改到的列淡藍（--accent-soft）閃一下（逐列錯開 50ms，延遲由元件內聯給） */
-.set.is-synced { animation: set-flash 700ms var(--ease) both; }
-@keyframes set-flash { 0%, 100% { background-color: transparent; } 20% { background-color: var(--accent-soft); } }
-/* 左滑刪除（SwipeDelete）：位移層要有底色，紅圓鈕壓在它底下，滑開才露出 */
-/* 動作卡展開區整塊是手勢與控件區（v2.38 只鎖控件的延伸）：組列可左滑、往下拖會從空白處選起字，
-   Linux WebKit 下一次左滑按在選取上就變成拖曳文字、pointer 被取消、列拉不開（2026-11-11 CI 截圖：只鎖 .swipe-row 不夠，
-   反白落在「新增一組」周圍的空白）。要點平常是 button；編輯時的 textarea 解回來，輸入不受影響 */
-.ex-body { -webkit-user-select: none; user-select: none; }
-.ex-body textarea { -webkit-user-select: text; user-select: text; }
-.swipe-row { position: relative; overflow: clip; }
-.swipe-slide { position: relative; z-index: 1; background: var(--card); }
-/* 新增一組：接在最後一組下方的整列（虛線框、全寬） */
-.tr-addset { display: flex; align-items: center; justify-content: center; gap: var(--s-2);
-  width: calc(100% - 2 * var(--s-4)); min-height: 44px; margin: var(--s-2) var(--s-4) var(--s-3);
-  border: 1.5px dashed var(--rule-field); border-radius: var(--r-tab); background: none; color: var(--accent);
-  font-family: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer;
-  -webkit-appearance: none; appearance: none; }
-.tr-addset svg { width: 16px; height: 16px; }
-.tr-addset:active { opacity: .6; }
-.tr-addset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tr-text-btn { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 0 var(--s-4);
-  border: none; background: none; color: var(--accent); font-family: inherit; font-size: var(--t-sm); font-weight: 600;
-  cursor: pointer; -webkit-appearance: none; appearance: none; }
-.tr-text-btn svg { width: 16px; height: 16px; }
-/* 會丟資料的文字鈕（未同步清單的「放棄這筆」）：紅字。灰字會被看成說明（DESIGN「文字鈕與列內動作」，v2.154） */
-.tr-text-btn.is-danger { color: var(--over); font-weight: 600; }
-.tr-text-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* 組編輯 sheet：重量與次數各一排 ±（填色膠囊＋浮起圓鈕）、底部一列左右並排 */
-.set-sheet-body { display: flex; flex-direction: column; gap: var(--s-4); padding-top: var(--s-2); }
-.set-sec { display: block; font-size: var(--t-xs); font-weight: 600; color: var(--ink-muted);
-  letter-spacing: var(--track-xs); margin-bottom: var(--s-2); }
-.set-none { font-size: var(--t-sm); color: var(--ink-muted); }
-/* 指引會折行：切成三個短語、各自不斷行，只在短語之間換——中文斷行點不好預測，balance 也會把「熱身」拆開（v2.140） */
-.set-none > span { white-space: nowrap; }
-/* 重量建議一行：左邊「建議 62.5 kg · 理由」，右邊文字鈕「套用」；已等於建議時鈕變灰「已套用」 */
-.set-suggest { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
-  font-size: var(--t-sm); color: var(--ink-muted); line-height: 1.5; }
-.set-suggest-num { color: var(--ink); font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; }
-.set-suggest button { flex: none; min-height: 44px; padding: 0 var(--s-2); border: none; background: none; color: var(--accent);
-  font: inherit; font-weight: 600; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.set-suggest button:disabled { color: var(--ink-faint); cursor: default; }
-.set-suggest button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.step-line { display: grid; grid-template-columns: 1fr 1fr 1.7fr 1fr 1fr; gap: var(--s-1); align-items: center; padding: 2px;
-  background: var(--fill); border-radius: var(--r-pill); }
-.step-b { min-height: 48px; border: none; border-radius: var(--r-pill); background: var(--card); box-shadow: var(--shadow-1);
-  color: var(--ink); font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-sm);
-  font-weight: 600; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.step-b:active { opacity: .6; }
-.step-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.step-num { width: 100%; min-height: 48px; border: none; border-radius: 10px; background: none; color: var(--ink);
-  font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-lg); font-weight: 600;
-  letter-spacing: var(--track-lg); text-align: center; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.step-num:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .flip { display: inline-block; }
-.step-num.is-input { background: var(--card); box-shadow: inset 0 -2px 0 var(--accent); cursor: text; }
-.step-num.is-input:focus { outline: none; }
-.set-acts { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
-/* 組編輯 sheet 的「還能再做幾下」：五格填色膠囊（剩 4+／剩 3／剩 2／剩 1／力竭，存 6–10）；選中＝淡藍底（--accent-soft）。v2.160 起字就是意思，拿掉 v2.104 的「9＝還能再做 1 下」說明 */
-.rpe-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
-.rpe-opt { min-height: 48px; border: none; border-radius: var(--r-pill); background: var(--fill); color: var(--ink);
-  font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-base); font-weight: 600; cursor: pointer;
-  -webkit-appearance: none; appearance: none; }
-.rpe-opt.is-current { background: var(--accent-soft); color: var(--accent); }
-.rpe-opt:active { opacity: .6; }
-.rpe-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.set-sec-row { display: flex; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
-.set-sec-row .set-sec { margin-bottom: 0; }
-/* 要壓過 `.tr-sheet-body .action-btn` 的 margin-top（同權重、排在後面）：三顆鈕才會在同一條線上 */
-.tr-sheet-body .set-acts .action-btn { flex: 1; margin-top: 0; }
-.set-acts .set-sync { flex: 1.3; justify-content: center; padding: 0 var(--s-2); }
-.set-del { flex: none; width: 52px; height: 52px; border: none; border-radius: var(--r-btn); background: var(--over-fill);
-  color: var(--on-accent); display: flex; align-items: center; justify-content: center; cursor: pointer;
-  -webkit-appearance: none; appearance: none; }
-.set-del svg { width: 20px; height: 20px; }
-.set-del:active { opacity: .8; }
-.set-del:disabled { opacity: .35; cursor: default; }
-.set-del:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.tr-bottom { position: relative; display: flex; gap: var(--s-2); padding: var(--s-2) var(--s-5); flex-shrink: 0;
-  padding-bottom: calc(var(--s-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule-subtle);
-  background: var(--paper); }
-.tr-bottom .action-btn { flex: 1; }
-.tr-secondary { flex: 0 0 auto; min-height: 52px; padding: 0 var(--s-4); border: none;
-  border-radius: var(--r-btn); background: var(--fill); color: var(--accent); font-family: inherit; font-size: var(--t-md);
-  font-weight: 700; letter-spacing: var(--track-md); cursor: pointer; -webkit-appearance: none; appearance: none;
-  display: flex; align-items: center; gap: var(--s-2); }
-.tr-secondary svg { width: 18px; height: 18px; }
-.tr-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.tr-secondary:disabled { opacity: .45; cursor: default; }
-
-/* 訓練的 sheet 內容：開始訓練、加動作、訓練完成 */
-.tr-sheet-body { padding: var(--s-3) var(--s-5) var(--s-6); }
-.tr-sheet-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.tr-sheet-body .muted { color: var(--ink-muted); margin: var(--s-3) 0 0; }
-.tr-sheet-body .action-btn { margin-top: var(--s-4); }
-.tr-form-error { margin: var(--s-2) 0; }
-/* 編輯動作 sheet（v2.91）：form 包住可捲的 `.form-wrap` 與釘底的 `.confirm-wrap`，自己要是撐滿 sheet 的 flex column。
-   兩層的 `min-height: 0` 都不可省——sheet 是 `.sheet-fit`（只有 max-height），少一層欄位區就不會縮，
-   鍵盤升起（max-height 扣掉 --kb）時儲存鈕被擠出 sheet 外，正是這輪要修的症狀。 */
-.tr-edit-form { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-/* 未同步 sheet：一段一句白話，被拒絕的逐條列在卡片裡 */
-.sync-line { margin: var(--s-3) 0 0; font-size: var(--t-sm); color: var(--ink); line-height: 1.6; }
-.sync-body .tr-card { margin-top: var(--s-2); }
-.sync-body .tr-row .tr-text-btn { padding: 0 var(--s-2); margin-right: calc(var(--s-2) * -1); }
-.tr-filter { margin: 0 calc(var(--s-5) * -1) var(--s-2); padding: 0 var(--s-5) var(--s-1); }
-/* 動作庫依肌群分段的段頭（v2.147）：肌群單字小圓（同自建動作縮圖的 .ex-thumb.is-glyph 配色）＋名稱＋動作數 */
-.tr-sec-group { display: flex; align-items: center; gap: var(--s-2); color: var(--ink); font-size: var(--t-sm); }
-.tr-sec-glyph { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
-  background: var(--plate); color: var(--accent); font-size: var(--t-xs); font-weight: 700; letter-spacing: 0; }
-.tr-sec-group .cnt { font-family: var(--font-num); font-weight: 600; font-size: var(--t-xs); color: var(--ink-muted); }
-.tr-search { display: flex; align-items: center; gap: var(--s-2); min-height: 48px; padding: 0 var(--s-3);
-  margin: 0 0 var(--s-3); }
-.tr-search svg { width: 18px; height: 18px; color: var(--ink-muted); flex-shrink: 0; }
-.tr-search input { flex: 1; min-width: 0; border: none; background: none; font-family: var(--font-body);
-  font-size: var(--t-md); color: var(--ink); outline: none; }
-/* placeholder 也是文字，要過 4.5:1（同 .search-box） */
-.tr-search input::placeholder { color: var(--ink-muted); }
-/* 結束確認 sheet（訓練分頁改版 C1）：一行提醒＋「繼續練」「結束」並排；繼續練是次要、結束是主鈕（按了才真的結束） */
-.tr-finish-note { margin: var(--s-1) 0 var(--s-3); font-size: var(--t-base); color: var(--ink); line-height: 1.5; }
-.tr-finish-acts { display: flex; align-items: stretch; gap: var(--s-3); margin-top: var(--s-3); }
-.tr-finish-acts > * { margin: 0; }
-.tr-finish-acts .tr-secondary { flex: 0 0 auto; min-width: 112px; justify-content: center; }
-.tr-finish-acts .action-btn { flex: 1; }
-
-/* 訓練完成畫面（訓練分頁改版 D1，FinishCelebration）：整頁、紙色底；上面登頂小景、下面數字與亮點，底部一顆「好」。
-   進場（最晚 1.2 秒）：山坡 0–660ms 升起 → 太陽 300–940ms 升到山頂後 → 旗桿 620–820ms 立起 → 小旗 800–1200ms 展開（彈一下）；
-   數字 0→總重量 850ms（useCountUp）；下面各段依序淡入。只動 transform／opacity。 */
-.fc { background: var(--paper); }
-.fc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
-.fc-scroll::-webkit-scrollbar { display: none; }
-.screen svg.fc-art { width: 100%; height: auto; aspect-ratio: 393 / 200; overflow: hidden; }
-.fc-art .fc-hill-far, .fc-art .fc-hill-mid { transform-box: view-box; animation: fc-rise 660ms var(--ease-rise) both; }
-.fc-art .fc-hill-mid { animation-delay: 80ms; }
-.fc-art .fc-sun { animation: fc-sun 640ms var(--ease-rise) 300ms both; }
-.fc-art .fc-pole { transform-box: fill-box; transform-origin: 50% 100%; animation: fc-pole 200ms ease-out 620ms both; }
-.fc-art .fc-flag { transform-box: fill-box; transform-origin: 0% 50%; animation: fc-flag 400ms var(--ease-pop) 800ms both; }
-.fc-art .fc-cloud { animation: fc-fade 600ms ease-out 200ms both; }
-@keyframes fc-rise { from { transform: translateY(60px); } }
-@keyframes fc-sun { from { transform: translateY(70px); opacity: 0; } }
-@keyframes fc-pole { from { transform: scaleY(0); } }
-@keyframes fc-flag { from { transform: scaleX(0); opacity: 0; } }
-@keyframes fc-fade { from { opacity: 0; } }
-.fc-body { padding: 0 var(--s-5) var(--s-5); text-align: center; }
-.fc-body > * { animation: fc-up 360ms var(--ease) both; }
-.fc-body > :nth-child(1) { animation-delay: 300ms; }
-.fc-body > :nth-child(2), .fc-body > :nth-child(3) { animation-delay: 250ms; }
-.fc-body > :nth-child(4) { animation-delay: 700ms; }
-.fc-body > :nth-child(5) { animation-delay: 900ms; }
-.fc-body > :nth-child(n + 6) { animation-delay: 1050ms; }
-@keyframes fc-up { from { opacity: 0; transform: translateY(8px); } }
-.fc-title { margin: var(--s-2) 0 0; font-size: var(--t-md); font-weight: 600; color: var(--ink-muted); letter-spacing: var(--track-md); }
-.fc-big { display: flex; align-items: baseline; justify-content: center; gap: var(--s-1); margin-top: var(--s-2); }
-.fc-big .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-display); font-weight: 900;
-  letter-spacing: var(--track-display); line-height: 1; color: var(--ink); }
-.fc-big .u { font-size: var(--t-lg); font-weight: 700; color: var(--ink); }
-.fc-big-l { margin-top: var(--s-1); font-size: var(--t-sm); color: var(--ink-muted); }
-.fc-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: var(--s-5) 0 0; }
-.fc-stats > div { display: flex; flex-direction: column; gap: 2px; }
-.fc-stats > div + div { border-left: 1px solid var(--rule); }
-.fc-stats .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-lg); font-weight: 800; color: var(--ink); }
-.fc-stats .l { font-size: var(--t-xs); color: var(--ink-muted); }
-.fc-sec { margin-top: var(--s-5); text-align: left; }
-.fc-sec h2 { margin: 0 0 var(--s-2); font-size: var(--t-xs); font-weight: 600; color: var(--ink-muted); letter-spacing: var(--track-xs); }
-.fc-hl { list-style: none; margin: 0; padding: 0; }
-.fc-hl-row { display: flex; align-items: center; gap: var(--s-3); min-height: 56px; padding: 0 var(--s-4);
-  animation: fc-up 320ms var(--ease) both; animation-delay: calc(760ms + var(--i, 0) * 120ms); }
-.fc-hl-row + .fc-hl-row { border-top: 1px solid var(--rule); }
-.fc-hl-row .grow { flex: 1; min-width: 0; font-size: var(--t-base); font-weight: 600; color: var(--ink); }
-.fc-hl-ic { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%;
-  background: var(--accent-soft); color: var(--accent); }
-.fc-hl-ic svg { width: 18px; height: 18px; }
-.fc-hl-tag { flex-shrink: 0; padding: 2px var(--s-2); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent);
-  font-size: var(--t-xs); font-weight: 700; white-space: nowrap; }
-.fc-groups { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.fc-group { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--fill); color: var(--ink);
-  font-size: var(--t-sm); font-weight: 600; }
-.fc-foot { flex-shrink: 0; padding: var(--s-2) var(--s-5) calc(var(--s-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule);
-  background: var(--paper); }
-.fc-foot .action-btn { width: 100%; }
-@media (prefers-reduced-motion: reduce) {
-  /* 減少動態：位移、縮放都關，整頁只留 ≤120ms 的淡入（REDUCED_FADE_MAX_MS） */
-  .fc-art *, .fc-body > *, .fc-hl-row { animation: none !important; }
-  .fc { animation: fc-fade 120ms ease-out both; }
-}
-.tr-field { display: block; margin: var(--s-3) 0; }
-.tr-field .lb { display: block; font-size: var(--t-xs); font-weight: 600; color: var(--ink-muted);
-  letter-spacing: var(--track-xs); margin-bottom: var(--s-1); }
-.tr-field .lb em { font-style: normal; font-weight: 400; color: var(--ink-faint); margin-left: var(--s-2); }
-.tr-field input { width: 100%; min-height: 48px; padding: 0 var(--s-3); font-family: var(--font-num); font-variant-numeric: tabular-nums;
-  font-size: var(--t-md); color: var(--ink); -webkit-appearance: none; appearance: none; }
-.tr-field input.is-text, .tr-field textarea { font-family: var(--font-body); font-variant-numeric: normal; }
-/* placeholder 也是文字（有氧 sheet 的「上次 30」、預設組次的「1–20」），要過 4.5:1：--ink-muted 對 --fill 4.80:1，--ink-faint 只有 2.88:1 */
-.tr-field input::placeholder { color: var(--ink-muted); opacity: 1; }
-/* 下拉箭頭的 data-URI 進不了 CSS 變數，顏色只能寫死：%2356647C＝--ink-muted #56647C，改 token 時要跟著改 */
-.tr-field select { --line: var(--rule-field); width: 100%; min-height: 48px; border: none; border-radius: var(--r-tab);
-  background-color: var(--fill); padding: 0 40px 0 var(--s-3); font-family: var(--font-body); font-size: var(--t-md);
-  color: var(--ink); -webkit-appearance: none; appearance: none;
-  background-image: linear-gradient(var(--line), var(--line)), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356647C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat, no-repeat; background-position: center bottom, right 12px center;
-  background-size: calc(100% - 2 * var(--s-3)) 2px, 18px; }
-.tr-field textarea { width: 100%; min-height: 96px; padding: var(--s-3); font-size: var(--t-md); line-height: 1.6; color: var(--ink);
-  resize: none; -webkit-appearance: none; appearance: none; }
-.tr-field select:focus { outline: none; --line: var(--accent); background-color: var(--card); box-shadow: 0 0 0 3px var(--accent-ring); }
-.tr-field .hint { display: block; font-size: var(--t-xs); color: var(--ink-muted); margin-top: var(--s-1); line-height: 1.5; }
-.tr-field .hint.is-error { color: var(--over); }
-
-/* 兩欄或三欄並排的數字欄：有氧 sheet（依動作：健走三欄、拳擊兩欄）與課表的預設組次 sheet 共用 */
-.tr-cardio-grid { display: grid; gap: var(--s-3); margin-top: var(--s-1); }
-.tr-cardio-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.tr-cardio-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tr-cardio-grid .lb { white-space: nowrap; }
-
-/* 課表（樣張 ①②⑤）：訓練頁的課表區、課表編輯頁的動作列。
-   動作列是 li.tr-row：整塊文字是一顆按鈕（改預設組次），右端 × 是另一顆；× 無框，懸出內距好與右緣對齊。 */
-.tr-sec-act { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0; }
-.tr-sec-act .tr-text-btn { padding: 0 var(--s-2); margin-right: calc(var(--s-2) * -1); }
-.tr-list { list-style: none; margin: 0; padding: 0; }
-/* 課表編輯的動作＝時間軸（v2.147，子頁換皮 B）：跟訓練中 .ex-tl 同一組數字（溝 30px、2px --rule 的線），每個動作一張白卡，
-   節點寫順序號（CSS counter：排序後跟著 DOM 順序變，不用另外算）；最後一個是「加動作」，節點寫＋、虛線框。
-   節點框用 --accent（對 --paper 5.96，圖形過 3:1；--hill-mid 只有約 2.4 不能用）。 */
-/* 溝放在 ul 的左內距、不放 li 的 margin（review）：dnd-kit 拖曳時把 li 改成 fixed、用它自己的 left／width，li 上的 margin 與 width 會蓋掉它，
-   拿起來的卡片往右跳 30px、寬度縮成內容寬（同 .ex-tl 把溝放在外框的理由） */
-.tr-list.is-steps { position: relative; counter-reset: step; padding-left: 30px; }
-.tr-list.is-steps::before { content: ""; position: absolute; left: 9px; top: 28px; bottom: 28px; width: 2px; border-radius: 1px; background: var(--rule); }
-.tr-list.is-steps > li { position: relative; margin: 0 0 var(--s-2); border-radius: var(--r-tab); background: var(--card); box-shadow: var(--shadow-1); }
-.tr-list.is-steps > li.tr-row { counter-increment: step; border-top: none; }
-/* dnd-kit 拖曳時在被拖那列後面插一份隱藏的 placeholder（同 class）：visibility 擋不住計數，不排除的話後面每一列都多 1 */
-.tr-list.is-steps > li[data-dnd-placeholder] { counter-increment: none; }
-.tr-list.is-steps > li > .tr-row { border-top: none; }
-.tr-list.is-steps > li::before { content: counter(step); position: absolute; left: -30px; top: 50%; margin-top: -10px; width: 20px; height: 20px;
-  box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: var(--paper); display: grid; place-items: center;
-  font-family: var(--font-num); font-size: var(--t-xs); font-weight: 800; color: var(--accent); line-height: 1; }
-.tr-list.is-steps > li:not(.tr-row)::before { content: "+"; border-style: dashed; border-color: var(--rule-field); color: var(--ink-muted); }
-.tr-list.is-steps > li.is-dragging { background: var(--raised); }
-.tr-card > li:first-child > .tr-row { border-top: none; }
-.tr-row.accent .nm, .tr-row.accent .lead { color: var(--accent); }
-.tr-row-main { flex: 1; min-width: 0; align-self: stretch; padding: 0; border: none; background: none;
-  text-align: left; font-family: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column;
-  justify-content: center; }
-.tr-row-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* 不能點的主欄（課表編輯裡的有氧動作：沒有預設組次可改） */
-.tr-row-main.is-static { cursor: default; }
-/* 縮圖（放大鈕）與主按鈕並排的列（動作庫、加動作）：主按鈕的 ::before 撐滿整列，所以左內距、縮圖與文字之間的間隙、
-   自建動作的肌群單字（沒有放大鈕、只是個 span）點了都算主按鈕——整列除了縮圖本身都還是「選取／開編輯」。
-   放大鈕與動作庫列尾的封存鈕（v2.93）疊在上面（z-index 1），否則點下去被 ::before 接走、變成開編輯。
-   按下時只有文字淡一階（縮圖不跟著淡，它是另一顆鈕）。 */
-.tr-row.has-zoom { position: relative; }
-.tr-row.has-zoom > .tr-row-main::before { content: ''; position: absolute; inset: 0; }
-.tr-row.has-zoom > .tr-row-main:active { opacity: .6; }
-.tr-row.has-zoom > .ex-zoom, .tr-row.has-zoom > .tr-ib { position: relative; z-index: 1; }
-.tr-row-end { margin-right: calc(var(--s-3) * -1); }
-/* 拖曳握把（樣張 ⑤）：只有它能拖，touch-action: none 讓觸控按下握把時不會去捲頁面；
-   被拿起的列＝主藍外框＋微微抬高（--raised 底），不用陰影。 */
-.tr-grip { width: 44px; height: 44px; margin-left: calc(var(--s-3) * -1); display: flex; align-items: center;
-  justify-content: center; border: none; background: none; color: var(--ink-muted); cursor: grab;
-  touch-action: none; flex-shrink: 0; -webkit-appearance: none; appearance: none; }
-.tr-grip svg { width: 20px; height: 20px; stroke-width: 2.6; stroke-linecap: round; }
-.tr-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tr-row.is-dragging { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); position: relative; z-index: 1; }
-.tr-row.is-dragging .tr-grip { color: var(--accent); cursor: grabbing; }
-.tr-field-first { margin-top: var(--s-2); }
-.tr-name-input { font-weight: 600; }
-.tr-save-routine { margin: var(--s-3) 0; }
-.tr-save-form { padding: 0 var(--s-4) var(--s-3); }
-.tr-save-form .tr-field { margin: var(--s-2) 0 var(--s-3); }
-.tr-save-go { width: 100%; justify-content: center; }
-.tr-note { font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.6; margin: var(--s-3) 0 0; }
-.tr-sheet-body .muted.tr-target-note { margin: 0 0 var(--s-2); font-size: var(--t-sm); line-height: 1.6; }
-
-/* 確認對話框（Base UI AlertDialog；樣張 ⑨）：蓋在 sheet（z 11）之上 */
-/* 確認框只有一行字加兩顆鈕，用不著 sheet 那層 55%＋16px 模糊；照 iOS alert 的輕遮罩（約 30%、不模糊）。
-   留著遮罩而不是拿掉：全站只有淺色，對話框底色 --paper 與頁面同色，沒有遮罩就看不出邊界。 */
-.dialog-scrim { z-index: 12; background: color-mix(in srgb, var(--ink) 30%, transparent);
-  -webkit-backdrop-filter: none; backdrop-filter: none; }
-.tr-dialog { position: fixed; left: var(--s-5); right: var(--s-5); top: 50%; transform: translateY(-50%);
-  z-index: 13; max-width: 420px; margin: 0 auto; background: var(--paper); border-radius: var(--r-btn);
-  padding: var(--s-5); }
-.tr-dialog-title { margin: 0 0 var(--s-2); font-size: var(--t-md); font-weight: 700; letter-spacing: var(--track-md); }
-.tr-dialog-body { margin: 0 0 var(--s-4); font-size: var(--t-sm); color: var(--ink-muted); line-height: 1.6; }
-.tr-dialog-body p { margin: 0; }
-.tr-dialog .acts { display: flex; gap: var(--s-2); }
-.tr-dialog .acts button { flex: 1; min-height: 48px; border-radius: var(--r-btn); font-family: inherit;
-  font-size: var(--t-base); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none;
-  border: 1px solid var(--rule-field); background: none; color: var(--ink-muted); }
-.tr-dialog .acts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tr-dialog .acts .danger { background: var(--over-fill); border-color: var(--over-fill); color: var(--on-accent); }
-
-/* ═══════════ 訓練分析（階段 4 A；樣張 _design-sample/analysis.html）：沿用 .trend-* 的卡片、圖、明細表 ═══════════ */
-.an-val { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-base); font-weight: 600; color: var(--ink); }
-.an-val small { font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); }
-/* 列表的小走勢與 30 天變化（v2.147）：線用 --accent、不畫軸；viewBox 跟設定頁 sparkline 同為 120×32、拉伸到 56×24，線寬不跟著拉 */
-.an-spark { width: 56px; height: 24px; flex-shrink: 0; overflow: visible; }
-.an-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.an-delta { display: block; margin-top: 2px; font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); white-space: nowrap; }
-.an-state { flex-shrink: 0; font-size: var(--t-sm); font-weight: 600; color: var(--ink); text-align: right; white-space: nowrap; }
-.an-state small { display: block; margin-top: 2px; font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); }
-.an-state.is-ready { color: var(--accent); }
-.an-state.is-none { font-weight: 400; color: var(--ink-muted); }
-.an-note { margin: 0; padding: var(--s-2) var(--s-1) 0; font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.6; }
-.trend-scroll > .tr-card + .an-note { padding: var(--s-3) var(--s-4) 0; }

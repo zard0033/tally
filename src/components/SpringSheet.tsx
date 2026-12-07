@@ -15,30 +15,18 @@ import { animate, motion, useDragControls, useMotionValue, useReducedMotion, use
 import { SHEET_CLOSE_GUARD_MS, SPRING_SHEET_CLOSE, SPRING_SHEET_OPEN } from '@/lib/durations'
 import { shouldDismiss } from '@/lib/sheetPhysics'
 
-/** 讀屏念的名稱二選一：給 `title` 就渲染標題列、以標題為準（aria-labelledby）；沒有標題列的 sheet 才給 `label`（aria-label）。 */
-type SheetName =
-  | {
-      /** 標題列。給了就渲染「標題＋關閉鈕」（沿用 `.sheet-head`）。 */
-      title: string
-      label?: never
-    }
-  | {
-      label: string
-      title?: undefined
-    }
-
-type SpringSheetProps = SheetName & {
+interface SpringSheetProps {
   open: boolean
   onClose: () => void
+  /** 讀屏念的名稱（aria-label）。標題列與關閉鈕由呼叫端自己畫。 */
+  label: string
   /** 給 e2e／樣式用的 `data-screen`。 */
   screen?: string
-  /** 貼合內容高度。預設近全高（含大量輸入欄位的 sheet）。 */
-  fit?: boolean
-  /** 開啟時焦點落在哪；不給＝第一個可聚焦元素（標題列的關閉鈕）。函式＝開啟那一刻才決定（記一筆直接開在幫我想時要找「‹ 晚餐」）。 */
+  /** 開啟時焦點落在哪；不給＝第一個可聚焦元素。函式＝開啟那一刻才決定（記一筆直接開在幫我想時要找「‹ 晚餐」）。 */
   initialFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null)
   /** 關閉後焦點回到哪；不給＝回到開啟前聚焦的元素。Safari 點按鈕不會讓它取得焦點，所以由「點哪顆開的」那端指定。 */
   finalFocus?: RefObject<HTMLElement | null>
-  /** 鎖住關閉：Escape、點 scrim、下滑手勢都不收（辨識中這類「誤關代價高」的時段）。標題列的關閉鈕也一起 disable；沒有標題的 sheet，關閉鈕由呼叫端自己 disable。 */
+  /** 鎖住關閉：Escape、點 scrim、下滑手勢都不收（辨識中這類「誤關代價高」的時段）。關閉鈕由呼叫端自己 disable。 */
   locked?: boolean
   /** 把 popup 節點交出去（店家 Autocomplete 的 Portal 要指到這裡）。 */
   popupRef?: RefObject<HTMLDivElement | null>
@@ -82,7 +70,7 @@ function currentOpener(): HTMLElement | null {
   return lastPressed && performance.now() - lastPressed.at < 1000 ? lastPressed.el : null
 }
 
-export default function SpringSheet({ open, onClose, label, title, screen, fit = false, initialFocus, finalFocus, locked = false, popupRef: outerRef, children }: SpringSheetProps) {
+export default function SpringSheet({ open, onClose, label, screen, initialFocus, finalFocus, locked = false, popupRef: outerRef, children }: SpringSheetProps) {
   const reduced = useReducedMotion()
   const [present, setPresent] = useState(open)
   // 每次打開都重掛整個 Dialog：收合中重開時它還沒卸載，不重掛會沿用上一次的草稿，焦點也不會回到 sheet 裡
@@ -179,7 +167,7 @@ export default function SpringSheet({ open, onClose, label, title, screen, fit =
   }
 
   // motion 在 pointerdown 的當下就停掉進行中的動畫；沒有真的拖動（單純點一下）就不會有 onDragEnd，
-  // 動畫會停在半路。所以放手後若沒拖過，自己把 sheet 接回 0。關閉中（open 已是 false）整個不接手，
+  // 動畫會停在半路。所以放手後若沒拖過，自己把 sheet 接回 0。看絕對值：開啟 spring 會衝過頭到負值，那時點到也要接回。關閉中（open 已是 false）整個不接手，
   // 否則 sheet 會卡在半路、永遠不卸載。
   const onGrabPointerDown = (e: ReactPointerEvent) => {
     if (!openRef.current || lockedRef.current) return
@@ -189,7 +177,7 @@ export default function SpringSheet({ open, onClose, label, title, screen, fit =
       window.removeEventListener('pointerup', settle)
       window.removeEventListener('pointercancel', settle)
       requestAnimationFrame(() => {
-        if (!dragged.current && openRef.current && y.get() > 0.5) run(0, SPRING_SHEET_OPEN)
+        if (!dragged.current && openRef.current && Math.abs(y.get()) > 0.5) run(0, SPRING_SHEET_OPEN)
       })
     }
     window.addEventListener('pointerup', settle)
@@ -216,8 +204,8 @@ export default function SpringSheet({ open, onClose, label, title, screen, fit =
         <Dialog.Backdrop className="scrim" render={<motion.div style={{ opacity: backdrop, pointerEvents: open ? undefined : 'none' }} />} />
         <Dialog.Popup
           ref={attach}
-          className={`sheet spring-sheet${fit ? ' sheet-fit' : ''}`}
-          aria-label={title ? undefined : label}
+          className="sheet spring-sheet"
+          aria-label={label}
           data-screen={screen}
           initialFocus={initialFocus}
           finalFocus={() => {
@@ -248,18 +236,6 @@ export default function SpringSheet({ open, onClose, label, title, screen, fit =
         >
           <div className="sheet-grab" onPointerDown={onGrabPointerDown}>
             <div className="handle" />
-            {title && (
-              <div className="sheet-head">
-                <Dialog.Title className="sheet-title" render={<h2 />}>
-                  {title}
-                </Dialog.Title>
-                <Dialog.Close className="icon-btn" aria-label="關閉" disabled={locked}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M6 6l12 12M18 6L6 18" />
-                  </svg>
-                </Dialog.Close>
-              </div>
-            )}
           </div>
           <GrabContext.Provider value={onGrabPointerDown}>{children}</GrabContext.Provider>
         </Dialog.Popup>
