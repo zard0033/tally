@@ -22,6 +22,7 @@ schemaVersion: 1
 
 | 條目 | 已知狀況 |
 | --- | --- |
+| `food-library`「sheet 的底緣吃 --kb」（:306）、「sheet 的 top 吃 --vvtop」（:438） | 只在 CI 紅、重試就過，本機沒紅過。:306 是 2026-12-09 v2.187 shard 2 差 1px（期望 300、拿到 299，`Math.round` 兩個次像素位置相減），v2.187 沒碰 sheet 定位；:438 是 2026-12-04 v2.179 第一次。都是 Linux runner 的高度類斷言，先當環境差；同一條再紅兩次以上才查（可改成容差 ±1）。 |
 | `daily-goal`「切分頁會收掉失敗的錯誤，之後別欄失敗再補上也收得掉」 | **已查明、v2.172 修掉（2026-12-01）**：不是存檔失敗，是點擊被吃掉。v2.169 CI trace 逐格畫面：點「自訂」後 58ms 點「自動」，分段控制的白塊（`.seg-thumb`，「自訂」的子節點）正從「自動」滑過去；按住的「自動」因 `:active` opacity 自成一層、被白塊蓋過，放開落在白塊上＝按下放開不同顆，不發 click，畫面停在自訂（`#g-protein` 不在→selectOption 逾時）。修法 `.seg-thumb { pointer-events: none }`，`daily-goal`「分段控制的白塊不攔點擊」守（修前紅）。之前「failNextPatch 打中排隊的切回自動」的猜測錯：這條路徑自訂欄是空的，根本沒送 PATCH。**再紅就是新原因。** |
 | `tally.spec`「填份量後直接按加入」（`.pick-bar-btn` 等不到 stable） | 2026-11-11 v2.125 本機 smoke（2 worker）紅 1 次，失敗後整份累積狀態連鎖紅（sheet 沒關、後面的點擊被攔）；同一份 code 單跑 tally.spec 綠、再跑一次 smoke 55 全綠。改動（插圖前景改紙、踏腳石命中區）不碰記錄 sheet，推測是負載下 sheet 動畫落定慢、5 秒內按鈕沒穩；**假設，未對乾淨基線重複驗**。再紅就對 `914e754` 重複跑比次數 |
 | `tally.spec` 復原提示條 `.undo-bar` 一族 | 2026-10-21 查過：headless WebKit 的 rAF 有些輪掉到 30Hz，220ms 退場動畫實測 258–440ms，寫死的 300／400ms 等待時過時不過。後半段改 `settle`（乘 2）後單 worker 重複 10 次全過；前半段 120–200ms 的等待沒動，再紅先看是不是同類。 |
@@ -219,3 +220,4 @@ schemaVersion: 1
 
 2026-12-09 v2.185 段 2 乙 App（本機，push 前）：`--list` 476 條 22 檔。vitest 34 檔 913、build、lint 過。`e2e:affected` 判 FULL（stub.ts、App.tsx、api.ts）→ smoke 33 過，加跑 food-library／log-sheet／meal-suggest／portion-mods／help-pick／week-card／estimate／meal-vendor／inline-edit 共 241 過。新增 e2e：刪食物後回看資料重撈（mutation 驗過）、刪除 5 秒復原／超時送／切走／離開頁／連刪／送失敗、food_id 空的紀錄今日頁顯示、只記熱量與半份不建食物。
 2026-12-09 v2.185 CI（abd21b7，run 48243269414）：pw、build、burn-in、e2e 8 份全 success，deploy success；flaky 數沒查。
+2026-12-09 v2.187 決定吃什麼（56d9be5，run 48317566039）：pw、build、burn-in、e2e 8 份全 success，deploy success；1 flaky＝shard 2 `food-library:306`「sheet 的底緣吃 --kb」差 1px，重試過（記進偶發紅表）。本機 push 前：vitest 914、smoke 33、decide-meal＋interaction＋log-sheet＋meal-suggest＋food-library 228 過＋1 條焦點斷言紅、修後 decide-meal 15 過。

@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.187 決定吃什麼（取代幫我想）本機完成：底部「吃什麼」＋燈泡改開、兩頁（類型格子→依店家分組）、換一個／‹ 記一筆、「其他」格改類型（CategoryPick 共用）、review 12 條已修。push 後 CI 全量待確認（gh run watch）。真機待看：底部兩顆在 393 寬擠不擠、新圖示（熱炒燒烤＝烤雞腿）。暫存檔清單待使用者確認再刪。下一件：記一筆樣張 A（另案）。
+v2.187 決定吃什麼（取代幫我想）已部署（56d9be5，CI 48317566039 八份全綠、1 flaky＝food-library:306 差 1px）：底部「吃什麼」＋燈泡改開、兩頁（類型格子→依店家分組）、換一個／‹ 記一筆、「其他」格改類型（CategoryPick 共用）、review 12 條已修。真機待看：底部兩顆在 393 寬擠不擠、新圖示（熱炒燒烤＝烤雞腿）。暫存檔清單待使用者確認再刪。下一件：記一筆樣張 A（另案）。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
