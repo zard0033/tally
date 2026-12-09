@@ -1,5 +1,5 @@
 /* 食物類型圖示（v2.122，樣張 `_design-sample/storybook-merged.html` 第 3 節）。今日頁、記一筆 sheet、食品庫共用。
-   畫法：平塗、沒有外框、一層暗面一點高光，坐在淡藍圓盤上。**靠輪廓分辨，不靠色塊**——藍白兩族撐住全部 17 個，
+   畫法：平塗、沒有外框、一層暗面一點高光，坐在淡藍圓盤上。**靠輪廓分辨，不靠色塊**——藍白兩族撐住全部 16 個，
    太陽黃與陶土只管「食物本色」（蛋黃、湯麵、麥、雞腿、麵包）。白色物件對盤子只有 1.24:1，一律加 --hill-far 淡描邊。
    圖示永遠跟文字一起出現，不是唯一的資訊來源；跟旁邊文字重複時用 decorative 藏起來，免得螢幕閱讀器念兩次。
    顏色全走 app.css 的插圖 token（--snow／--sun／--clay…），不寫死 hex。 */
@@ -50,6 +50,15 @@ const ICONS: Record<FoodCategory, ReactNode> = {
       <path d="M17 13.6L40 5.6M18.4 16.4L41 10.6" stroke="var(--ink)" strokeWidth="2.2" strokeLinecap="round" fill="none" />
     </>
   ),
+  '水餃鍋貼': (
+    <>
+      <ellipse cx="24" cy="35.4" rx="16.5" ry="4.2" fill="var(--accent)" />
+      <path d="M8.5 31.5C8.5 21 16.5 14 24 14s15.5 7 15.5 17.5c-6 3.4-25 3.4-31 0z" fill="var(--snow)" stroke="var(--hill-far)" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M10.4 30.2c6.4 2.6 20.8 2.6 27.2 0" stroke="var(--hill-far)" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+      <path d="M13.8 22.4C16.9 18.6 20.3 16.8 24 16.8s7.1 1.8 10.2 5.6" stroke="var(--accent)" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <path d="M17.6 19.4l1.4 3.6M24 16.8v3.8M30.4 19.4l-1.4 3.6" stroke="var(--accent)" strokeWidth="2" fill="none" strokeLinecap="round" />
+    </>
+  ),
   '速食': (
     <>
       <path d="M9.5 22.5C9.5 12.2 38.5 12.2 38.5 22.5z" fill="var(--clay)" />
@@ -68,7 +77,7 @@ const ICONS: Record<FoodCategory, ReactNode> = {
       <circle cx="24.2" cy="25" r="3.3" fill="var(--sun)" />
     </>
   ),
-  '滷味／鹽水雞': (
+  '小吃': (
     <>
       <path d="M10.5 41.5L38.5 6.5" stroke="var(--ink)" strokeWidth="2.2" strokeLinecap="round" />
       <ellipse cx="31.4" cy="15.4" rx="5.6" ry="4.4" transform="rotate(-51 31.4 15.4)" fill="var(--clay)" />
@@ -77,7 +86,31 @@ const ICONS: Record<FoodCategory, ReactNode> = {
       <rect x="13.1" y="28.4" width="9.4" height="8.2" rx="3.6" transform="rotate(-51 17.8 32.5)" fill="var(--hill-mid)" />
     </>
   ),
-  '其他正餐': (
+  '鍋物': (
+    <>
+      <path d="M17.5 11.5c-1.6-1.6 1.6-3.2 0-4.8M24 10.5c-1.6-1.6 1.6-3.2 0-4.8M30.5 11.5c-1.6-1.6 1.6-3.2 0-4.8" stroke="var(--hill-mid)" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <path d="M10 22.5h28v8.5a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7z" fill="var(--accent)" />
+      <rect x="13.5" y="25" width="2.6" height="8" rx="1.3" fill="var(--snow)" opacity=".35" />
+      <rect x="4.6" y="24.6" width="6.4" height="3.8" rx="1.9" fill="var(--ink)" />
+      <rect x="37" y="24.6" width="6.4" height="3.8" rx="1.9" fill="var(--ink)" />
+      <path d="M8.5 23.2C9.6 16.6 38.4 16.6 39.5 23.2z" fill="var(--ink)" />
+      <rect x="21" y="14" width="6" height="3.6" rx="1.8" fill="var(--ink)" />
+    </>
+  ),
+  '熱炒燒烤': (
+    <>
+      <g transform="translate(24 23) scale(.86) translate(-24 -24) rotate(-40 24 24)">
+      <circle cx="21.2" cy="38.6" r="3.1" fill="var(--snow)" stroke="var(--hill-far)" strokeWidth="1.3" />
+      <circle cx="26.8" cy="38.6" r="3.1" fill="var(--snow)" stroke="var(--hill-far)" strokeWidth="1.3" />
+      <rect x="21.5" y="27" width="5" height="11.4" fill="var(--snow)" />
+      <path d="M21.5 30v8M26.5 30v8" stroke="var(--hill-far)" strokeWidth="1.3" />
+      <path d="M24 6.5c6.6 0 10.8 5.5 10.8 11.8 0 5.8-3.5 9.6-7.2 11.7h-7.2c-3.7-2.1-7.2-5.9-7.2-11.7C13.2 12 17.4 6.5 24 6.5z" fill="var(--clay)" />
+      <path d="M31 9.4c2.4 2.3 3.8 5.5 3.8 8.9 0 5.8-3.5 9.6-7.2 11.7h-3.2c3.6-2.4 6.6-6.4 6.6-11.6 0-3.3 0-6.2 0-9z" fill="var(--clay-deep)" />
+      <ellipse cx="19.4" cy="14.6" rx="2" ry="4" fill="var(--snow)" opacity=".45" />
+      </g>
+    </>
+  ),
+  '其他': (
     <>
       <path d="M9 33.5C9 23.6 15.6 17.2 24 17.2s15 6.4 15 16.3z" fill="var(--accent)" />
       <path d="M14.2 29.5c.6-4.2 3.2-7.6 6.8-9.2" stroke="var(--snow)" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity=".5" />

@@ -19,7 +19,7 @@ describe('groupsFor', () => {
     expect(groupsFor({ name: '雞胸餐盒', category: '健康餐盒' })).toEqual(['rice', 'main'])
     expect(groupsFor({ name: '雞腿餐盒', category: '健康餐盒' })).toEqual(['rice', 'main', 'skin'])
     // review：鴨血不是帶皮的部位；壽司歸丼飯類但沒有可減的白飯
-    expect(groupsFor({ name: '麻辣鴨血臭豆腐', category: '其他正餐' })).toEqual([])
+    expect(groupsFor({ name: '麻辣鴨血臭豆腐', category: '小吃' })).toEqual([])
     expect(groupsFor({ name: '鴨肉飯', category: '丼飯類' })).toEqual(['rice', 'skin'])
     expect(groupsFor({ name: '壽司', category: '丼飯類' })).toEqual([])
     expect(groupsFor({ name: '乳清', category: null })).toEqual([])

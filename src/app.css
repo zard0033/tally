@@ -1196,8 +1196,8 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 /* 官方標示（v2.156，樣張 portion-mods.html 乙）：主色打勾＋「官方」、無底色——一整排官方的不會變成一片色塊，粗估仍是灰底，一眼分得出 */
 .src-tag.is-official { display: inline-flex; align-items: center; gap: 2px; padding: 0; background: none; color: var(--accent); font-weight: 700; }
 .src-tag.is-official svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-/* 「粗估」是開關，不是分頁：推到這一排最右（v2.185 拿掉使用中／已封存分頁後這一排只剩它） */
-.lib-unverified { margin-left: auto; }
+/* 「其他」「粗估」是開關，不是分頁：兩顆一起推到這一排最右（v2.186 加「其他」） */
+.lib-other { margin-left: auto; }
 .lib-unverified-note { padding: 0 var(--s-5) var(--s-2); font-size: var(--t-sm); }
 /* 刪除送不出去（5 秒後或切走 App 時才真的刪）：那一列放回來，這一行講原因 */
 .lib-del-err { padding: 0 var(--s-5) var(--s-2); }

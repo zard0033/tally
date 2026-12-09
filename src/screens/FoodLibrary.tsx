@@ -17,7 +17,7 @@ import { Skel, SkelBlock } from '@/components/Skeleton'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
 import SubPageTop from '@/components/SubPageTop'
 import { listIntakeFoodIds, listIntakeFoodKcal, scanLabel, type Food, type NewFood } from '@/lib/api'
-import { MEAL_TYPE_CATEGORIES, SIDE_CATEGORIES, categoryOf, normalizeCategory, type FoodCategory } from '@/lib/categories'
+import { FALLBACK_CATEGORY, MEAL_TYPE_CATEGORIES, SIDE_CATEGORIES, categoryOf, normalizeCategory, type FoodCategory } from '@/lib/categories'
 import { localDate, shiftDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { BLANK_FOOD_FORM, foodMatches, foodToForm, groupByVendor, validateFoodForm, vendorOptionsOf, type FoodForm } from '@/lib/foodForm'
@@ -83,6 +83,9 @@ export default function FoodLibrary(props: FoodLibraryProps) {
   /* 「粗估」篩選（v2.153 起；2026-11-23 起叫「粗估」，原「沒查證過」）：只在使用中分頁、只列粗估的，依近 90 天吃掉的熱量排。
      近 90 天的 intake 第一次打開才撈（約 300 列），不是每次進食品庫都撈。撈失敗就照品名排、講一句。 */
   const [unverified, setUnverified] = useState(false)
+  /* 「其他」篩選（v2.186）：只列 AI 判不出、落在「其他」的，給使用者逐筆用類型下拉改；改完那列就離開清單——
+     展開編輯中的那列例外，收起才離開（不然草稿跟著整列不見）。 */
+  const [otherOnly, setOtherOnly] = useState(false)
   const [eaten, setEaten] = useState<Map<number, number> | 'error' | null>(null)
   const eatenFetchedRef = useRef(false)
   useEffect(() => {
@@ -288,7 +291,9 @@ export default function FoodLibrary(props: FoodLibraryProps) {
   )
 
   // hiddenIds：待刪與 DELETE 送出中的樂觀隱藏集合
-  const visible = foods.filter((f) => !hiddenIds.has(f.id) && foodMatches(f, query))
+  const visible = foods.filter(
+    (f) => !hiddenIds.has(f.id) && foodMatches(f, query) && (!otherOnly || f.id === editingId || categoryOf(f.category) === FALLBACK_CATEGORY),
+  )
   const unverifiedOn = unverified
   const eatenMap = eaten instanceof Map ? eaten : new Map<number, number>()
   /* 粗估：不分店家，一張卡照「吃最多的在前」排——分組會把排序打散。90 天還在撈時先不出清單（骨架）。 */
@@ -313,8 +318,9 @@ export default function FoodLibrary(props: FoodLibraryProps) {
         </div>
       </div>
 
-      {/* 「粗估」是開關不是分頁（spec 決定，review B3）：aria-pressed，推到最右。v2.185 拿掉「使用中／已封存」兩個分頁後這一排只剩它 */}
+      {/* 「其他」「粗估」都是開關不是分頁（spec 決定，review B3）：aria-pressed，靠右；兩個可以同時開 */}
       <div className="tabrow" role="group" aria-label="食品庫篩選">
+        <button className="chip lib-other" type="button" aria-pressed={otherOnly} onClick={() => setOtherOnly((v) => !v)}>其他</button>
         <button className="chip lib-unverified" type="button" aria-pressed={unverified} onClick={() => setUnverified((v) => !v)}>粗估</button>
       </div>
       {unverifiedOn && eaten === 'error' && <p className="muted lib-unverified-note" role="status">近 90 天的紀錄沒撈到，先照品名排</p>}
@@ -335,6 +341,10 @@ export default function FoodLibrary(props: FoodLibraryProps) {
               ))}
             </div>
           </SkelBlock>
+        ) : groups.length === 0 && !query.trim() && otherOnly && unverifiedOn ? (
+          <p className="muted">「其他」裡沒有粗估的</p>
+        ) : groups.length === 0 && !query.trim() && otherOnly ? (
+          <p className="muted">「其他」裡沒有東西，每一樣都有類型了</p>
         ) : groups.length === 0 && !query.trim() && unverifiedOn ? (
           <p className="muted">沒有粗估的了，每一樣都是官方標示</p>
         ) : groups.length === 0 && !query.trim() ? (

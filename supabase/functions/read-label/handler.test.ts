@@ -401,7 +401,7 @@ describe('read-label 分類模式', () => {
     expect(parts).toHaveLength(1)
     expect(parts[0].type).toBe('text')
     const text: string = parts[0].text
-    expect(text).toContain('便當、丼飯類、健康餐盒、麵食、速食、早餐店、滷味／鹽水雞、其他正餐')
+    expect(text).toContain('便當、丼飯類、健康餐盒、麵食、水餃鍋貼、速食、早餐店、小吃、鍋物、熱炒燒烤、其他')
     expect(text).toContain('飲料、蛋白質補充、配菜、主食、點心')
     expect(text).toContain('便當＝')
     expect(text).toContain('丼飯類＝')
@@ -412,14 +412,14 @@ describe('read-label 分類模式', () => {
     expect(text).toContain('{"id":2,"name":"乳清","vendor":null}')
   })
 
-  it('㉔ 清單外的值一律「其他正餐」；半形斜線當全形；沒問過的 id 丟掉、重複的 id 取第一筆、漏回的不補', async () => {
+  it('㉔ 清單外的值一律「其他」；前後空白去掉；沒問過的 id 丟掉、重複的 id 取第一筆、漏回的不補', async () => {
     const token = await validToken()
     const asked = [...FOODS, { id: 3, name: '鹽水雞', vendor: null }, { id: 4, name: '某某', vendor: null }]
     stubUpstream(upstreamReply(JSON.stringify({
       results: [
         { id: 1, category: '炸物' },
         { id: 2, category: 5 },
-        { id: 3, category: ' 滷味/鹽水雞 ' },
+        { id: 3, category: ' 小吃 ' },
         { id: 1, category: '便當' },
         { id: 99, category: '便當' },
         { id: '4', category: '便當' },
@@ -428,7 +428,7 @@ describe('read-label 分類模式', () => {
     const res = await handleRequest(post(token, { foods: asked }), JWKS, OR_KEY)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
-      results: [{ id: 1, category: '其他正餐' }, { id: 2, category: '其他正餐' }, { id: 3, category: '滷味／鹽水雞' }],
+      results: [{ id: 1, category: '其他' }, { id: 2, category: '其他' }, { id: 3, category: '小吃' }],
     })
   })
 
@@ -893,10 +893,10 @@ describe('read-label 估算模式', () => {
   })
 
   /* 第三段（AI 依類型給微調）：類型與條件讀不到只是不給微調，不讓整組作廢。 */
-  it('㊿ 類型：清單裡的照收（半形斜線當全形）；清單外、空白、型別不對、缺 → null，整組照樣 200', async () => {
+  it('㊿ 類型：清單裡的照收（前後空白去掉）；清單外、空白、型別不對、缺 → null，整組照樣 200', async () => {
     const token = await validToken()
     for (const [given, want] of [
-      ['飲料', '飲料'], [' 便當 ', '便當'], ['滷味/鹽水雞', '滷味／鹽水雞'],
+      ['飲料', '飲料'], [' 便當 ', '便當'], ['水餃鍋貼', '水餃鍋貼'], ['其他正餐', null],
       ['手搖飲', null], ['', null], [7, null], [null, null], [undefined, null], [['飲料'], null],
     ] as [unknown, string | null][]) {
       stubUpstream(reply([item({ category: given })]))

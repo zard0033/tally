@@ -127,7 +127,7 @@ describe('parseEstimateResponse：回應是外部資料', () => {
   it('類型與條件（第三段）：清單裡的照收；清單外、缺、型別不對是 null／[]，不讓整組作廢', () => {
     const one = (o: Record<string, unknown>) => parseEstimateResponse({ items: [{ ...item(), ...o }] })?.[0]
     expect(one({ category: '飲料', mods: ['sweet:full', 'cup:m'] })).toMatchObject({ category: '飲料', mods: ['sweet:full', 'cup:m'] })
-    expect(one({ category: '滷味/鹽水雞' })?.category).toBe('滷味／鹽水雞')
+    expect(one({ category: ' 水餃鍋貼 ' })?.category).toBe('水餃鍋貼')
     expect(one({ category: '手搖飲', mods: ['sugar:lots', 7, 'sweet:half', 'sweet:half'] })).toMatchObject({ category: null, mods: ['sweet:half'] })
     expect(one({ category: undefined, mods: undefined })).toMatchObject({ category: null, mods: [] })
     expect(one({ category: 3, mods: 'sweet:full' })).toMatchObject({ category: null, mods: [] })
@@ -207,7 +207,7 @@ describe('AI 依類型給微調（第三段）', () => {
     expect(settleKcal(d).base).toBe(d.base)
   })
   it('只有提示詞定了條件的類型給微調：速食的雞腿堡（品名會出去皮）、配菜不給', () => {
-    for (const category of ['速食', '配菜', '其他正餐'] as const) {
+    for (const category of ['速食', '配菜', '其他'] as const) {
       const d = draftsFromItems([item({ name: '雞腿堡', category, mods: ['skin:off'] })])[0]
       expect(d, category).toMatchObject({ base: null, aiMods: [], mods: [], modsLive: false })
     }

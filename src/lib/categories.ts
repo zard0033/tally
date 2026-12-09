@@ -1,11 +1,11 @@
-/* 食物類型的固定清單（spec.md C 節「第三版」，使用者 2026-11-10 核可；2026-11-23 壓縮成 13 類，見 spec「份量微調＋類型壓縮…」）。AI 只能從這張清單挑，
-   挑不到一律「其他正餐」——同一類永遠同一個字，判斷重複才對得上。
+/* 食物類型的固定清單（spec.md「食物類型」；2026-11-23 壓縮成 13 類，2026-12-09 為「決定吃什麼」的格子改成餐點 11＋搭配 5）。AI 只能從這張清單挑，
+   挑不到一律「其他」——同一類永遠同一個字，判斷重複才對得上；使用者在食品庫／決定吃什麼的「其他」格自己改。
    supabase/functions/read-label/handler.ts 有一份同樣的清單（Edge Function 不能 import src），
    兩份由 handler.test.ts 比對，改這裡要一起改那裡。純函式、不碰 DOM。 */
 
 /** 餐點類型：參與避開重複的判斷。 */
 export const MEAL_TYPE_CATEGORIES = [
-  '便當', '丼飯類', '健康餐盒', '麵食', '速食', '早餐店', '滷味／鹽水雞', '其他正餐',
+  '便當', '丼飯類', '健康餐盒', '麵食', '水餃鍋貼', '速食', '早餐店', '小吃', '鍋物', '熱炒燒烤', '其他',
 ] as const
 /** 搭配類：永遠不算重複。 */
 export const SIDE_CATEGORIES = ['飲料', '蛋白質補充', '配菜', '主食', '點心'] as const
@@ -13,18 +13,18 @@ export const SIDE_CATEGORIES = ['飲料', '蛋白質補充', '配菜', '主食',
 export type FoodCategory = (typeof MEAL_TYPE_CATEGORIES)[number] | (typeof SIDE_CATEGORIES)[number]
 
 export const FOOD_CATEGORIES: readonly FoodCategory[] = [...MEAL_TYPE_CATEGORIES, ...SIDE_CATEGORIES]
-export const FALLBACK_CATEGORY: FoodCategory = '其他正餐'
+export const FALLBACK_CATEGORY: FoodCategory = '其他'
 
 const isListed = (v: string): v is FoodCategory => (FOOD_CATEGORIES as readonly string[]).includes(v)
 
-/** 清單裡的字才收（半形斜線當成全形：模型常把「滷味／鹽水雞」寫成半形）；清單外、非字串是 null。 */
+/** 清單裡的字才收；清單外、非字串是 null。 */
 export function listedCategory(v: unknown): FoodCategory | null {
   if (typeof v !== 'string') return null
-  const t = v.trim().replace(/\//g, '／')
+  const t = v.trim()
   return isListed(t) ? t : null
 }
 
-/** 清單外（含非字串）一律「其他正餐」。 */
+/** 清單外（含非字串）一律「其他」。 */
 export function normalizeCategory(v: unknown): FoodCategory {
   return listedCategory(v) ?? FALLBACK_CATEGORY
 }

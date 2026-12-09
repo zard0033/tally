@@ -646,9 +646,9 @@ test('AI 估「春陽 冬瓜檸檬」回飲料、大杯、全糖：展開一句�
   expect(await page.evaluate(() => (window as unknown as { __classifyCalls: unknown[] }).__classifyCalls)).toEqual([])
 })
 
-test('AI 說的類型沒有微調組（臭豆腐＝其他正餐）：沒有微調的字、沒有圖例，只有份數；範圍在小字', async ({ page }) => {
+test('AI 說的類型沒有微調組（臭豆腐＝小吃）：沒有微調的字、沒有圖例，只有份數；範圍在小字', async ({ page }) => {
   await open(page)
-  await setEstimate(page, { mode: 'ok', body: { items: [{ name: '臭豆腐', category: '其他正餐', mods: [], kcal: 480, kcal_low: 380, kcal_high: 600, protein_g: 22, fat_g: 30, carb_g: 28, assumption: '炸臭豆腐 6 塊' }] } })
+  await setEstimate(page, { mode: 'ok', body: { items: [{ name: '臭豆腐', category: '小吃', mods: [], kcal: 480, kcal_low: 380, kcal_high: 600, protein_g: 22, fat_g: 30, carb_g: 28, assumption: '炸臭豆腐 6 塊' }] } })
   await box(page).fill('臭豆腐')
   await aiBtn(page).click()
   const row = meal(page).first()

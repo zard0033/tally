@@ -56,7 +56,7 @@ export interface StubOptions {
   recentFail?: boolean
 }
 
-/** ok＝依品名查 categories 回類型（查不到回「其他正餐」）；fail＝502。delayMs 造「補判還在路上」。 */
+/** ok＝依品名查 categories 回類型（查不到回「其他」）；fail＝502。delayMs 造「補判還在路上」。 */
 export interface ClassifyStub {
   mode: 'ok' | 'fail'
   categories?: Record<string, string>
@@ -288,7 +288,7 @@ export async function seedFetchStub(
             const c = w.__classify
             if (c.delayMs) await new Promise((r) => setTimeout(r, c.delayMs))
             if (c.mode === 'fail') return json({ error: '辨識失敗' }, 502)
-            return json({ results: sent.foods.map((f) => ({ id: f.id, category: c.categories?.[f.name] ?? '其他正餐' })) })
+            return json({ results: sent.foods.map((f) => ({ id: f.id, category: c.categories?.[f.name] ?? '其他' })) })
           }
         }
 

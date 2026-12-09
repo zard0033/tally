@@ -109,7 +109,7 @@ export function groupsFor(f: ModTarget): Group[] {
   const out: Group[] = []
   if (f.category === '飲料') out.push('cup', 'sweet', 'top')
   if (f.category !== null && RICE_CATEGORIES.includes(f.category) && !NO_RICE_RE.test(f.name)) out.push('rice')
-  // 麵量只給品名有「麵」的：餃類併進麵食後，水餃鍋貼不該出麵量
+  // 麵量只給品名有「麵」的：麵食裡沒有麵的（舊資料還掛麵食的水餃等）不出麵量
   if (f.category === '麵食' && f.name.includes('麵')) out.push('noodle')
   // 加主菜整類都出、不看品名（使用者 2026-11-23：加的主菜不固定，會混搭）
   if (f.category === '健康餐盒') out.push('main')

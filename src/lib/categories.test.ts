@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { FOOD_CATEGORIES, categoryOf, iconStack, isMealType, leadCategory, normalizeCategory, withCategories } from './categories'
 
 describe('固定清單', () => {
-  it('餐點類型 8 個、搭配類 5 個，順序照 spec（2026-11-23 壓縮：燒臘併便當、飯類改丼飯類、餃類與日式拉麵併麵食、鍋物併其他正餐）', () => {
+  it('餐點類型 11 個、搭配類 5 個，順序照 spec（2026-12-09 對齊決定吃什麼的格子：水餃鍋貼拆出、滷味／鹽水雞併小吃、加鍋物與熱炒燒烤、其他正餐改其他）', () => {
     expect(FOOD_CATEGORIES).toEqual([
-      '便當', '丼飯類', '健康餐盒', '麵食', '速食', '早餐店', '滷味／鹽水雞', '其他正餐',
+      '便當', '丼飯類', '健康餐盒', '麵食', '水餃鍋貼', '速食', '早餐店', '小吃', '鍋物', '熱炒燒烤', '其他',
       '飲料', '蛋白質補充', '配菜', '主食', '點心',
     ])
   })
@@ -16,16 +16,12 @@ describe('normalizeCategory', () => {
     expect(normalizeCategory('  丼飯類 ')).toBe('丼飯類')
   })
 
-  it('壓縮掉的舊類型（燒臘、飯類、餃類、鍋物、日式）是清單外 ⇒ 其他正餐（資料庫轉換前的過渡）', () => {
-    for (const old of ['燒臘', '飯類', '餃類', '鍋物', '日式']) expect(normalizeCategory(old)).toBe('其他正餐')
+  it('改掉的舊類型（其他正餐、滷味／鹽水雞、燒臘、飯類、餃類、日式）是清單外 ⇒ 其他（資料庫轉換前的過渡）', () => {
+    for (const old of ['其他正餐', '滷味／鹽水雞', '燒臘', '飯類', '餃類', '日式']) expect(normalizeCategory(old)).toBe('其他')
   })
 
-  it('半形斜線當全形', () => {
-    expect(normalizeCategory('滷味/鹽水雞')).toBe('滷味／鹽水雞')
-  })
-
-  it.each([['炸物'], [''], ['其他'], [null], [undefined], [3], [{ category: '便當' }]])('清單外 %j ⇒ 其他正餐', (v) => {
-    expect(normalizeCategory(v)).toBe('其他正餐')
+  it.each([['炸物'], [''], [null], [undefined], [3], [{ category: '便當' }]])('清單外 %j ⇒ 其他', (v) => {
+    expect(normalizeCategory(v)).toBe('其他')
   })
 })
 
@@ -34,14 +30,15 @@ describe('categoryOf', () => {
     expect(categoryOf(null)).toBeNull()
     expect(categoryOf(undefined)).toBeNull()
     expect(categoryOf('飲料')).toBe('飲料')
-    expect(categoryOf('不在清單')).toBe('其他正餐')
+    expect(categoryOf('不在清單')).toBe('其他')
   })
 })
 
 describe('isMealType', () => {
   it('餐點類型是、搭配類與 null 不是', () => {
     expect(isMealType('丼飯類')).toBe(true)
-    expect(isMealType('其他正餐')).toBe(true)
+    expect(isMealType('其他')).toBe(true)
+    expect(isMealType('水餃鍋貼')).toBe(true)
     expect(isMealType('飲料')).toBe(false)
     expect(isMealType('蛋白質補充')).toBe(false)
     expect(isMealType(null)).toBe(false)
@@ -75,8 +72,8 @@ describe('iconStack', () => {
   it('照出現順序去重，最多三個', () => {
     expect(iconStack(['飲料', '便當', '飲料', '點心', '配菜'])).toEqual(['飲料', '便當', '點心'])
   })
-  it('未分類併成一個 null；清單外的值收斂成其他正餐', () => {
-    expect(iconStack([null, undefined, '奇怪的值', null])).toEqual([null, '其他正餐'])
+  it('未分類併成一個 null；清單外的值收斂成其他', () => {
+    expect(iconStack([null, undefined, '奇怪的值', null])).toEqual([null, '其他'])
   })
   it('空的就是空的', () => {
     expect(iconStack([])).toEqual([])

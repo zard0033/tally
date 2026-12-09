@@ -23,7 +23,7 @@ const FOODS = [
   food(25, '茶葉蛋', 70, 7, '配菜'),
   food(24, '炸排骨便當', 820, 30, '便當'),
   food(30, '牛肉麵', 600, 30, '麵'),
-  food(31, '鹹酥雞', 900, 40, '其他正餐'),
+  food(31, '鹹酥雞', 900, 40, '速食'),
   food(32, '珍奶', 600, 5, '飲料'),
 ]
 const rec = (eaten_on: string, meal: string, food_id: number) => ({ eaten_on, meal, food_id, qty: 1, mods: [], name: null, vendor: null })
@@ -653,7 +653,7 @@ test('這一餐已經有雞胸餐盒：推薦只算還沒有的那幾樣，就�
 
 test('看過去的日子：工具列下那一行不出，開心一下只寫「超 N 卡」（這週怎麼攤要從今天算）', async ({ page }) => {
   // 吃到飽 2000 卡吃過兩次、最近一次 11/18（不到 14 天，不進換換口味）；11/25 那天 fixture 已記 130（intakeYday），還能吃 1720，超 280
-  const BIG = food(33, '吃到飽', 2000, 60, '其他正餐')
+  const BIG = food(33, '吃到飽', 2000, 60, '其他')
   await openAppAt(page, THU, {}, fixWith({ foods: [...FOODS, BIG], history: [...HISTORY, rec('2026-11-18', 'dinner', 33), rec('2026-11-11', 'dinner', 33)] }), '19:30:00')
   await gotoDate(page, '2026-11-25')
   await page.click('button.cta')

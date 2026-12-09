@@ -36,12 +36,12 @@ const rows = (page: Page) => page.locator('.lib-row')
 
 /* v2.185 拿掉「使用中／已封存」分頁：篩選列只剩「粗估」開關。選中態照 v2.30 的規則用 aria-pressed、不掛 tab 角色；
    讀食品庫的查詢不再帶 archived（新版不查也不篩那一欄，等舊資料搬完要刪它）。 */
-test('篩選列只剩「粗估」開關（aria-pressed、沒有 tab 角色）；讀食品庫不帶 archived', async ({ page }) => {
+test('篩選列是「其他」「粗估」兩個開關（aria-pressed、沒有 tab 角色）；讀食品庫不帶 archived', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
 
-  await expect(page.locator('.tabrow .chip')).toHaveText(['粗估'])
-  await expect(page.locator('.tabrow .chip')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.tabrow .chip')).toHaveText(['其他', '粗估'])
+  for (const c of await page.locator('.tabrow .chip').all()) await expect(c).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('.tabrow [role="tab"]'), '篩選鈕殘留 role="tab"').toHaveCount(0)
   await expect(page.locator('.tabrow[role="tablist"]'), '容器殘留 role="tablist"').toHaveCount(0)
 
@@ -1073,6 +1073,44 @@ test('粗估篩選：只列粗估，依近 90 天吃掉的熱量排，沒吃過�
   // 關掉回到依店家分組
   await chip.click()
   await expect(page.locator('.lib-group-title').first()).not.toHaveText('粗估・近 90 天吃最多的在前')
+})
+
+/* v2.186：AI 判不出的落在「其他」；舊值「其他正餐」轉換前也算「其他」。 */
+const OTHER_FIX = {
+  ...FIX,
+  foods: FIX.foods.map((f) => (f.id === 14 ? { ...f, category: '其他' } : f.id === 17 ? { ...f, category: '其他正餐' } : f)),
+} as unknown as typeof FIX
+
+test('其他篩選：只列落在「其他」的，用類型下拉改完那列就離開（展開編輯中的收起才離開），全改完說一句；跟粗估同開時另一句', async ({ page }) => {
+  await openApp(page, {}, OTHER_FIX)
+  await openLibrary(page)
+  const chip = page.locator('.tabrow .chip.lib-other')
+  await expect(chip).toHaveText('其他')
+  await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.lib-row .nm')).toHaveText(['地瓜', '香蕉'])
+  await expect(iconOf(page, '地瓜')).toHaveAttribute('data-category', '其他')
+
+  // 展開編輯中的那列改了類型：收起前留著（草稿不跟著整列消失），按取消才離開
+  await page.locator('[aria-label="編輯 地瓜"]').click()
+  await catSelect(page, '地瓜').selectOption('主食')
+  await expect.poll(async () => (await foodWrites(page)).length).toBe(1)
+  expect((await foodWrites(page))[0].body).toEqual({ category: '主食', category_manual: true })
+  await expect(page.locator('.lib-row .nm')).toHaveText(['地瓜', '香蕉'])
+  await page.locator('.lib-edit .cancel-btn').click()
+  await expect(page.locator('.lib-row .nm')).toHaveText(['香蕉'])
+
+  await catSelect(page, '香蕉').selectOption('點心')
+  await expect(page.locator('.lib-row')).toHaveCount(0)
+  await expect(page.getByText('「其他」裡沒有東西，每一樣都有類型了')).toBeVisible()
+  await page.locator('.tabrow .chip.lib-unverified').click()
+  await expect(page.getByText('「其他」裡沒有粗估的')).toBeVisible()
+  await page.locator('.tabrow .chip.lib-unverified').click()
+
+  // 關掉回到全部
+  await chip.click()
+  await expect(page.locator('.lib-row .nm', { hasText: '溫泉蛋' })).toBeVisible()
 })
 
 test('來源、別名：收起時列上寫狀態；Enter 與頓號加入、✕ 拿掉，存檔送出；記一筆搜尋別名找得到', async ({ page }) => {

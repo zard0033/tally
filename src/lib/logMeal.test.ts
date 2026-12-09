@@ -52,7 +52,7 @@ describe('勾了要記成什麼', () => {
     expect(foundItem(LATTE, {}, q('拿鐵')).alias).toBeNull()
   })
   it('只靠店家對到的（「八方」勾八方的鍋貼、「全」勾全家的豆漿、「麻古紅」勾麻古別名的手搖飲）、店家＋品名連著打（「全家豆漿」）：不學叫法', () => {
-    const GUOTIE = food(30, '鍋貼', 300, '其他正餐', '八方')
+    const GUOTIE = food(30, '鍋貼', 300, '水餃鍋貼', '八方')
     const g = foundItem(GUOTIE, { via: 'store' }, q('八方'))
     expect([g.name, g.alias]).toEqual([null, null])
     const m = foundItem(MILK, { via: 'store' }, q('全'))
@@ -94,7 +94,7 @@ describe('勾了要記成什麼', () => {
     expect(aiLibItem(LATTE, null, null, '大杯 拿鐵').alias).toBeNull()
   })
   it('收的那段（拿掉份量字）本來就找得到不學（review）：「白飯兩碗」勾白飯一碗不收「白飯」', () => {
-    const RICE = food(40, '白飯一碗', 280, '其他正餐')
+    const RICE = food(40, '白飯一碗', 280, '其他')
     expect(foundItem(RICE, {}, q('白飯兩碗')).alias).toBeNull()
     expect(aiLibItem(RICE, null, null, '白飯兩碗').alias).toBeNull()
   })

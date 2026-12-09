@@ -264,3 +264,7 @@
 - **Pages:** lesson-schema-change-live-check-schema-e2e-app-select-2026-12-09.md
 - **Summary:** Created new page "lesson-schema-change-live-check 改 schema 後 e2e 驗不到，要把 app 的 select 對線上實跑（2026-12-09）"
 
+## [2026-12-09T11:46:11.282Z] ingest
+- **Pages:** lesson-category-rename-2026-12-09.md
+- **Summary:** Created new page "lesson-category-rename 改類型清單的三條通則（2026-12-09）"
+

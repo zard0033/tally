@@ -349,7 +349,7 @@ describe('第三版：避開重複', () => {
   const WHEY2 = food(207, '乳清', null, '蛋白質補充')
   const EGG = food(208, '茶葉蛋', null, '配菜')
   const BEEF = food(209, '牛肉麵', '麵店', '麵食')
-  const DUMPLING = food(210, '水餃', '麵店', '滷味／鹽水雞')
+  const DUMPLING = food(210, '水餃', '麵店', '水餃鍋貼')
   const SOYMILK = food(211, '豆漿', '便利店', '飲料')
   const OMELET = food(212, '蛋餅', '早餐店甲', '早餐店')
 
