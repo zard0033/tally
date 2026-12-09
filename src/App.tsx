@@ -39,7 +39,7 @@ import { computeTargets, formulaBmr, num, numOrNull, type Targets } from '@/lib/
 import { isPlannable, localDate, maxPlanDate, shiftDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { bestDinner, dinnerByBest, repeatToIntake, suggestMeals, type RepeatByMeal, type RepeatSuggestion } from '@/lib/mealSuggest'
-import { defaultMeal, MEALS, type MealKey } from '@/lib/meals'
+import { decideDefaultMeal, defaultMeal, mealLabel, MEALS, preMeal, type MealKey } from '@/lib/meals'
 import { mealMacroRatio } from '@/lib/estimate'
 import { parseStoredSession } from '@/lib/session'
 import Gate from '@/components/Gate'
@@ -155,8 +155,8 @@ export default function App() {
 
   const [sheetOpen, setSheetOpen] = useState(false)
   const [sheetMeal, setSheetMeal] = useState<MealKey | null>(null)
-  /** 這次打開直接在幫我想（今日頁晚餐建議的燈泡，v2.173）。 */
-  const [sheetHelp, setSheetHelp] = useState(false)
+  /** 這次打開直接在吃什麼（今日頁底部「吃什麼」、晚餐建議的燈泡，v2.187）。 */
+  const [sheetDecide, setSheetDecide] = useState(false)
   const [justAddedIds, setJustAddedIds] = useState<Set<number>>(new Set())
   // 最後一次加入的那幾筆（不會被閃爍計時清掉）：今日頁「記完一餐」的提示要等重撈回來才判斷，網路慢時 justAddedIds 早就清空了
   const [lastAddedIds, setLastAddedIds] = useState<ReadonlySet<number>>(new Set())
@@ -500,16 +500,18 @@ export default function App() {
 
   const openSheet = useCallback((meal: MealKey) => {
     setSheetMeal(meal)
-    setSheetHelp(false)
+    setSheetDecide(false)
     setSheetOpen(true)
   }, [])
-  /** 今日頁晚餐建議的燈泡：打開記一筆、直接在這一餐的幫我想（「‹ 晚餐」回記一筆主畫面、✕ 關回今日頁）。 */
-  const openHelp = useCallback((meal: MealKey) => {
+  /** 今日頁底部「吃什麼」與晚餐建議的燈泡：打開記一筆、直接在這一餐的吃什麼（✕ 關回今日頁）。 */
+  const openDecide = useCallback((meal: MealKey) => {
     setSheetMeal(meal)
-    setSheetHelp(true)
+    setSheetDecide(true)
     setSheetOpen(true)
   }, [])
   const closeSheet = useCallback(() => setSheetOpen(false), [])
+  /** 今天記過的餐（「吃什麼」鈕看它：只在看今天時出，rows 就是今天的）。 */
+  const loggedToday = useMemo(() => new Set((rows ?? []).map((r) => r.meal)), [rows])
 
   /* 刪除失敗轉全域 Notice，不是就地錯誤——這是讀寫失敗分流的例外，
    * 因為刪除沒有「已選內容」需要保留，重試就重撈正在看的那天 */
@@ -1107,7 +1109,7 @@ export default function App() {
             repeatBusyKey={repeatBusyKey}
             repeatErr={repeatErr}
             onAddRepeat={handleAddRepeat}
-            onHelpPick={openHelp}
+            onDecide={openDecide}
             week={week}
             weekBmr={weekBmr}
             onWeekRetry={retryWeek}
@@ -1210,11 +1212,14 @@ export default function App() {
             Today 一起被錯誤畫面換掉的，搬到底部列之後就沒人管它了——會在「讀不到這天的
             紀錄」的畫面上留一顆綠色加號，按下去用過期的 rows 開表單（review 抓到）。 */}
         {tab === 'today' && ready && !notice && (
-          <button className="cta" type="button" aria-label="記一筆" onClick={() => openSheet(defaultMeal())}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
+          <div className="dock">
+            {currentDate === localDate() && <DecideAsk logged={loggedToday} locked={repeatBusyKey !== null} onOpen={openDecide} />}
+            <button className="cta" type="button" aria-label="記一筆" onClick={() => openSheet(defaultMeal())}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </div>
         )}
       </div>
       )}
@@ -1224,21 +1229,55 @@ export default function App() {
         <LogSheet
           open={sheetOpen}
           meal={sheetMeal}
-          help={sheetHelp}
+          decide={sheetDecide}
           foods={foods}
           dayData={{ date: currentDate, rows }}
           targets={targets}
           macroRatios={macroRatios}
-          week={week}
-          bmr={weekBmr}
           weightKg={weightKg}
           onClose={closeSheet}
           onCreateIntake={handleCreateIntake}
           onCreateFood={handleCreateFoodAndClassify}
           onCreateEstimateFood={handleCreateFoodAndClassify}
           onUpdateFood={handleUpdateFood}
+          onSetCategory={handleSetCategory}
         />
       )}
     </div>
+  )
+}
+
+/**
+ * 今日頁底部「吃什麼」（spec「決定吃什麼」入口；只在看今天時掛上）：某餐還沒記、現在落在那餐時段＝「{餐}吃什麼」＋淡藍底，只改外觀、不自動打開。
+ * 時段要跟著時間走：每分鐘、切回 App 時重算（自己一個元件，不讓整個 App 每分鐘重畫）。
+ * 一鍵加入送出中鎖住（同晚餐建議的燈泡，review L3：開出來的記一筆還沒有那一餐，挑同一組會寫兩次）。
+ */
+function DecideAsk({ logged, locked, onOpen }: { logged: ReadonlySet<MealKey>; locked: boolean; onOpen: (meal: MealKey) => void }) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const tick = () => setNow(new Date())
+    const id = setInterval(tick, 60_000)
+    const onVis = () => {
+      if (document.visibilityState === 'visible') tick()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [])
+  const pre = preMeal(logged, now)
+  return (
+    <button
+      className={`dm-ask${pre ? ' is-pre' : ''}`}
+      type="button"
+      aria-disabled={locked || undefined}
+      onClick={locked ? undefined : () => onOpen(decideDefaultMeal(logged))}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
+      </svg>
+      {pre ? `${mealLabel(pre)}吃什麼` : '吃什麼'}
+    </button>
   )
 }

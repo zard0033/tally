@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 52 pages | Last updated: 2026-12-09T11:46:12.004Z
+> 53 pages | Last updated: 2026-12-09T12:55:51.948Z
 
 ## debugging
 
@@ -25,6 +25,7 @@
 - [lesson-cleanup-review 整體清理與 push 前 review 的四條通則（2026-11-02）](lesson-cleanup-review-push-review-2026-11-02.md) — # lesson-cleanup-review 整體清理與 push 前 review 的四條通則（2026-11-02）
 - [lesson-controls-and-asks 控件選型、問句與功能堆疊的四條通則（2026-11-25）](lesson-controls-and-asks-2026-11-25.md) — # lesson-controls-and-asks 控件選型、問句與功能堆疊的四條通則（2026-11-25）
 - [lesson-daily-goal 改了就存與確認才生效的五條通則（2026-11-04）](lesson-daily-goal-2026-11-04.md) — # lesson-daily-goal 改了就存與確認才生效的五條通則（2026-11-04）
+- [lesson-decide-meal 吃什麼取代幫我想的三條通則（2026-12-09）](lesson-decide-meal-2026-12-09.md) — # lesson-decide-meal 吃什麼取代幫我想的三條通則（2026-12-09）
 - [lesson-delete-invalidates-caches 刪資料要連持有該 id 的快取一起失效（2026-12-09）](lesson-delete-invalidates-caches-id-2026-12-09.md) — # lesson-delete-invalidates-caches 刪資料要連持有該 id 的快取一起失效（2026-12-09）
 - [lesson-exercise-images 動作示意圖的四條通則（2026-10-17）](lesson-exercise-images-2026-10-17.md) — # lesson-exercise-images 動作示意圖的四條通則（2026-10-17）
 - [lesson-field-controls 填色控件的三條通則（2026-10-16）](lesson-field-controls-2026-10-16.md) — # lesson-field-controls 填色控件的三條通則（2026-10-16）

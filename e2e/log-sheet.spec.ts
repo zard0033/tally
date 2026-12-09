@@ -89,7 +89,7 @@ async function reopen(page: Page) {
 test('剛打開：餐別、框、工具列；框空著是「晚餐常吃」，第一列是整組，＋一下整組加進這一餐、它就收掉（AC 1）', async ({ page }) => {
   await open(page)
   await expect(box(page)).toHaveAttribute('placeholder', '找食物：打品名或店家')
-  await expect(sheet(page).locator('.log-tool')).toHaveText(['幫我想', '食品庫', '只記熱量'])
+  await expect(sheet(page).locator('.log-tool')).toHaveText(['食品庫', '只記熱量'])
   await expect(sheet(page).locator('h3.sect-lb').first()).toHaveText('晚餐常吃')
   const first = sheet(page).locator('.find-list .find-row').first()
   await expect(first).toContainText('整組')

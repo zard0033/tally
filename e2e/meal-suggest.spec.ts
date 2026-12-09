@@ -446,7 +446,7 @@ test('加入窗內切分頁：復原條收起、回到今日頁不再出現，�
   expect(await serverIds(page, MON)).toHaveLength(2)
 })
 
-/* ── 從記一筆 sheet 記（v2.167 起 sheet 沒有建議段：依缺口的建議第二段搬到「幫我想」） ── */
+/* ── 從記一筆 sheet 記（v2.167 起 sheet 沒有建議段：依缺口的建議第二段搬到「幫我想」，v2.187 起是「吃什麼」） ── */
 
 const sheetOf = (page: Page) => page.locator('[data-screen="log-sheet"]')
 /** 在 sheet 搜一樣、加進這一餐 */
@@ -1151,7 +1151,7 @@ test('差 N：今天明天顯示、歷史日不顯示、N≤0 不顯示、393 �
   await expect(macro(page, 0).locator('.val')).toHaveAttribute('aria-label', '蛋白質 10.0 克，目標 100 克')
 })
 
-/* ── 晚餐依缺口：幫我想「最剛好」的第一名（v2.173 起取代第二版的依缺口挑與換一個；spec「今日頁建議與幫我想合成一套…」）──
+/* ── 晚餐依缺口：「最剛好」的第一名（原幫我想第一組，v2.187 起是吃什麼的排序；v2.173 起取代第二版的依缺口挑與換一個；spec「今日頁建議與幫我想合成一套…」）──
    目標釘死（自訂 kcal／蛋白 130）。今天 MON 已吃：早餐乳清 ×1（120／24）＋午餐雞胸餐盒（健康盒）×2（840／90）＝ 960／114。
    體重 75.95 kg ⇒ 每餐蛋白質 30.38～41.77 g；還差 16 ⇒ 這一餐要補 30.38 g。
    晚餐吃過的（記一筆那份近 60 天紀錄＝fix.history，數字照食品庫）：B＝拿鐵 150／8 兩次（較近）、A＝雞胸餐盒（減醣廚房）380／42 一次
@@ -1176,7 +1176,7 @@ test('晚餐依缺口：「建議」＝幫我想最剛好的第一名（不是�
   await expect(card.locator('.sg-kc')).toHaveText('380')
   await expect(card.locator('.sg-kc')).not.toHaveClass(/is-over/)
   await expect(addOf(page, '晚餐')).toHaveAttribute('aria-label', '加入建議的晚餐：雞胸餐盒，380 卡')
-  await expect(helpOf(page, '晚餐')).toHaveAttribute('aria-label', '幫我想晚餐')
+  await expect(helpOf(page, '晚餐')).toHaveAttribute('aria-label', '晚餐吃什麼')
   await expect(card.locator('.sg-swap'), '換一個拿掉了').toHaveCount(0)
 
   await addOf(page, '晚餐').click()

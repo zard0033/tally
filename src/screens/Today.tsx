@@ -62,7 +62,7 @@ export default function Today(props: TodayProps) {
     repeatBusyKey,
     repeatErr,
     onAddRepeat,
-    onHelpPick,
+    onDecide,
     week,
     weekBmr,
     onWeekRetry,
@@ -362,7 +362,7 @@ export default function Today(props: TodayProps) {
               editErr,
               repeatByMeal,
               onAddRepeat,
-              onHelpPick,
+              onDecide,
               repeatBusyKey,
               repeatErr,
               skips: skipsOf(currentDate),
@@ -393,7 +393,7 @@ interface TimelineHelpers {
   editErr: { id: number; msg: string } | null
   repeatByMeal: RepeatByMeal
   onAddRepeat: (date: string, s: RepeatSuggestion) => void
-  onHelpPick: (meal: MealKey) => void
+  onDecide: (meal: MealKey) => void
   repeatBusyKey: string | null
   repeatErr: { key: string; msg: string } | null
   /** 這一天按過「沒吃」的餐。 */
@@ -800,7 +800,7 @@ function MealNode({
                 locked={h.repeatBusyKey !== null}
                 err={h.repeatErr?.key === repeatKey ? h.repeatErr.msg : null}
                 onAdd={() => h.onAddRepeat(date, suggestion)}
-                onHelp={() => h.onHelpPick(meal.key)}
+                onHelp={() => h.onDecide(meal.key)}
               />
             )}
           </>
@@ -902,8 +902,8 @@ const SOURCE_LABEL: Record<SuggestSource, string> = { best: '建議', frequent: 
 /* 待記錄那一列底下的一行建議：放不下的品項寧可截斷也不長高（sheet 與加入後的時間軸都看得到全部）。
    只有寫入失敗時多一行錯誤，卡片還在、按鈕變重試。
    鎖住用 aria-disabled，不用 disabled：按下去那顆鈕馬上就鎖，disabled 會讓焦點掉回 body，失敗轉「重試」時鍵盤使用者就迷路了。
-   「建議」（晚餐依缺口＝幫我想「最剛好」第一名，v2.173）在熱量與「加入」之間多一顆燈泡＝打開記一筆、直接在這一餐的幫我想；
-   超過今天剩的，熱量那格照幫我想的理由寫。 */
+   「建議」（晚餐依缺口＝吃什麼排序的第一名，v2.173）在熱量與「加入」之間多一顆燈泡＝打開記一筆、直接在這一餐的吃什麼（v2.187）；
+   超過今天剩的，熱量那格照最剛好的理由寫。 */
 function SuggestRow({
   suggestion,
   mealLabel,
@@ -944,8 +944,8 @@ function SuggestRow({
         </span>
         {suggestion.source === 'best' && (
           /* 一鍵加入在途時跟「加入」一起鎖：開出的記一筆還沒有這一餐，就吃這個會再寫一次（review L3） */
-          <button className="sg-help" type="button" aria-disabled={locked || undefined} aria-label={`幫我想${mealLabel}`} onClick={locked ? undefined : onHelp}>
-            {/* 同記一筆工具列「幫我想」的燈泡 */}
+          <button className="sg-help" type="button" aria-disabled={locked || undefined} aria-label={`${mealLabel}吃什麼`} onClick={locked ? undefined : onHelp}>
+            {/* 同今日頁底部「吃什麼」的燈泡 */}
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
             </svg>

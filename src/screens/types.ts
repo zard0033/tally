@@ -63,8 +63,8 @@ export interface TodayProps {
   repeatErr: { key: string; msg: string } | null
   /** 一鍵加入建議的全部品項。進行中與失敗都由 App 記著，從上面兩個 prop 下發；復原提示也是 App 開。 */
   onAddRepeat: (date: string, s: RepeatSuggestion) => void
-  /** 晚餐建議（幫我想「最剛好」第一名，v2.173）的燈泡：打開記一筆、直接在這一餐的幫我想。 */
-  onHelpPick: (meal: MealKey) => void
+  /** 晚餐建議（吃什麼排序的第一名，v2.173）的燈泡：打開記一筆、直接在這一餐的吃什麼（v2.187）。 */
+  onDecide: (meal: MealKey) => void
   /** 「這週」卡的資料（正在看的那天所在的週；spec「熱量看這一週」）。 */
   week: WeekData
   /** 打平的下限：公式 BMR（自訂目標時也照公式算）。 */
@@ -81,8 +81,8 @@ export interface LogSheetProps {
   open: boolean
   /** 目前選中的餐別 chip；null 代表尚未決定（理論上 open=false 時才會是 null）。 */
   meal: MealKey | null
-  /** 打開時直接在幫我想（今日頁晚餐建議的燈泡，v2.173）；false＝記一筆主畫面。 */
-  help: boolean
+  /** 打開時直接在吃什麼（今日頁底部「吃什麼」、晚餐建議的燈泡，v2.187）；false＝記一筆主畫面。 */
+  decide: boolean
   /** 食品庫。App 開機時與 profile／weight 一起撈，`ready` 把它算進去，所以 sheet 掛載時一定有值（理由見 App.tsx 內註記）。 */
   foods: Food[]
   dayData: DayData
@@ -90,11 +90,7 @@ export interface LogSheetProps {
   /** 每一餐自己的三大營養素比例（近 28 天，餐建議那份回看算的；v2.142）。估一筆的檔位與自己打的熱量用它粗估三大；
    *  那一餐紀錄太少是 null，回看還沒載到時整份是空物件——都退回只估熱量。 */
   macroRatios: Partial<Record<MealKey, MacroRatio | null>>
-  /** 正在看的那天所在的週（同今日頁的這週卡）：幫我想的「開心一下」與工具列下那一行算這週還能多吃多少。 */
-  week: WeekData
-  /** 這週卡的打平下限（公式 BMR），跟今日頁傳給這週卡的同一個。 */
-  bmr: number
-  /** 最新一筆體重（kg）：幫我想「最剛好」的每餐蛋白質目標（0.4～0.55 g/kg）。沒有是 null。 */
+  /** 最新一筆體重（kg）：吃什麼排序的每餐蛋白質目標（0.4～0.55 g/kg）。沒有是 null。 */
   weightKg: number | null
   onClose: () => void
   /**
@@ -110,6 +106,8 @@ export interface LogSheetProps {
   onCreateEstimateFood: (food: NewFood) => Promise<Food>
   /** 改食品庫那一筆：加入成功後把學到的叫法加成別名（spec「記一筆重做」系統學兩件事，背景、不出現在畫面上）。 */
   onUpdateFood: (id: number, patch: Partial<NewFood>) => Promise<void>
+  /** 吃什麼「其他」那一格改類型（同食品庫那支：寫 category＋category_manual）。失敗 rejects，畫面自己接住。 */
+  onSetCategory: (id: number, category: FoodCategory) => Promise<void>
 }
 
 export interface SettingsProps {

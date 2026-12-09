@@ -664,6 +664,20 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
    --bar-h ＝ 底部列實高（8＋56＋8，再加安全區），時間軸底部留出這麼多＋一點呼吸，最後一列捲到底才不被蓋住。 */
 .bottom-bar.is-floating { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; pointer-events: none; }
 .bottom-bar.is-floating > * { pointer-events: auto; }
+/* 「吃什麼」＋主 CTA 並排（spec「決定吃什麼」入口）：兩顆中間的空白同樣不攔捲動 */
+.dock { display: flex; align-items: center; gap: var(--s-2); flex-shrink: 0; }
+.bottom-bar.is-floating > .dock { pointer-events: none; }
+.bottom-bar.is-floating .dock > * { pointer-events: auto; }
+.dm-ask { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 48px; padding: 0 var(--s-4); border: none; border-radius: var(--r-pill);
+  background: var(--card); color: var(--accent); box-shadow: var(--shadow-2); font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer;
+  white-space: nowrap; -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease); }
+.dm-ask svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.dm-ask:active { transform: translateY(1px); }
+.dm-ask:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dm-ask[aria-disabled="true"] { opacity: .6; cursor: default; }
+.dm-ask[aria-disabled="true"]:active { transform: none; }
+/* 現在落在某餐時段、那餐還沒記：「{餐}吃什麼」＋淡藍底主藍框（只改外觀，不自動打開） */
+.dm-ask.is-pre { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow-2); color: var(--accent-dark); }
 .main.has-floating-bar .timeline { padding-bottom: calc(var(--bar-h) + var(--s-4));
   /* scrollIntoView（展開最後一列、換餐別）對齊的是捲動區邊緣，padding 不算——scroll-padding 才算 */
   scroll-padding-bottom: calc(var(--bar-h) + var(--s-4)); }
@@ -1630,70 +1644,70 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .libp-new:active { opacity: .6; }
 .libp-new:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-/* 幫我想（第二段，樣張 logsheet-c5.html 二甲）：頂端「{餐別}還能吃 N 卡」，三組各一張卡；開心一下那張太陽淡黃底 */
-.help-room { margin: var(--s-3) var(--s-5) var(--s-1); padding: var(--s-3); border-radius: var(--r-btn); background: var(--raised); font-size: var(--t-sm); color: var(--ink); }
-.help-room b { font-size: var(--t-md); font-weight: 700; }
-.help-card { position: relative; z-index: 1; display: grid; gap: var(--s-1); margin: var(--s-2) var(--s-5) 0; padding: var(--s-3); border: 1px solid var(--rule-subtle); border-radius: var(--r-btn);
-  background: var(--card); }
-.help-card:last-child { margin-bottom: var(--s-4); }
-/* v2.174 整張卡可滑：卡片包一層 .help-deck（外距搬到這層），後面在還有的那一邊露出下一張的邊（.help-peek）。
-   每張卡（.help-card，可滑、不可滑都一樣）自己有底、疊在上層（z-index 1），才蓋得住露邊與拖動中往下長的旁邊那張。deck 撐滿整個寬度、左右留 --s-5、overflow-x: clip：拖動中卡片與兩旁那張只在這一條裡看得到，
-   而且 clip 不能捲——用 hidden 的話滑鼠拖動會選字、瀏覽器跟著把整頁往旁邊捲（393 截圖實測） */
-.help-deck { position: relative; margin: var(--s-2) 0 0; padding: 0 var(--s-5); overflow-x: clip; }
-.help-deck:last-child { margin-bottom: var(--s-4); }
-.help-deck > .help-card { margin: 0; }
-.help-peek { position: absolute; top: 8px; bottom: 8px; width: 24px; border: 1px solid var(--rule-subtle); border-radius: var(--r-btn); background: var(--card); }
-.help-peek.is-r { right: calc(var(--s-5) - 6px); }
-.help-peek.is-l { left: calc(var(--s-5) - 6px); }
-/* 拖動時兩旁跟著滑進來的上一組／下一組（樣張乙③：隔 --s-3、同寬、同一個版面）：deck 裡跟卡片並排、同一個 x 一起移，只在拖動中掛上；
-   拖動中那條空白的邊（.help-peek）收起。不用 .help-card 這個 class（那是「這一張」的身分，讀屏與測試都靠它）。
-   絕對定位，不撐高 deck；頂端對齊、至少跟這張一樣高，比這張高的話往下長（品項多一行時），下面那張卡會蓋住多出來的底，
-   品項、數字、理由在上半部一定看得到。拖動中它會溢出到卡縫與左右邊距、也可能把捲動區撐高一點：只在拖的那一下，接受 */
-.help-ghost { position: absolute; top: 0; width: calc(100% - 2 * var(--s-5)); min-height: 100%; display: grid; gap: var(--s-1); align-content: start;
-  padding: var(--s-3); border: 1px solid var(--rule-subtle); border-radius: var(--r-btn); background: var(--card); pointer-events: none; }
-.help-ghost.is-treat { background: var(--sun-pale); border-color: transparent; }
-.help-ghost.is-next { left: calc(100% - var(--s-5) + var(--s-3)); }
-.help-ghost.is-prev { right: calc(100% - var(--s-5) + var(--s-3)); }
-.help-deck.is-dragging .help-peek { visibility: hidden; }
-.help-ghost-title { font-size: var(--t-sm); font-weight: 700; color: var(--accent-dark); }
-.help-ghost .help-go { display: inline-flex; align-items: center; }
-.help-card.is-treat { background: var(--sun-pale); border-color: transparent; }
-.help-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 32px; }
-.help-h h3 { margin: 0; font-size: var(--t-sm); font-weight: 700; color: var(--accent-dark); }
-/* 翻頁 ‹ n/N ›（v2.173，取代「換一組」）：兩顆箭頭各 44×44，用負外距收回、不撐高標題列；到頭／到底那顆 --ink-faint、按了沒反應 */
-.help-pg { display: flex; align-items: center; margin: -6px calc(-1 * var(--s-3)) -6px 0; }
-.help-pg-b { position: relative; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: none; border-radius: var(--r-pill); background: none;
-  color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
-/* v2.174：看得到的 36px 圓底（命中區仍是整顆 44px）；到頭／到底那顆換 --fill 灰圓＋--ink-faint 灰箭頭、位置不動 */
-.help-pg-b::after { content: ""; position: absolute; inset: 4px; border-radius: var(--r-pill); background: var(--accent-soft); }
-.help-pg-b svg { position: relative; z-index: 1; width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.help-pg-b:active { opacity: .6; }
-.help-pg-b:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.help-pg-b[aria-disabled="true"] { color: var(--ink-faint); cursor: default; }
-.help-pg-b[aria-disabled="true"]::after { background: var(--fill); }
-.help-pg-b[aria-disabled="true"]:active { opacity: 1; }
-.help-pg-n { min-width: 2.4em; text-align: center; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--ink-muted);
-  white-space: nowrap; letter-spacing: var(--track-xs); }
-.help-pg-n b { color: var(--ink); font-weight: 700; }
-.help-items { margin: 0; font-size: var(--t-base); font-weight: 700; line-height: 1.4; color: var(--ink); }
-.help-ft { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
-.help-nums { display: grid; gap: 2px; min-width: 0; font-size: var(--t-xs); color: var(--ink-muted); }
-.help-nums b { color: var(--ink); font-weight: 700; }
-.help-why { color: var(--ink); font-weight: 700; }
-.help-why.good { color: var(--accent-dark); }
-.help-go { flex-shrink: 0; min-height: 44px; padding: 0 var(--s-4); border: none; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent);
-  font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease); }
-.help-go:active { opacity: .7; }
-.help-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-/* 工具列下「這週還能多吃 N 卡，開心一下？ ›」：一行黃底，點了進幫我想 */
-.treat-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: calc(100% - 2 * var(--s-5)); min-height: 44px;
-  margin: var(--s-2) var(--s-5) 0; padding: 0 var(--s-3); border: none; border-radius: var(--r-btn); background: var(--sun-pale); color: var(--ink);
-  font-family: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer; flex-shrink: 0; -webkit-appearance: none; appearance: none; }
-.treat-line b { font-weight: 700; }
-.treat-line svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--ink-muted); }
-.treat-line:active { opacity: .7; }
-.treat-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 吃什麼（spec「決定吃什麼」，樣張 decide-meal.html 方向 C，v2.187 取代幫我想）：第一頁類型格子，第二頁依店家分組的清單 */
+.dm-head { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-2) 0 var(--s-5); flex-shrink: 0; }
+.dm-head .sheet-title, .dm-head .back-btn { flex-shrink: 0; }
+/* 靠右但溢出時捲得到最前面那顆：用第一顆 margin-left: auto，不用 justify-content: flex-end（溢出的那側捲不過去） */
+.dm-meals { display: flex; gap: var(--s-2); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.dm-meals .chip:first-child { margin-left: auto; }
+.dm-meals::-webkit-scrollbar { display: none; }
+.dm-meals .chip { padding: 0 var(--s-3); }
+.dm-line { margin: 0; padding: var(--s-1) var(--s-5) var(--s-2); font-size: var(--t-sm); color: var(--ink); flex-shrink: 0; }
+.dm-line b { font-family: var(--font-num); font-weight: 800; }
+.dm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); padding: 0 var(--s-5); }
+.dm-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); min-height: 96px; padding: var(--s-3); border: none; border-radius: var(--r-btn);
+  background: var(--paper); color: var(--ink); font-family: inherit; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.dm-tile b { font-size: var(--t-base); font-weight: 700; line-height: 1.2; }
+.dm-tile small { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); line-height: 1.3; }
+.dm-tile:active { opacity: .6; }
+.dm-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 那一類全是今天別餐吃過的店：灰框、點了進空狀態 */
+.dm-tile.is-off { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--rule); color: var(--ink-muted); }
+.dm-rest { margin: var(--s-3) var(--s-5) var(--s-4); font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.5; }
+.dm-foot { flex-shrink: 0; padding: var(--s-3) var(--s-5); padding-bottom: calc(var(--s-3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); background: var(--card); }
+.dm-foot .pick-bar-btn { background: var(--raised); color: var(--accent); }
+.dm-shop { margin: 0 var(--s-5) var(--s-3); border-radius: var(--r-btn); background: var(--paper); overflow: hidden; }
+.dm-shop:last-child { margin-bottom: var(--s-4); }
+.dm-shop-h { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-1); }
+.dm-shop-h b { font-size: var(--t-base); font-weight: 700; }
+.dm-shop-h small { margin-left: auto; font-size: var(--t-xs); color: var(--ink-muted); }
+.dm-list { margin: 0; padding: 0 var(--s-3); list-style: none; }
+.dm-list > li + li { border-top: 1px solid var(--rule); }
+/* 「其他」那一格：列首是改類型的圖示（CategoryPick），跟選這一組的按鈕並排 */
+.dm-item { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-2); }
+.dm-item .dm-row { flex: 1; width: auto; min-width: 0; }
+.dm-item .lib-cat-err { flex-basis: 100%; padding: 0 0 var(--s-2); }
+.dm-row { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 64px; padding: var(--s-3) 0; border: none; background: none; color: var(--ink);
+  font-family: inherit; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.dm-row:active { opacity: .6; }
+.dm-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tab); }
+.dm-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dm-nm { font-size: var(--t-base); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.dm-vd { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.dm-ln { display: flex; flex-wrap: wrap; gap: 0 var(--s-2); font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.dm-ln b { color: var(--ink); font-family: var(--font-num); font-weight: 700; }
+.dm-ln .ok { color: var(--accent-dark); font-weight: 700; }
+.dm-ln .ov { color: var(--over); font-weight: 700; }
+.dm-kc { flex-shrink: 0; text-align: right; font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.2; white-space: nowrap; }
+.dm-kc b { margin-right: 2px; font-family: var(--font-num); font-size: var(--t-md); font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.dm-empty { margin: var(--s-2) var(--s-5) var(--s-4); padding: var(--s-4); border-radius: var(--r-btn); background: var(--raised); display: grid; gap: var(--s-2); }
+.dm-empty h4 { margin: 0; font-size: var(--t-base); font-weight: 700; }
+.dm-empty p { margin: 0; font-size: var(--t-sm); color: var(--ink-muted); line-height: 1.5; }
+.dm-empty-act { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-1); }
+.dm-btn { min-height: 44px; padding: 0 var(--s-4); border: none; border-radius: var(--r-pill); background: var(--card); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent);
+  font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.dm-btn.solid { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.dm-btn:active { opacity: .7; }
+.dm-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 記一筆頂端「從吃什麼挑的 · 換一個」：換一個＝拿掉挑來的那組、回到剛才那頁 */
+.dm-from { display: flex; align-items: center; gap: var(--s-2); margin: 0 var(--s-5) var(--s-2); padding: 0 0 0 var(--s-3); min-height: 44px; border-radius: var(--r-btn);
+  background: var(--accent-soft); color: var(--accent-dark); font-size: var(--t-sm); font-weight: 600; flex-shrink: 0; }
+.dm-from svg { width: 18px; height: 18px; flex-shrink: 0; stroke-width: 1.8; }
+.dm-from span { flex: 1; min-width: 0; }
+.dm-from button { min-height: 44px; padding: 0 var(--s-3); border: none; background: none; color: var(--accent-dark); font-family: inherit; font-size: var(--t-sm); font-weight: 700;
+  cursor: pointer; -webkit-appearance: none; appearance: none; }
+.dm-from button:disabled { opacity: .6; cursor: default; }
+.dm-from button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-btn); }
 
 /* sheet 裡的類型圖示：徽章外圈的底色環跟著 sheet 的白卡 */
 .sheet { --ci-ring: var(--card); }
@@ -2116,9 +2130,9 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .form-wrap .note + .note { margin-top: var(--s-2); }
 
 @media (prefers-reduced-motion: reduce) {
-  .cta, .action-btn, .todo-row, .node-head, .tab, .settings .signout,
+  .cta, .dm-ask, .action-btn, .todo-row, .node-head, .tab, .settings .signout,
   .chip, .icon-btn, .datectl-title svg, .date-today-btn, .pick-bar-btn,
-  .find-row, .log-tool, .ai-card-btn, .help-go, .libp-new, .mr-chev, .back-btn, .item-content, .item-delete::before,
+  .find-row, .log-tool, .ai-card-btn, .libp-new, .mr-chev, .back-btn, .item-content, .item-delete::before,
   .qty-btn, .ed-del, .seg button { transition-duration: .01ms; }
   /* 上面幾條需要跟 .item-row.is-open／.is-armed 的巢狀規則比 specificity，
      單獨的 class 選擇器贏不過，要原樣列出來才壓得過。

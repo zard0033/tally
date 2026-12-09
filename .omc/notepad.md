@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.186 已部署（16893bb，CI 48296748644 八份全綠）、read-label 已重新部署、手機確認 v2.186；線上搬資料完成：foods 20＋intake 6 筆照清單，舊值「其他正餐／滷味／鹽水雞」殘留 0（備份 D:\Temp\tally-backup\categories-before-v2.186-2026-12-09.json）。下一件：決定吃什麼（方向 C、記一筆樣張 A），「其他」格要能直接改類別；store kind 對格子的對照屆時定。暫存檔清單待使用者確認再刪。真機：看新圖示（熱炒燒烤＝烤雞腿）順不順。
+v2.187 決定吃什麼（取代幫我想）本機完成：底部「吃什麼」＋燈泡改開、兩頁（類型格子→依店家分組）、換一個／‹ 記一筆、「其他」格改類型（CategoryPick 共用）、review 12 條已修。push 後 CI 全量待確認（gh run watch）。真機待看：底部兩顆在 393 寬擠不擠、新圖示（熱炒燒烤＝烤雞腿）。暫存檔清單待使用者確認再刪。下一件：記一筆樣張 A（另案）。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->

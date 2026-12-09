@@ -1021,14 +1021,14 @@ test('本機 session 格式認不得、後端連上了卻永不回應：慢態�
 })
 
 /* 全站精緻度 B1a：飲食頁底部列脫離版面流、浮在時間軸上，霧化帶蓋在它底下。三個會靜默壞掉的地方：
-   ①容器或霧化帶攔截了點擊／捲動 ②兩顆鈕自己反而點不到（容器 none、子元素忘了 auto）
+   ①容器或霧化帶攔截了點擊／捲動 ②鈕自己反而點不到（v2.187 起右邊是「吃什麼」＋CTA 兩顆）（容器 none、子元素忘了 auto）
    ③時間軸沒替底部列留位置，捲到底最後一列被蓋住。視覺（blur 有沒有糊）headless 看不出，只能真機。 */
 test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得到，捲到底不被蓋住', async ({ page }) => {
   await openApp(page)
   const r = await page.evaluate(() => {
     const hit = (x: number, y: number) => {
       const el = document.elementFromPoint(x, y)
-      return { inBar: !!el?.closest('.bottom-bar'), inFog: !!el?.closest('.fog'), tab: !!el?.closest('.tab'), cta: !!el?.closest('.cta') }
+      return { inBar: !!el?.closest('.bottom-bar'), inFog: !!el?.closest('.fog'), tab: !!el?.closest('.tab'), cta: !!el?.closest('.cta'), ask: !!el?.closest('.dm-ask') }
     }
     const center = (sel: string) => {
       const b = document.querySelector(sel)!.getBoundingClientRect()
@@ -1036,7 +1036,8 @@ test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得�
     }
     const bar = document.querySelector('.bottom-bar')!.getBoundingClientRect()
     const tabbar = document.querySelector('.tabbar')!.getBoundingClientRect()
-    const cta = document.querySelector('.cta')!.getBoundingClientRect()
+    // v2.187 起 CTA 左邊多一顆「吃什麼」（看今天時出）：空白是分頁列到右邊那組鈕（.dock）之間
+    const dock = document.querySelector('.dock')!.getBoundingClientRect()
     // 時間軸塞一段高內容並捲到底：最後一個孩子的下緣必須在底部列上緣之上
     const tl = document.querySelector('.timeline') as HTMLElement
     const spacer = document.createElement('div')
@@ -1045,7 +1046,8 @@ test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得�
     tl.scrollTop = tl.scrollHeight
     return {
       isFloating: getComputedStyle(document.querySelector('.bottom-bar')!).position === 'absolute',
-      gap: hit((tabbar.right + cta.left) / 2, bar.top + bar.height / 2),
+      gap: hit((tabbar.right + dock.left) / 2, bar.top + bar.height / 2),
+      ask: hit(...center('.dm-ask')),
       inFog: hit(196, bar.top - 40),
       tab: hit(...center('.tab[aria-label="設定"]')),
       cta: hit(...center('.cta')),
@@ -1058,6 +1060,7 @@ test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得�
   check(!r.inFog.inBar && !r.inFog.inFog, `霧化帶攔截了點擊：${JSON.stringify(r.inFog)}`)
   check(r.tab.tab, `設定分頁的中心點不是分頁鈕（被別的東西蓋住）：${JSON.stringify(r.tab)}`)
   check(r.cta.cta, `記一筆 CTA 的中心點不是 CTA（被別的東西蓋住）：${JSON.stringify(r.cta)}`)
+  check(r.ask.ask, `「吃什麼」的中心點不是它自己（被別的東西蓋住）：${JSON.stringify(r.ask)}`)
   check(r.spacerBottom <= r.barTop + 1, `捲到底後內容下緣 ${r.spacerBottom} 超過底部列上緣 ${r.barTop}，最後一列會被蓋住`)
 
 })

@@ -23,3 +23,34 @@ export function defaultMeal(now: Date = new Date()): MealKey {
   const h = now.getHours()
   return h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack'
 }
+
+/** 餐前時段（spec「決定吃什麼」，使用者 2026-12-09 同意）：[開始, 結束)，單位是當天第幾分鐘。點心沒有時段。 */
+export const MEAL_WINDOWS: Partial<Record<MealKey, readonly [number, number]>> = {
+  breakfast: [6 * 60, 9 * 60 + 30],
+  lunch: [10 * 60 + 30, 13 * 60],
+  dinner: [16 * 60 + 30, 20 * 60],
+}
+
+const minuteOf = (d: Date): number => d.getHours() * 60 + d.getMinutes()
+
+/** 現在落在哪一餐的時段、而那一餐還沒記：今日頁的「吃什麼」變成「{餐}吃什麼」。不在任何時段、或那餐記過了是 null。 */
+export function preMeal(logged: ReadonlySet<MealKey>, now: Date = new Date()): MealKey | null {
+  const m = minuteOf(now)
+  const hit = MEALS.find(({ key }) => {
+    const w = MEAL_WINDOWS[key]
+    return w !== undefined && m >= w[0] && m < w[1]
+  })
+  return hit && !logged.has(hit.key) ? hit.key : null
+}
+
+/** 「吃什麼」打開時預選的餐：時段那一餐；不在時段＝時段還沒過、還沒記的第一個正餐；都沒有（三餐都記了、或晚餐時段過了）＝點心。 */
+export function decideDefaultMeal(logged: ReadonlySet<MealKey>, now: Date = new Date()): MealKey {
+  const pre = preMeal(logged, now)
+  if (pre) return pre
+  const m = minuteOf(now)
+  const next = MEALS.find(({ key }) => {
+    const w = MEAL_WINDOWS[key]
+    return w !== undefined && m < w[1] && !logged.has(key)
+  })
+  return next?.key ?? 'snack'
+}

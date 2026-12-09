@@ -21,7 +21,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const FOOD = [
   'tally', 'interaction', 'quota-warning', 'food-library', 'vendor-autocomplete',
   'inline-edit', 'intake-detail', 'meal-exit-animation', 'form-macros-align', 'meal-suggest', 'portion-mods',
-  'log-sheet', 'estimate', 'meal-vendor', 'help-pick',
+  'log-sheet', 'estimate', 'meal-vendor', 'decide-meal',
 ]
 const SETTINGS = ['settings-nav', 'daily-goal', 'weight-trend', 'weekly-compare']
 /* spring-sheet 的元件行為測試用記一筆 sheet 驗（v2.182 訓練移除後） */
@@ -35,7 +35,7 @@ const SCREENS = {
   ItemEditor: [...FOOD, ...SHEETS], LogSheet: [...FOOD, ...SHEETS], FoodLibrary: [...FOOD, 'settings-nav'],
   // 記一筆的三個子元件（v2.167）：這一餐的列、找東西的列、食品庫頁
   MealSection: [...FOOD, ...SHEETS], FindRow: [...FOOD, ...SHEETS], LogLibrary: [...FOOD, ...SHEETS],
-  HelpPick: [...FOOD, ...SHEETS], // 幫我想（第二段）
+  DecideMeal: [...FOOD, ...SHEETS], // 吃什麼（v2.187 取代幫我想）
   // 食品庫從設定頁進（food-library.spec 的 openSettingsTab）
   Settings: [...SETTINGS, 'food-library', 'tally', 'interaction', 'form-macros-align'], DailyGoal: SETTINGS, MaintenanceCard: SETTINGS, WeightTrend: SETTINGS, WeeklyCompare: SETTINGS,
   Login: ['interaction'],
@@ -54,6 +54,7 @@ const FILES = {
   // 店家與店類（段 2 甲，v2.184）：只有記一筆用
   'src/lib/storeKind.ts': FOOD,
   'src/lib/helpPick.ts': FOOD,
+  'src/lib/decideMeal.ts': FOOD,
   'src/useRepeatHistory.ts': FOOD,
   // 份量微調：記一筆已選與今日頁就地編輯共用（v2.156）
   'src/lib/portionMods.ts': FOOD,

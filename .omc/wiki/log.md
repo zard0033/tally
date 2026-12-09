@@ -268,3 +268,7 @@
 - **Pages:** lesson-category-rename-2026-12-09.md
 - **Summary:** Created new page "lesson-category-rename 改類型清單的三條通則（2026-12-09）"
 
+## [2026-12-09T12:55:51.282Z] ingest
+- **Pages:** lesson-decide-meal-2026-12-09.md
+- **Summary:** Created new page "lesson-decide-meal 吃什麼取代幫我想的三條通則（2026-12-09）"
+

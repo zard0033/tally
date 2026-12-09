@@ -10,14 +10,14 @@
    （刻意選的失敗方向：反過來先刪、復原時重建，復原失敗就丟了資料，而且重建的 id 跟紀錄接不回去）。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RESTORE_ICON } from '@/components/archiveIcons'
-import CategoryIcon from '@/components/CategoryIcon'
+import CategoryPick from '@/components/CategoryPick'
 import EmptyNote from '@/components/EmptyNote'
 import FoodFormFields from '@/components/FoodFormFields'
 import { Skel, SkelBlock } from '@/components/Skeleton'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
 import SubPageTop from '@/components/SubPageTop'
 import { listIntakeFoodIds, listIntakeFoodKcal, scanLabel, type Food, type NewFood } from '@/lib/api'
-import { FALLBACK_CATEGORY, MEAL_TYPE_CATEGORIES, SIDE_CATEGORIES, categoryOf, normalizeCategory, type FoodCategory } from '@/lib/categories'
+import { FALLBACK_CATEGORY, categoryOf, type FoodCategory } from '@/lib/categories'
 import { localDate, shiftDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { BLANK_FOOD_FORM, foodMatches, foodToForm, groupByVendor, validateFoodForm, vendorOptionsOf, type FoodForm } from '@/lib/foodForm'
@@ -361,23 +361,7 @@ export default function FoodLibrary(props: FoodLibraryProps) {
                   return (
                   <li className="lib-row" key={f.id} data-open={editingId === f.id || undefined}>
                     <div className="lib-row-main">
-                      {/* 原生 select 透明疊在類型圖示上當命中區（同每日目標的 .goal-pick），iOS 叫出系統滾輪 */}
-                      <label className="lib-cat" data-empty={cat === null || undefined}>
-                        <CategoryIcon category={cat} size={40} decorative />
-                          <select
-                            aria-label={`${f.name} 的類型：${cat ?? '未分類'}`}
-                            value={cat ?? ''}
-                            onChange={(e) => void setCategory(f, normalizeCategory(e.target.value))}
-                          >
-                            {cat === null && <option value="" disabled>未分類</option>}
-                            <optgroup label="餐點類型">
-                              {MEAL_TYPE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                            </optgroup>
-                            <optgroup label="搭配類">
-                              {SIDE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                            </optgroup>
-                          </select>
-                      </label>
+                      <CategoryPick category={cat} name={f.name} onPick={(c) => void setCategory(f, c)} />
                       {/* 點列＝展開／收起就地編輯（v2.147）。aria-label 沿用「編輯 品名」 */}
                       <button className="lib-row-hit" type="button" aria-label={`編輯 ${f.name}`} aria-expanded={editingId === f.id}
                         onClick={() => (editingId === f.id ? setEditingId(null) : openEdit(f))}>
