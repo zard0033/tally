@@ -113,15 +113,29 @@ export interface BoxQuery {
   item: string
   /** 整串就是一個店名：只列那家的東西，不學叫法。 */
   storeOnly: boolean
+  /** 打的是店類（段 2 甲，v2.184）：整串剛好是店類，或第一段是店類（「燒臘 雞腿」）。店類不是店：store 一律 null。 */
+  kind?: string
+  /** 整串只是店類（空白後只有份量字或條件字也算，「手搖飲 半糖」）：照字找＋那一類店家的食物，不學叫法。 */
+  kindOnly?: boolean
 }
 
 /**
  * 框裡的字 → 店名＋品名。knownStores：紀錄與食品庫出現過的店家。
  * notStore：使用者在框下的「在 {店} 買 ✕」按掉的那個店名——這次整串都當品名（「大杯 拿鐵」的大杯不是店）。
+ * kinds：認得的店類（storeKind.storeKinds；stores 讀不到時傳空的＝打店類沒有加成）。打的字剛好是店類、或第一段是店類時先判成店類，不走「第一段是店名」。
  */
-export function parseBox(text: string, knownStores: readonly string[], notStore: string | null = null): BoxQuery | null {
+export function parseBox(text: string, knownStores: readonly string[], notStore: string | null = null, kinds: readonly string[] = []): BoxQuery | null {
   const t = text.normalize('NFKC').trim().replace(/\s+/g, ' ')
   if (!t) return null
+  const kindOf = (s: string) => kinds.find((k) => foldKey(k) === foldKey(s))
+  const whole = kindOf(t)
+  if (whole) return { store: null, item: t, storeOnly: false, kind: whole, kindOnly: true }
+  const head = splitAlias(t)
+  const kind = head.vendor ? kindOf(head.vendor) : undefined
+  if (kind) {
+    const only = isQtyOnly(head.item) || isModOnly(head.item)
+    return { store: null, item: only ? t : head.item, storeOnly: false, kind, kindOnly: only }
+  }
   const known = (s: string) => knownStores.find((k) => foldKey(k) === foldKey(s)) ?? null
   // 整串只是份量（「10 顆」）不拆；整串剛好是記過的店名（含「的」的店名「阿嬤的店」）先認店名（review）
   if (isQtyOnly(t)) return { store: null, item: t, storeOnly: false }
@@ -144,6 +158,9 @@ export function parseBox(text: string, knownStores: readonly string[], notStore:
   if (q.store && notStore !== null && foldKey(q.store) === foldKey(notStore)) return { store: null, item: t, storeOnly: false }
   return q
 }
+
+/** 送去 AI 估的那段：去掉店名；店類不是店，「燒臘 雞腿」照整串送（「燒臘」是 AI 估份量用得上的字）。 */
+export const aiText = (q: BoxQuery): string => (q.kind && !q.kindOnly ? `${q.kind} ${q.item}` : q.item)
 
 /** 記過的店家：紀錄的店家、食物的店家、「店家 品名」別名的店家（去重，照第一次出現的寫法）。 */
 export function knownStores(records: readonly { vendor: string | null }[], foods: readonly { vendor: string | null; aliases?: readonly string[] }[]): string[] {
@@ -184,7 +201,7 @@ export interface FoodHit<F extends FindFood> {
   via: 'name' | 'alias' | 'store'
   /** 靠叫法對到時，對到的那個叫法：列上小字「也叫 X」。 */
   aka: string | null
-  /** 打了店名時，是那家的東西（屬於那家、有那家的「店家 品名」別名、在那家記過）。 */
+  /** 打了店名時，是那家的東西（屬於那家、有那家的「店家 品名」別名、在那家記過）；打「店類 品名」時是那一類店家的東西。 */
   atStore: boolean
 }
 
@@ -197,6 +214,8 @@ export interface FindOpts {
   storeIds?: ReadonlySet<number>
   /** 整串只是店名：那家的東西沒對到字也列。 */
   storeOnly?: boolean
+  /** 打「店類 品名」時那一類店家的食物（storeKind.kindFoodIds）：當成「那家的東西」，在那一類裡找、對不到才照一般搜尋。 */
+  kindIds?: ReadonlySet<number>
 }
 
 /**
@@ -247,7 +266,7 @@ export function searchFoods<F extends FindFood>(foods: readonly F[], item: strin
     const oldOnly = !!f.archived && !opts.storeIds?.has(f.id)
     if (oldOnly && !old.length) return
     const vas = vendorAliases(f)
-    const atStore = store !== null && (foldKey(f.vendor ?? '') === store || vas.some((a) => foldKey(a.vendor) === store) || !!opts.storeIds?.has(f.id))
+    const atStore = (store !== null && (foldKey(f.vendor ?? '') === store || vas.some((a) => foldKey(a.vendor) === store) || !!opts.storeIds?.has(f.id))) || !!opts.kindIds?.has(f.id)
     const named = oldOnly ? null : matchText(item, f.name)
     const aka = bestText(item, oldOnly ? old : [...f.aliases.filter((a) => !splitAlias(a).vendor), ...vas.map((a) => a.item), ...old])
     const byStore = oldOnly ? null : bestOf(item, [...(f.vendor ? [f.vendor] : []), ...vas.map((a) => a.alias)])

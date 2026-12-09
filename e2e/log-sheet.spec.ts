@@ -955,3 +955,106 @@ test('修正框接在底部那一行下面；修正中份數那顆照樣能按�
   await expect(row.locator('.est-fix-in')).toHaveAttribute('aria-busy', 'true')
   await expect(row.locator('.est-fix-err')).toHaveText('修正沒成功，原本的估算還在')
 })
+
+/* ── 店家與店類（spec「食品庫地基重做」段 2 甲，v2.184）──
+   可不可＝手搖飲、十八燒＝燒臘（stores 有列）；立京燒臘沒有列（店名含「燒臘」就算那一類），叉燒便當只在那裡記過。 */
+const KIND_FOODS = [
+  ...FOODS,
+  food(30, '無糖拿鐵', '可不可', 120, 6, '飲料'),
+  food(31, '燒臘油雞腿便當', null, 900, 42, '便當', ['十八燒 油雞腿飯']),
+  food(32, '三寶飯', '十八燒', 950, 40, '便當'),
+  food(33, '叉燒便當', null, 850, 35, '便當'),
+]
+const KIND_FIX = {
+  ...FIXTURE,
+  foods: KIND_FOODS,
+  history: [rec('2026-11-23', 'lunch', 33, { vendor: '立京燒臘' }), ...HISTORY],
+  stores: [{ name: '可不可', kind: '手搖飲' }, { name: '十八燒', kind: '燒臘' }],
+} as unknown as typeof FIX
+const rowNames = (page: Page) => sheet(page).locator('.find-row .fr-name')
+
+test('打店類「手搖飲」：列得出無糖拿鐵（品名沒有那三個字，只有店類找得到）、別家的拿鐵不出；不出「在 X 買」；勾了紀錄不寫店家、不學叫法（段 2 甲）', async ({ page }) => {
+  await open(page, KIND_FIX)
+  await box(page).fill('手搖飲')
+  await expect(rowNames(page)).toHaveText(['無糖拿鐵'])
+  await expect(sheet(page).locator('.store-chip')).toHaveCount(0)
+  // 灰字是食物本身的店家（店類不是店）
+  await expect(findRow(page, '無糖拿鐵').locator('.fr-vd')).toHaveText('可不可')
+  await findRow(page, '無糖拿鐵').click()
+  await addBtn(page).click()
+  await expect(sheet(page)).toHaveCount(0)
+  const [row] = await intakeRows(page)
+  expect(row.food_id).toBe(30)
+  expect(row).not.toHaveProperty('vendor')
+  expect(await writes(page, 'foods', 'PATCH')).toEqual([])
+  expect(await writes(page, 'stores')).toEqual([])
+})
+
+test('打「十八燒」跟以前一樣只列那家的東西；打「燒臘」找得到只在「立京燒臘」記過的叉燒便當，照字找到的排前；「燒臘 雞腿」在那一類裡找、AI 送整串；勾了不寫店家（段 2 甲）', async ({ page }) => {
+  await open(page, KIND_FIX)
+  await box(page).fill('十八燒')
+  await expect(sheet(page).locator('.store-chip')).toContainText('在 十八燒 買')
+  await expect(rowNames(page)).toHaveCount(2)
+  expect((await rowNames(page).allTextContents()).sort()).toEqual(['三寶飯', '燒臘油雞腿便當'])
+  await box(page).fill('燒臘')
+  // 照字找到的（品名有燒臘）在前，再接那一類店家的（十八燒的三寶飯、立京燒臘記過的叉燒便當），照吃得下排
+  await expect(rowNames(page)).toHaveCount(3)
+  const names = await rowNames(page).allTextContents()
+  expect(names[0]).toBe('燒臘油雞腿便當')
+  expect(names.slice(1).sort()).toEqual(['三寶飯', '叉燒便當'])
+  await expect(sheet(page).locator('.store-chip')).toHaveCount(0)
+  await box(page).fill('燒臘 雞腿')
+  await expect(rowNames(page)).toHaveText(['燒臘油雞腿便當'])
+  await expect(aiBtn(page)).toHaveText('用 AI 估「燒臘 雞腿」')
+  await box(page).fill('燒臘')
+  await findRow(page, '叉燒便當').click()
+  await addBtn(page).click()
+  await expect(sheet(page)).toHaveCount(0)
+  const [row] = await intakeRows(page)
+  expect(row.food_id).toBe(33)
+  expect(row).not.toHaveProperty('vendor')
+})
+
+test('stores 讀不到（表還沒建）：搜尋照舊、打店類沒有加成、沒有錯誤提示（段 2 甲）', async ({ page }) => {
+  await open(page, KIND_FIX, { storesFail: true })
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __allFetches: string[] }).__allFetches.some((u) => u.includes('/rest/v1/stores')))).toBe(true)
+  await box(page).fill('拿鐵')
+  await expect(findRow(page, '無糖拿鐵')).toHaveCount(1)
+  await box(page).fill('手搖飲')
+  await expect(sheet(page).locator('.ai-card')).toBeVisible()
+  await expect(sheet(page).locator('.find-row')).toHaveCount(0)
+  // 店名含「燒臘」也不算那一類：只在立京燒臘記過的叉燒便當不出
+  await box(page).fill('燒臘')
+  await expect(findRow(page, '叉燒便當')).toHaveCount(0)
+  // 照舊：第一段當店名
+  await box(page).fill('燒臘 雞腿')
+  await expect(sheet(page).locator('.store-chip')).toContainText('在 燒臘 買')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('學店類：「阿華 油雞腿」勾燒臘油雞腿便當（也在十八燒＝燒臘）加入後寫 阿華＝燒臘、已有的不覆蓋；只記了茶葉蛋（配菜）不寫（段 2 甲）', async ({ page }) => {
+  await open(page, KIND_FIX)
+  await box(page).fill('阿華 油雞腿')
+  await findRow(page, '燒臘油雞腿便當').click()
+  await addBtn(page).click()
+  await expect.poll(() => writes(page, 'stores')).toEqual([{ name: '阿華', kind: '燒臘' }])
+  const path = await page.evaluate(() => (window as unknown as StubWindow).__writes.find((w) => w.table === 'stores')?.path)
+  expect(decodeURIComponent(path ?? '')).toContain('on_conflict=user_id,name')
+  const prefer = await page.evaluate(() => (window as unknown as { __writes: { table: string; prefer?: string }[] }).__writes.find((w) => w.table === 'stores')?.prefer)
+  expect(prefer, '已有的列不覆蓋').toContain('resolution=ignore-duplicates')
+  await reopen(page)
+  await box(page).fill('阿華 茶葉蛋')
+  await findRow(page, '茶葉蛋').click()
+  await addBtn(page).click()
+  await expect(sheet(page)).toHaveCount(0)
+  expect(await writes(page, 'stores')).toHaveLength(1)
+})
+
+test('近 60 天紀錄讀不到：照樣加得進去，但不學店類（段 2 甲）', async ({ page }) => {
+  await open(page, KIND_FIX, { recentFail: true })
+  await box(page).fill('阿華 油雞腿')
+  await findRow(page, '燒臘油雞腿便當').click()
+  await addBtn(page).click()
+  await expect(sheet(page)).toHaveCount(0)
+  expect(await writes(page, 'stores')).toHaveLength(0)
+})

@@ -26,7 +26,7 @@ type OkResult = Extract<BaselineResult, { status: 'ok' }>
 const FLAT_KG_PER_WEEK = 0.05
 
 /** 誤差一律照實寫（v2.183，使用者 2026-12-09 選）：用判斷要不要調整的同一個 1 SE（baseline.ts 的 se），不另訂筆數門檻。 */
-const errorText = (res: Extract<BaselineResult, { status: 'ok' }>) => `誤差大約 ±${r(res.se)} 卡。`
+const errorText = (res: OkResult) => `誤差大約 ±${r(res.se)} 卡。`
 
 const r = Math.round
 const kg = (n: number) => Math.abs(n).toFixed(2)

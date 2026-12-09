@@ -20,6 +20,7 @@ import type { RepeatSourceRow } from './mealSuggest'
 import { normalizeCategory, type FoodCategory } from './categories'
 import { parseEstimateResponse, type EstimateItem } from './estimate'
 import type { MainMeal } from './weekBudget'
+import type { StoreRow } from './storeKind'
 
 /* 明確傳 storageKey：離線開機要自己讀本機 session（session.ts），讀的 key 必須與 supabase-js
    寫的是同一個。值等於它的預設，所以既有登入不受影響。 */
@@ -431,6 +432,24 @@ export async function addMealSkip(date: string, meal: MainMeal): Promise<void> {
 /** 取消「沒吃」。 */
 export async function removeMealSkip(date: string, meal: MainMeal): Promise<void> {
   const { error } = await supabase.from('meal_skip').delete().eq('eaten_on', date).eq('meal', meal).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+}
+
+/* ═══════════ stores（店家與店類，spec「食品庫地基重做」段 2 甲，v2.184） ═══════════ */
+
+/** 有店類的店家（不知道店類的不建列）。讀不到（表還沒建、斷線）照常拋，呼叫端當作沒有：打店類沒有加成，搜尋照舊。
+ *  店名或店類不是字串、店類空白的列略過（kind 是自由字串，DB 有擋，這裡只防讀進來的形狀不對）。 */
+export async function listStores(): Promise<StoreRow[]> {
+  const rows = unwrap<StoreRow[]>(await supabase.from('stores').select<'name,kind', StoreRow>('name,kind').abortSignal(dbSignal()))
+  return rows.filter((r) => typeof r.name === 'string' && typeof r.kind === 'string' && r.name.trim() !== '' && r.kind.trim() !== '')
+}
+
+/** 記一筆學到的店類：已有同名的列不覆蓋（on conflict do nothing）。 */
+export async function addStore(name: string, kind: string): Promise<void> {
+  const { error } = await supabase
+    .from('stores')
+    .upsert({ name, kind }, { onConflict: 'user_id,name', ignoreDuplicates: true })
+    .abortSignal(dbSignal())
   if (error) throw new Error(error.message)
 }
 

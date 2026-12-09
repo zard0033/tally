@@ -6,7 +6,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type CompositionEvent } from 'react'
 import FoodFormFields from '@/components/FoodFormFields'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
-import { estimateFix, estimateMeal, listRecentIntake, RECENT_INTAKE_DAYS, scanLabel, type Food, type NewIntake, type RecentIntakeRow } from '@/lib/api'
+import { addStore, estimateFix, estimateMeal, listRecentIntake, listStores, RECENT_INTAKE_DAYS, scanLabel, type Food, type NewIntake, type RecentIntakeRow } from '@/lib/api'
 import { isPlannable, localDate, shiftDate, weekdayDate } from '@/lib/dates'
 import {
   applyFix,
@@ -31,7 +31,7 @@ import { BLANK_FOOD_FORM, byFoodName, validateFoodForm, vendorOptionsOf, type Fo
 import { duplicateCheck, foodLabel, recencyRank } from '@/lib/foodMatch'
 import { byQuotaFit, overQuotaAmounts } from '@/lib/foodPicks'
 import { formatOverAria, formatOverDelta, macroExceeds, pickBarRight, roundTo1, rowOverage, sumIntake, type IntakeTotals } from '@/lib/formulas'
-import { foldKey, hasHalfQty, knownStores, parseBox, recordNames, searchFoods, storeFoodIds, stripQty, type BoxQuery } from '@/lib/logFind'
+import { aiText, foldKey, hasHalfQty, knownStores, parseBox, recordNames, searchFoods, storeFoodIds, stripQty, type BoxQuery } from '@/lib/logFind'
 import {
   adoptMods,
   aiLibItem,
@@ -63,6 +63,7 @@ import { bestNeed, helpCandidates, mealCombos, otherMealAnchors, rankBest, rankT
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
 import { modTokens, normalizeMods, pickInGroup, sameInGroup, stripModWords, summaryOf, type Group } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
+import { foodStores, kindFoodIds, learnStoreKinds, searchKind, storeKinds, type StoreRow } from '@/lib/storeKind'
 import { weekBudget } from '@/lib/weekBudget'
 import FindRow from './FindRow'
 import HelpPick from './HelpPick'
@@ -99,6 +100,8 @@ export default function LogSheet(props: LogSheetProps) {
   const [hist, setHist] = useState<RecentIntakeRow[]>([])
   /** 紀錄撈到了沒：幫我想要分得出「還在讀／讀不到」跟「真的沒有吃過的整餐」。 */
   const [histState, setHistState] = useState<'loading' | 'done' | 'error'>('loading')
+  /** 店家的店類（stores，段 2 甲）：null＝還在讀或讀不到（表還沒建、斷線）——這時不認店類，搜尋照舊、不學店類、不打 Notice。 */
+  const [storeRows, setStoreRows] = useState<StoreRow[] | null>(null)
   const [fixes, setFixes] = useState<Record<string, FixState>>({})
   const fixBusy = Object.values(fixes).some((f) => f.status === 'busy')
   /** 剛估好回來的列：播浮現，播完清掉。 */
@@ -171,6 +174,9 @@ export default function LogSheet(props: LogSheetProps) {
     if (histFetchedRef.current) return
     histFetchedRef.current = true
     setHistState('loading')
+    setStoreRows(null)
+    // 讀不到就是打店類沒有加成（spec 段 2 甲）：走背景失敗那條路（console.warn），不打斷記一筆
+    listStores().then(setStoreRows, (e) => console.warn('[店類] 讀不到 stores，打店類沒有加成', e))
     void (async () => {
       try {
         setHist(await listRecentIntake(shiftDate(dayData.date, -RECENT_INTAKE_DAYS), dayData.date))
@@ -318,7 +324,7 @@ export default function LogSheet(props: LogSheetProps) {
 
   function estimate(bq: BoxQuery) {
     if (busy) return
-    const text = [...bq.item].slice(0, ESTIMATE_TEXT_MAX).join('')
+    const text = [...aiText(bq)].slice(0, ESTIMATE_TEXT_MAX).join('')
     const est: EstItem = { id: newItemId(), kind: 'est', text, store: bq.storeOnly ? null : bq.store, status: 'busy', startedAt: Date.now() }
     setErr(null)
     setItems((prev) => [...prev, est])
@@ -431,6 +437,17 @@ export default function LogSheet(props: LogSheetProps) {
          同類型補判），不打斷使用者 */
       for (const [id, aliases] of aliasUpdates(wants, foodOf)) {
         void onUpdateFood(id, { aliases }).catch((e) => console.warn('[叫法] 別名存不進去，下次再學', e))
+      }
+      /* 店類也是背景學的（段 2 甲）：框裡打的店名還沒有店類時，從這次記在那家的餐點、飲料推；stores 讀不到就不學。
+         近 60 天紀錄沒讀到也不學：「它其他已知的店」少看一家就可能寫錯，而寫了的列不會被覆蓋 */
+      if (storeRows && histState === 'done') {
+        const picks = items.flatMap((it) => {
+          const f = it.kind === 'lib' ? libById.get(it.foodId) : undefined
+          return it.kind === 'lib' && f ? [{ vendor: it.vendor, food: f }] : []
+        })
+        for (const s of learnStoreKinds(picks, storesOf, storeRows)) {
+          void addStore(s.name, s.kind).catch((e) => console.warn('[店類] 存不進去，下次再學', e))
+        }
       }
     } catch (e) {
       setBusy(false)
@@ -599,7 +616,10 @@ export default function LogSheet(props: LogSheetProps) {
   const last = useMemo(() => lastRecords(hist, (id) => libById.get(id)), [hist, libById])
   /* 跟框有關的：打字時清單晚一拍跟上（useDeferredValue），框本身不卡 */
   const deferredQuery = useDeferredValue(filterQuery)
-  const bq = useMemo(() => parseBox(deferredQuery, stores, notStore), [deferredQuery, stores, notStore])
+  /* 店類（段 2 甲）：stores 讀到了才認；打店類時那一類店家的食物從每筆食物掛的店推（食物的店家、「店家 品名」別名、近 60 天在哪家記過） */
+  const kinds = useMemo(() => (storeRows ? storeKinds(storeRows) : []), [storeRows])
+  const storesOf = useMemo(() => foodStores(foods, hist), [foods, hist])
+  const bq = useMemo(() => parseBox(deferredQuery, stores, notStore, kinds), [deferredQuery, stores, notStore, kinds])
   /** 舊紀錄自己的品名（以前代替記的「油雞腿飯」）：搜尋時當那筆食物的叫法（v2.179） */
   const oldNames = useMemo(() => recordNames(hist, (id) => libById.get(id)), [hist, libById])
   const found = useMemo(() => {
@@ -616,7 +636,12 @@ export default function LogSheet(props: LogSheetProps) {
     /* 一樣東西一列（地基重做段 1，v2.179）：品名、叫法、舊紀錄的品名、店家怎麼對到都併成食物那一列；打店名時那家的東西排最前
        （屬於那家、有那家的「店家 品名」別名、在那家記過的） */
     const storeIds = bq.store ? storeFoodIds(hist, bq.store, (id) => libById.get(id)) : undefined
-    return searchFoods(sortedFoods, findText, { names: oldNames, store: bq.store, storeIds, storeOnly: bq.storeOnly }).map((h) => {
+    /* 打店類：照字找＋那一類店家的食物（只打店類），或在那一類裡找（「燒臘 雞腿」）；店類不是店，不記店家、不出「在 X 買」 */
+    const hits =
+      bq.kind && storeRows
+        ? searchKind(sortedFoods, findText, kindFoodIds(bq.kind, storesOf, storeRows), { names: oldNames, kindOnly: !!bq.kindOnly })
+        : searchFoods(sortedFoods, findText, { names: oldNames, store: bq.store, storeIds, storeOnly: bq.storeOnly })
+    return hits.map((h) => {
       // 勾了要記成什麼（叫法、店家、打的條件字）每一列算一次；也照上次的微調（v2.156「照上次」）：這一樣（含框裡的店家）最近一次的，沒有就看食物本身那一樣的。
       // 打了條件字的那一組照打的（同組只留後面的），打了「無糖」「大杯」的那一組不照上次，其餘照上次
       const it = foundItem(h.food, h, bq)
@@ -634,7 +659,7 @@ export default function LogSheet(props: LogSheetProps) {
         : prev?.mods.length ? ` · 上次 ${summaryOf(prev.mods, h.food)}` : ''
       return { h, was, item: { ...it, mods } }
     })
-  }, [bq, hist, libById, sortedFoods, last, oldNames])
+  }, [bq, hist, libById, sortedFoods, last, oldNames, storeRows, storesOf])
 
   const today = localDate()
   let listBody
@@ -703,7 +728,7 @@ export default function LogSheet(props: LogSheetProps) {
           <div className="ai-card">
             <p>食品庫沒有你吃的那個？</p>
             <button className="ai-card-btn" type="button" disabled={busy} onClick={() => estimate(bq)}>
-              用 AI 估「{bq.item}」
+              用 AI 估「{aiText(bq)}」
             </button>
           </div>
         )}

@@ -50,6 +50,10 @@ export interface StubOptions {
   /** 類型分類（read-label 的分類模式）的回應，見 __classify。不設＝每次都回 502：背景補判失敗是無聲的、
    *  也不寫任何東西，既有測試（新增食物會觸發補判）的寫入計數因此不受影響。 */
   classify?: ClassifyStub
+  /** 店家店類（stores，段 2 甲）的讀取回 404「表不存在」（還沒跑 DDL 的樣子）。不設＝回 fix.stores（沒有就空）。 */
+  storesFail?: boolean
+  /** 記一筆的近 60 天紀錄（listRecentIntake）回 500。 */
+  recentFail?: boolean
 }
 
 /** ok＝依品名查 categories 回類型（查不到回「其他正餐」）；fail＝502。delayMs 造「補判還在路上」。 */
@@ -69,7 +73,7 @@ export async function seedFetchStub(
   opts: StubOptions = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ fix, today, userId, storageKey, intakeDelayMs, authMode, unparseableSession, dataDown, repeatFail, kcalFail, kcalHold, intakePersist, holdIntake, classify }) => {
+    ({ fix, today, userId, storageKey, intakeDelayMs, authMode, unparseableSession, dataDown, repeatFail, kcalFail, kcalHold, intakePersist, holdIntake, classify, storesFail, recentFail }) => {
       const stored: Record<string, unknown> = {
         access_token: 'stub-token',
         refresh_token: 'stub-refresh',
@@ -89,7 +93,7 @@ export async function seedFetchStub(
       localStorage.setItem(storageKey, JSON.stringify(stored))
 
       const w = window as unknown as {
-        __writes: { path: string; table: string; method: string; body: unknown }[]
+        __writes: { path: string; table: string; method: string; body: unknown; prefer?: string }[]
         __allFetches: string[]
         __blocked: string[]
         __intakeCalls: string[] // 每次 listIntake(date) 打中的日期，依序累積，量快取/計次用
@@ -343,7 +347,7 @@ export async function seedFetchStub(
           } catch {
             body = opts.body ?? null
           }
-          w.__writes.push({ path, table, method, body })
+          w.__writes.push({ path, table, method, body, prefer: new Headers(opts.headers).get('prefer') ?? '' })
 
           if (w.__writeDelayMs) {
             // 失敗要在送出當下判定，不然 __failNext 會被延遲中的下一筆搶走
@@ -440,6 +444,11 @@ export async function seedFetchStub(
         }
 
         if (table === 'profile') return json(fix.profile)
+        // 店家店類（段 2 甲）：fix.stores 起頭（沒有就空）；寫入（學店類）不落地，看 __writes
+        if (table === 'stores') {
+          if (storesFail) return json({ code: 'PGRST205', message: "Could not find the table 'public.stores' in the schema cache" }, 404)
+          return json((fix as { stores?: { name: string; kind: string }[] }).stores ?? [])
+        }
         if (table === 'meal_skip') {
           const range = new URL(u).searchParams.getAll('eaten_on')
           const from = range.find((c) => c.startsWith('gte.'))?.slice(4) ?? ''
@@ -479,6 +488,7 @@ export async function seedFetchStub(
             if (w.__kcalHold) await w.__kcalHold
             return json(kcalWindow.slice(offset, offset + limit))
           }
+          if (recentFail && selectCols.includes('meal') && !selectCols.includes('created_at') && path.includes('eaten_on=gte.')) return json({ message: '模擬的讀取失敗' }, 500)
           /* 餐建議的回看查詢：select 含 meal 與 created_at、且是區間條件。沒有這條會落到最下面回 fix.history，列沒有
              eaten_on，App 算建議時會崩。不記 __intakeCalls：那是給「當日清單打了幾次」計次用的。
              記一筆的近 60 天紀錄（listRecentIntake，v2.167）也是區間條件、也有 meal，但沒有 created_at——它落到最下面回 fix.history。 */
@@ -534,6 +544,8 @@ export async function seedFetchStub(
       intakePersist: opts.intakePersist ?? false,
       holdIntake: opts.holdIntake ?? [],
       classify: opts.classify ?? { mode: 'fail' },
+      storesFail: opts.storesFail ?? false,
+      recentFail: opts.recentFail ?? false,
     },
   )
 }

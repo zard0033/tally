@@ -181,6 +181,23 @@ create table meal_skip (
 alter table meal_skip enable row level security;
 create policy owner_all on meal_skip for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+-- 店家與店類（2026-12-09，spec「食品庫地基重做」段 2 甲，v2.184）：一家店一列，只存店類；不知道店類的店不建列。
+-- 店名當鍵、不加 store_id：foods.vendor、intake.vendor 照舊是店名字串，店名在搜尋、餐建議、別名到處都用字串比。
+-- 代價：段 3 改店名時要一起改 foods.vendor、intake.vendor 與「店家 品名」別名。店名比對在前端（忽略空白、全半形、大小寫），主鍵只擋完全相同的字串。
+-- kind 是自由字串（起始 13 個：燒臘、便當、健康餐盒、早餐店、手搖飲、速食、便利商店、麵食、飯類、小吃、點心、鍋物、其他；清單在 src/lib/storeKind.ts）。
+-- 寫入：記一筆加入成功後背景學店類（insert … on conflict do nothing，已有的列不覆蓋）。起始 54 家的 seed 不進 repo（店名是私人資料）。
+-- 讀不到（還沒建、斷線）時記一筆照常，只是打店類沒有加成——所以先部署前端、後建表也行。
+-- 回滾：drop table stores;
+create table stores (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name       text not null check (char_length(btrim(name)) between 1 and 40),
+  kind       text not null check (char_length(btrim(kind)) between 1 and 20),
+  created_at timestamptz not null default now(),
+  primary key (user_id, name)
+);
+alter table stores enable row level security;
+create policy owner_all on stores for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
 -- ── 訓練記錄（2026-10-13 建；2026-12-04 從 spec 搬來，欄位已對過線上 information_schema）──
 -- 2026-12-07（v2.182）前端移除訓練模組、改用 openGym：這六張表留著不讀寫，openGym 用穩了再 drop（屆時另問）。
 -- 主鍵 uuid 由客戶端產生、不給 default：離線寫入用 upsert 才冪等（與上面四表的 identity id 不同，是刻意的）。

@@ -212,3 +212,5 @@ schemaVersion: 1
 2026-12-07 v2.180 回推窗口 8 週（本機，push 前）：e2e 條數不變，daily-goal 的回推情境照 56 天窗口重造。vitest 1504 全過（baseline 89 條）；e2e:affected 4 檔 120 全過。mutation：跨度門檻改回 14（4 紅）、窗口改回 28（整檔紅）、完整天數改回 21（8 紅）、回溯改成取最近一串（新補那條紅）。
 
 2026-12-07 v2.180 CI（`808f65e`，run 47762371198）：**8 份 711 過、0 flaky、burn-in 過、已部署**。
+
+2026-12-09 v2.183 回推誤差寫法＋v2.184 段 2 甲店類搜尋（本機，push 前）：`--list` 472 條 22 檔。vitest 34 檔 905、build、lint 過。v2.183：daily-goal 79 過。v2.184：`e2e:affected` 判 FULL（stub.ts、api.ts）→ smoke 33 過，加跑 log-sheet／meal-vendor／estimate／help-pick／portion-mods 96 過。review 後 mutation 三項各轉紅：拿掉 `histState === 'done'`、upsert 改成覆蓋、stores 讀不到仍認店類。stub 新增 `recentFail`、寫入紀錄帶 `prefer` 標頭。WebKit 393×745 看過打「燒臘」的結果。

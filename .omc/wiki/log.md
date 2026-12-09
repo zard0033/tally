@@ -248,3 +248,11 @@
 ## [2026-11-24T10:21:24.000Z] ingest
 - **Pages:** lesson-rethink-from-user-2026-11-24.md
 - **Summary:** Created new page "lesson-rethink-from-user 從使用者怎麼想重做四個畫面的五條通則（2026-11-24）"
+## [2026-12-09T01:49:45.646Z] query
+- **Pages:** lesson-food-library-redesign-2026-11-22.md, e2e-reference.md, lesson-meal-vendor-2026-11-23.md, status-facts-edge-function.md, cleanup-inventory-2026-11-02.md, lesson-logsheet-redesign-2026-11-25.md, lesson-module-removal-2026-12-07.md, lesson-rethink-from-user-2026-11-24.md, lesson-cardio-merge-2026-10-22.md, phase2-round1-log-2-2026-10-13-14.md, lesson-daily-goal-2026-11-04.md, lesson-help-pick-2026-11-30.md, lesson-field-needs-reader-2026-11-23.md, lesson-rpe-and-ddl-rpe-ddl-2026-10-21.md, lesson-cleanup-review-push-review-2026-11-02.md, open-failures.md, lesson-ci-linux-e2e-2026-11-11.md, lesson-presence-animation-mutation-2026-10-27.md, verified-platform-rls-a11y-supabase-pwa.md, verified-testing-e2e-mutation.md
+- **Summary:** Query "食品庫 店家 別名 封存 schema 資料搬移 DDL 部署順序" → 20 results (of 43 total)
+
+## [2026-12-09T02:39:56.705Z] ingest
+- **Pages:** lesson-background-learning-2026-12-09.md
+- **Summary:** Created new page "lesson-background-learning 背景推斷寫入要等輸入讀齊（2026-12-09）"
+

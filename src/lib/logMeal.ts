@@ -116,13 +116,14 @@ export function libItem(
  */
 export function foundItem(food: MealFood, row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): LibItem {
   const typed = typedOf(row, query)
-  const learn = typed !== '' && !hasHalfQty(typed)
+  // 只打店類（「手搖飲」）不收進叫法：店類不是那樣東西的名字（段 2 甲，v2.184）
+  const learn = typed !== '' && !hasHalfQty(typed) && !query?.kindOnly
   // 打的字裡有這樣食物的條件字（「去皮雞腿便當」）就直接選好（使用者 2026-12-04）
   return libItem(food, { vendor: query?.store ?? null, alias: learn ? newAlias(food, typed) : null, mods: typedMods(food, row, query).mods })
 }
 
-/** 勾這一列時算「打的字」的那段：整串只是店名、只靠店家對到的不算。 */
-const typedOf = (row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): string => (query && !query.storeOnly && row.via !== 'store' ? query.item : '')
+/** 勾這一列時算「打的字」的那段：整串只是店名、只靠店家對到的不算。只打店類時靠店類接上的列也算（「手搖飲 半糖」勾了照樣選好半糖）。 */
+const typedOf = (row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): string => (query && !query.storeOnly && (row.via !== 'store' || query.kindOnly) ? query.item : '')
 
 /** 打的條件字（同 foundItem 的規則）：mods＝直接選好的；clear＝打了「無糖」「大杯」的組，照上次的那一組不帶（使用者 2026-12-04） */
 export function typedMods(food: MealFood, row: { via?: 'name' | 'alias' | 'store' }, query: BoxQuery | null): { mods: string[]; clear: Group[] } {

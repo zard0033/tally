@@ -3,8 +3,8 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-12-09）：v2.182 訓練模組移除已部署（CI 全綠）；README／NOTICE／DESIGN 的訓練舊說明已清。訓練六張表留著不讀寫，openGym 用穩了再問要不要 drop（備份 D:\Temp\tally-export）。
-下一步：食品庫地基重做段 2（stores 表，先 spec＋plan）。約 12/26 回推第一次問換不換，之前要定「體重只有 N 筆」門檻，並建議速度改每月 0.5 kg。真機看「油雞腿」。
+現況（2026-12-09）：v2.183 回推誤差寫法、v2.184 段 2 甲（店類搜尋）已 commit、未 push。線上 stores 表與 54 家 seed 未跑，要使用者點頭（schema.sql、.omc/research/stage2a-seed.sql；表不存在時 app 照常）。
+下一步：建表→灌資料→push 看 CI。之後段 2 乙（搬紀錄，逐筆清單要確認）。約 12/26 回推第一次問換不換，建議速度每月 0.5 kg。真機看「油雞腿」。訓練六張表留著，openGym 用穩再問 drop。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->

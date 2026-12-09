@@ -51,6 +51,8 @@ const FILES = {
   // 記一筆的找與這一餐（v2.167）
   'src/lib/logFind.ts': FOOD,
   'src/lib/logMeal.ts': FOOD,
+  // 店家與店類（段 2 甲，v2.184）：只有記一筆用
+  'src/lib/storeKind.ts': FOOD,
   'src/lib/helpPick.ts': FOOD,
   'src/useRepeatHistory.ts': FOOD,
   // 份量微調：記一筆已選與今日頁就地編輯共用（v2.156）
