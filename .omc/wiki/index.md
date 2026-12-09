@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 61 pages | Last updated: 2026-12-07T05:07:05.298Z
+> 61 pages | Last updated: 2026-12-09T01:19:49.130Z
 
 ## debugging
 
@@ -14,10 +14,9 @@
 
 ## pattern
 
-- [lesson-module-removal 整個模組移除與換測試對象的四條通則（2026-12-07）](lesson-module-removal-2026-12-07.md) — # lesson-module-removal 整個模組移除與換測試對象的四條通則（2026-12-07）
-- [lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）](lesson-baseline-weekly-weighin-2026-12-07.md) — # lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）
 - [lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）](lesson-ai-accuracy-tests-ai-2026-11-22.md) — # lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）
 - [lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）](lesson-b2-sort-and-mutation-b2-mutation-2026-10-17.md) — # lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）
+- [lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）](lesson-baseline-weekly-weighin-2026-12-07.md) — # lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）
 - [lesson-cardio-merge 有氧併入動作的四條通則（2026-10-22）](lesson-cardio-merge-2026-10-22.md) — # lesson-cardio-merge 有氧併入動作的四條通則（2026-10-22）
 - [lesson-chart-touch 趨勢圖觸控讀數的四條通則（2026-11-21）](lesson-chart-touch-2026-11-21.md) — # lesson-chart-touch 趨勢圖觸控讀數的四條通則（2026-11-21）
 - [lesson-ci-linux-e2e 全量 e2e 搬到 Linux CI 的五條通則（2026-11-11）](lesson-ci-linux-e2e-2026-11-11.md) — # lesson-ci-linux-e2e 全量 e2e 搬到 Linux CI 的五條通則（2026-11-11）
@@ -35,6 +34,7 @@
 - [lesson-meal-suggest 一鍵多筆寫入與復原的四條通則（2026-11-04）](lesson-meal-suggest-2026-11-04.md) — # lesson-meal-suggest 一鍵多筆寫入與復原的四條通則（2026-11-04）
 - [lesson-meal-suggest-v2 排序規則與 mutation 檢查的四條通則（2026-11-10）](lesson-meal-suggest-v2-2026-11-10.md) — # lesson-meal-suggest-v2 排序規則與 mutation 檢查的四條通則（2026-11-10）
 - [lesson-meal-vendor 每一餐記店家的三條通則（2026-11-23）](lesson-meal-vendor-2026-11-23.md) — # lesson-meal-vendor 每一餐記店家的三條通則（2026-11-23）
+- [lesson-module-removal 整個模組移除與換測試對象的五條通則（2026-12-07）](lesson-module-removal-2026-12-07.md) — # lesson-module-removal 整個模組移除與換測試對象的四條通則（2026-12-07）
 - [lesson-overlay-and-mutation 疊層元件與 mutation 的兩條通則（2026-10-14）](lesson-overlay-and-mutation-mutation-2026-10-14.md) — # lesson-overlay-and-mutation 疊層元件與 mutation 的兩條通則（2026-10-14）
 - [lesson-pin-scroll 膠囊列補捲動的四條通則（2026-11-23）](lesson-pin-scroll-2026-11-23.md) — # lesson-pin-scroll 膠囊列補捲動的四條通則（2026-11-23）
 - [lesson-presence-animation 退場動畫與 mutation 的四條通則（2026-10-27）](lesson-presence-animation-mutation-2026-10-27.md) — # lesson-presence-animation 退場動畫與 mutation 的四條通則（2026-10-27）

@@ -154,7 +154,7 @@ export function sparklinePoints(weights: Pick<TrendRow, 'weight_kg'>[]): string 
   return sparklineOf(weights.map((w) => Number(w.weight_kg)))
 }
 
-/** 同 sparklinePoints，直接吃數字（訓練分析列表的 e1RM 小走勢，v2.147）。 */
+/** 同 sparklinePoints，直接吃數字。 */
 export function sparklineOf(values: readonly number[]): string {
   const min = Math.min(...values)
   const max = Math.max(...values)

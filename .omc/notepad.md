@@ -3,8 +3,8 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-12-07）：v2.182 移除整個訓練模組，訓練改在 openGym 記（使用者決定；紀錄已匯出成 Hevy CSV 匯入 openGym，全六表 JSON 備份在 D:\Temp\tally-export）。訓練六張表留著不讀寫，openGym 用穩了再問要不要 drop。回推「開始訓練後 28 天不用」（v2.137）一併拿掉（使用者：訓練相關的都移除）。v2.180 回推 56 天已部署。
-下一步：v2.182 push 後看 CI 全量；約 12/26 回推第一次會問換不換，建議同時改速度每月 0.5 kg。真機看「油雞腿」；段 2 stores 表。
+現況（2026-12-09）：v2.182 訓練模組移除已部署（CI 全綠）；README／NOTICE／DESIGN 的訓練舊說明已清。訓練六張表留著不讀寫，openGym 用穩了再問要不要 drop（備份 D:\Temp\tally-export）。
+下一步：食品庫地基重做段 2（stores 表，先 spec＋plan）。約 12/26 回推第一次問換不換，之前要定「體重只有 N 筆」門檻，並建議速度改每月 0.5 kg。真機看「油雞腿」。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->

@@ -17,9 +17,7 @@ MyFitnessPal would have saved me the build. It would also have put my history in
 - Logging a meal takes a few taps: pick the meal, pick the food from my own library, set the portion. A food that isn't in the library yet gets added once and stays.
 - The screen leads with how much budget is left today. A horizontal calorie gauge sits above three macro bars (protein, fat, carbs), readable at a glance.
 - Targets recalculate from current weight, so they move with me instead of going stale.
-- I can also back-fill a past day, record weight, edit an entry in place, manage the food library, and adjust body stats in settings.
-- It logs gym sessions too: start from a routine, tick off sets prefilled with what I last did, rest on a timer, and record cardio. A session can be logged with no signal and syncs the next time the app is open with a connection.
-- Analysis screens show estimated 1RM progress per exercise (sets of 10 reps or fewer) and an estimate of which muscle groups are still recovering. Body weight has its own trend charts.
+- I can also back-fill a past day, record weight and follow its trend, edit an entry in place, manage the food library, and adjust body stats in settings.
 
 ## How the decisions were made
 
@@ -39,17 +37,19 @@ That boundary buys nothing today. The app runs in exactly one place, a browser, 
 
 The bar for sharing UI between screens is that the same set of fields or the same interaction appears on two or more of them and the two should never disagree. The first shared component came out only after the two copies had already drifted apart twice. Extracting on resemblance makes a promise you didn't mean to make: that these two things will always change together.
 
-### 426 end-to-end tests, and when they all run
+### 467 end-to-end tests stand before a deploy
 
-The suite is 426 browser tests across 20 files, plus 912 unit tests covering the formulas, dates, rounding, image sizing, the offline write queue, and the label-reading and weight-sync Edge Functions.
+The suite is 467 browser tests across 22 files, plus 885 unit tests covering the formulas, dates, rounding, image sizing, food search and meal logging, and the label-reading and weight-sync Edge Functions.
 
-Any UI change used to run the entire browser suite, which took under two minutes at around 100 tests. A full run now takes about 15 minutes, so a script picks the specs from the changed files, using a hand-maintained table, and that subset has to pass before a push. When a change touches too much to tell, a small core-path set runs instead. "The relevant tests passed" is the most common way a regression gets shipped, so the full suite stays, but it now runs right after the push. Pushing to main deploys straight away, so a failure it catches may already be live. With one user I accept that, since I skipped the 15-minute gate on several rounds anyway, and the [run log](.omc/wiki/e2e-reference.md) says which. Changes to the service worker or the offline write queue are hard to undo, so those still run the full suite first.
+Any UI change used to run the entire browser suite on my machine, which took under two minutes at around 100 tests and about 15 minutes at around 400. Now a script picks the specs from the changed files, using a hand-maintained table, and that subset has to pass before a push. When a change touches too much to tell, a small core-path set runs instead. "The relevant tests passed" is the most common way a regression gets shipped, so the full suite stays: GitHub Actions splits it into 8 parallel shards after the push, and a push deploys only when all of them are green. Past runs are in the [run log](.omc/wiki/e2e-reference.md).
 
 Every new test also gets checked by breaking the thing it covers on purpose and confirming it goes red. A test that has never failed hasn't been shown to test anything.
 
-### I cut exercise tracking, then built it anyway
+### I built exercise tracking, then took it out
 
-Exercise was on the original not-building list. In October 2026 I tried a gym app called Gymwork and hit two problems. The gym's network is unreliable and the app doesn't work offline, so the day's exercises and their images wouldn't load. The analysis I wanted (1RM, recovery status, week-over-week comparison) was behind its PRO tier. Neither had been part of the earlier decision, so I reversed it. The price is that workouts logged in Tally don't appear in Apple Health, because a web app can't write to HealthKit.
+Exercise was on the original not-building list. In October 2026 I tried a gym app called Gymwork and hit two problems. The gym's network is unreliable and the app doesn't work offline, so the day's exercises and their images wouldn't load. The analysis I wanted (1RM, recovery status, week-over-week comparison) was behind its PRO tier. Neither had been part of the earlier decision, so I reversed it and built workout logging into Tally.
+
+In December I removed all of it. Workouts now go into [openGym](https://github.com/DuarteSantos8/openGym), an open-source app whose logging, routines and import are more complete than mine, and Tally is back to food and body weight. The old code is still in the git history at commit `1af7cc2`.
 
 ### What I decided not to build
 
@@ -71,7 +71,7 @@ DESIGN.md carries a version log. Each entry says what changed and why, including
 
 ## Built with
 
-Vite · React 19 · TypeScript · Tailwind 4 · shadcn/ui (Base UI) · Motion · dnd-kit · Recharts · vite-plugin-pwa · supabase-js
+Vite · React 19 · TypeScript · Tailwind 4 · shadcn/ui (Base UI) · Motion · Recharts · vite-plugin-pwa · supabase-js
 
 The backend is Supabase: Postgres plus Google OAuth. Hosting is GitHub Pages, built and deployed by GitHub Actions. Nothing loads from a CDN, and every dependency is bundled and self-hosted.
 
@@ -85,7 +85,7 @@ npm run dev        # http://localhost:5500
 ```
 
 ```bash
-npx vitest run     # unit tests: formulas, dates, rounding, image sizing, edge function
+npx vitest run     # unit tests: formulas, dates, rounding, image sizing, meal logging, edge functions
 npm run e2e        # browser tests (WebKit, 393x745)
 npm run build      # tsc -b + vite build
 npm run lint
@@ -97,7 +97,7 @@ The e2e suite builds the app and runs against the static preview with every netw
 
 | Path | What's in it |
 | --- | --- |
-| [spec.md](spec.md) | Requirements and release phases (in Chinese) |
+| [spec.md](spec.md) | Current rules, work in progress, and what I won't build (in Chinese) |
 | [DESIGN.md](DESIGN.md) | Design system and every visual decision with its reasoning (in Chinese) |
 | [.omc/notepad.md](.omc/notepad.md) · [.omc/wiki/](.omc/wiki/) | Current state and next step (OMC notepad), open questions (MANUAL), verified facts and decisions (wiki) (in Chinese) |
 | [src/lib/](src/lib/) | Calculation, dates, data access, with no DOM |
