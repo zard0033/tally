@@ -2,7 +2,7 @@
    規則與數字由 src/lib/portionMods.test.ts 釘；這裡驗畫面接線：摘要行、展開控件、照上次、寫進 intake 的快照與 mods、
    今日頁就地編輯重算、食品庫不被動到。各條都自己 openApp、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { openApp, openEditMore } from './harness'
+import { addFood, cardName, commitBtn, openApp, openEditMore, pickHit } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -45,9 +45,10 @@ async function pick(row: Row, group: string, label: string) {
   await tok(row, group).click()
   await opt(row, label).click()
 }
-/** v2.167：從搜尋結果加進這一餐，點開那一列。 */
+const sheet = (page: Page) => page.locator('[data-screen="log-sheet"]')
+/** v2.167：從搜尋結果加進這一餐（先選好一個：選上卡再按再加一樣），點開那一列。 */
 async function addAndOpen(page: Page, name: string | RegExp) {
-  await page.locator('.find-row', { has: page.locator('.fr-name', { hasText: name }) }).first().click()
+  await addFood(sheet(page), name)
   const row = page.locator('.meal-rows > li', { has: page.locator('.mr-nm', { hasText: name }) })
   await row.locator('.mr-head').click()
   return row
@@ -57,10 +58,12 @@ test('記一筆：沒有店家段的別名、「店家 品名」別名都搜得�
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '紅萱')
-  const row = page.locator('.find-row', { has: page.locator('.fr-name', { hasText: TEA.name }) })
+  const row = pickHit(sheet(page), TEA.name)
   await expect(row).toHaveCount(1)
-  await expect(page.locator('.find-row', { has: page.locator('.fr-name', { hasText: /^紅萱波波$/ }) })).toHaveCount(0)
-  await expect(row.locator('.fr-sub')).toContainText('也叫 紅萱波波')
+  await expect(pickHit(sheet(page), '紅萱波波')).toHaveCount(0)
+  // 只有它一樣：在頂端卡上，小字也叫
+  await expect(cardName(sheet(page), TEA.name)).toHaveCount(1)
+  await expect(row.locator('.pc-aka')).toContainText('也叫 紅萱波波')
   await expect(row.locator('b.hl')).toHaveCount(0)
 })
 
@@ -76,7 +79,7 @@ test('記一筆：飲料按中杯＋微糖，寫入調整後的單份快照與 m
   // 165 × 0.7 ＋ 微糖 11 g；列上與確認列的小計用調整後的值
   await expect(row.locator('.mr-kc')).toHaveText('160')
   await expect(page.locator('.pick-line .sub')).toContainText('160 卡')
-  await page.locator('.pick-bar-btn', { hasText: '加入' }).click()
+  await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   expect((await intakeRows(page))[0]).toMatchObject({ food_id: 40, kcal: 159.6, protein: 0, fat: 0, carb: 39.7, mods: ['cup:m', 'sweet:slight'], name: null })
   // 食品庫不動：「手搖飲」是它名字的一段、本來就找得到，不學叫法
@@ -102,7 +105,7 @@ test('記一筆：配料可複選、不隨中杯縮；按回「大杯」「無�
   await opt(row, '椰果').click()
   await expect(tok(row, '配料')).toHaveText('＋配料')
   await expect(row.locator('.mr-kc')).toHaveText('165')
-  await page.locator('.pick-bar-btn', { hasText: '加入' }).click()
+  await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   expect((await intakeRows(page))[0]).toMatchObject({ kcal: 165 })
   expect((await intakeRows(page))[0], '沒調不帶 mods（DB 預設空陣列，跟其他寫入路徑同形狀）').not.toHaveProperty('mods')
@@ -112,7 +115,9 @@ test('記一筆：照上次——便當上次半飯，從搜尋勾也預設半�
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '排骨')
-  await expect(page.locator('.find-row', { hasText: BENTO.name }).locator('.fr-sub')).toContainText('上次 半飯')
+  // 先選好一個：預選在頂端卡，卡上的微調就是照上次的半飯（列上不再寫「上次 半飯」小字）
+  await expect(cardName(sheet(page), BENTO.name)).toHaveCount(1)
+  await expect(sheet(page).locator('.pick-card .mt-tok[data-group="rice"]')).toHaveText('半飯')
   const row = await addAndOpen(page, BENTO.name)
   await expect(tok(row, '飯量')).toHaveText('半飯')
   // 858 − 半飯 229
@@ -123,7 +128,7 @@ test('記一筆：照上次——便當上次半飯，從搜尋勾也預設半�
   await opt(row, '少飯').click()
   await expect(tok(row, '飯量')).toHaveText('少飯')
   await pick(row, '飯量', '半飯')
-  await page.locator('.pick-bar-btn', { hasText: '加入' }).click()
+  await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   expect((await intakeRows(page))[0]).toMatchObject({ food_id: 41, kcal: 629.3, carb: 68.3, mods: ['rice:half'] })
 })
@@ -132,7 +137,7 @@ test('記一筆：健康餐盒加主菜可複選（＋雞胸＋蛋），寫入�
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '雞胸')
-  await page.locator('.find-row', { has: page.locator('.fr-vd', { hasText: '健康盒' }) }).click()
+  await addFood(sheet(page), '雞胸餐盒', '健康盒')
   const row = page.locator('.meal-rows > li').first()
   await row.locator('.mr-head').click()
   await expect(tok(row, '加主菜')).toHaveText('＋主菜')
@@ -145,7 +150,7 @@ test('記一筆：健康餐盒加主菜可複選（＋雞胸＋蛋），寫入�
   await expect(tok(row, '加主菜')).toHaveText('＋雞胸＋蛋')
   // 420 ＋ 雞胸 117 ＋ 蛋 79
   await expect(row.locator('.mr-kc')).toHaveText('616')
-  await page.locator('.pick-bar-btn', { hasText: '加入' }).click()
+  await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   // 420／45／12／30 ＋ 雞胸 117／23.3／1.9／0.6 ＋ 蛋 79／7.7／5.1／0.9
   expect((await intakeRows(page))[0]).toMatchObject({ food_id: 11, kcal: 616, protein: 76, fat: 19, carb: 31.5, mods: ['main:chicken', 'main:egg'], name: null })
@@ -156,7 +161,7 @@ test('記一筆：健康餐盒也有飯量（2026-12-03），半飯照碳水回�
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '雞胸')
-  await page.locator('.find-row', { has: page.locator('.fr-vd', { hasText: '健康盒' }) }).click()
+  await addFood(sheet(page), '雞胸餐盒', '健康盒')
   const row = page.locator('.meal-rows > li').first()
   await row.locator('.mr-head').click()
   await expect(tok(row, '飯量')).toHaveText('正常飯量')
@@ -166,7 +171,7 @@ test('記一筆：健康餐盒也有飯量（2026-12-03），半飯照碳水回�
   await expect(row.locator('.mr-kc')).toHaveText('353')
   await pick(row, '加主菜', '蛋')
   await expect(row.locator('.mr-kc')).toHaveText('432')
-  await page.locator('.pick-bar-btn', { hasText: '加入' }).click()
+  await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   const r = (await intakeRows(page))[0]
   expect(r).toMatchObject({ food_id: 11, mods: ['rice:half', 'main:egg'], carb: 15.9 })

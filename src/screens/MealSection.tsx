@@ -24,6 +24,8 @@ export interface FixState {
 
 interface Props {
   meal: MealKey
+  /** 標題（「晚餐已加」；還沒選餐別時「這一餐」）。 */
+  title: string
   items: MealItem[]
   foodOf: (id: number) => Food | undefined
   /** 展開的那一列（一次只開一列）。 */
@@ -411,7 +413,10 @@ export default function MealSection(p: Props) {
   if (p.items.length === 0) return null
   return (
     <section className="meal-sect" aria-label="這一餐">
-      <h3 className="sect-lb sect-strong">這一餐</h3>
+      {/* 記一筆「先選好一個」：標題寫已加幾樣幾卡（還在估的那列沒有數字，只算樣數） */}
+      <h3 className="sect-lb sect-strong">
+        {p.title} <span className="num">· {p.items.length} 樣 {Math.round(p.items.reduce((a, it) => a + (itemTotals(it, p.foodOf)?.kcal ?? 0), 0))} 卡</span>
+      </h3>
       <ul className="meal-rows">
         {p.items.map((it) =>
           it.kind === 'lib' ? renderLib(it) : it.kind === 'draft' ? renderDraft(it) : (

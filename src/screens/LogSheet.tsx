@@ -5,6 +5,7 @@
    計算全在 src/lib（logFind、logMeal、estimate、portionMods），這裡只接線。 */
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type CompositionEvent } from 'react'
 import FoodFormFields from '@/components/FoodFormFields'
+import ModTokens from '@/components/ModTokens'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
 import { addStore, estimateFix, estimateMeal, listRecentIntake, listStores, RECENT_INTAKE_DAYS, scanLabel, type Food, type NewIntake, type RecentIntakeRow } from '@/lib/api'
 import { isPlannable, shiftDate, weekdayDate } from '@/lib/dates'
@@ -62,14 +63,15 @@ import {
 } from '@/lib/logMeal'
 import type { FoodCategory } from '@/lib/categories'
 import { comboKind, eatenAtMeal } from '@/lib/decideMeal'
-import { bestNeed, helpCandidates, mealCombos, otherMealAnchors, type Combo, type MealAnchor } from '@/lib/helpPick'
+import { bestNeed, daysBetween, helpCandidates, mealCombos, otherMealAnchors, type Combo, type MealAnchor } from '@/lib/helpPick'
+import { effectivePick, LAST_COMBO, OFTEN_COMBO, oftenCombo, preselect, vendorKeys } from '@/lib/logPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
-import { modTokens, normalizeMods, pickInGroup, sameInGroup, stripModWords, summaryOf, type Group } from '@/lib/portionMods'
+import { normalizeMods, pickInGroup, stripModWords } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
 import { foodStores, kindFoodIds, learnStoreKinds, searchKind, storeKinds, type StoreRow } from '@/lib/storeKind'
 import DecideMeal, { type DecidePage, type OffWhy } from './DecideMeal'
-import FindRow from './FindRow'
 import LogLibrary from './LogLibrary'
+import { PickCard, PickRow } from './LogPick'
 import MealSection, { type FixState } from './MealSection'
 import type { LogSheetProps } from './types'
 
@@ -141,6 +143,12 @@ export default function LogSheet(props: LogSheetProps) {
   const [decidePick, setDecidePick] = useState<string[]>([])
   /** 按「換一個」拿掉的那幾列：在吃什麼按「‹ 記一筆」不換了就放回去；挑了新的一組才丟掉。null＝不是從換一個進來的。 */
   const [swapped, setSwapped] = useState<MealItem[] | null>(null)
+  /** 自己點選的（列的 key 或整組），記著是在哪串字下點的：字換了、那一樣加進去了就回預選（spec「記一筆：先選好一個」）。 */
+  const [chosen, setChosen] = useState<{ q: string; id: string } | null>(null)
+  /** 頂端卡上改過份數、微調的那一樣：同一串字、同一樣才算數。 */
+  const [selEdit, setSelEdit] = useState<{ q: string; key: string; qty: number; qtyDraft: string; mods: string[] } | null>(null)
+  /** 搜尋結果「還有 N 筆」按開了（記著是哪一串字）。 */
+  const [moreFor, setMoreFor] = useState<string | null>(null)
 
   /* 開啟時重置整個 sheet 的本地狀態：每次打開都是一份新的 */
   useEffect(() => {
@@ -151,6 +159,9 @@ export default function LogSheet(props: LogSheetProps) {
     setDecidePage({ step: 'kinds' })
     setDecidePick([])
     setSwapped(null)
+    setChosen(null)
+    setSelEdit(null)
+    setMoreFor(null)
     setQuery('')
     setFilterQuery('')
     setItems([])
@@ -218,6 +229,8 @@ export default function LogSheet(props: LogSheetProps) {
     const a = document.activeElement
     if (!target || (a !== target && a instanceof HTMLInputElement && a.isConnected && a !== boxRef.current)) return
     target.focus({ preventScroll: true })
+    // 換上頂端卡的那一樣：卡可能捲在畫面外（從常吃下面點的）
+    if (sel === '.pick-card') target.scrollIntoView({ block: 'nearest' })
   })
 
   /* 浮現播完就清掉，從食品庫頁回來不重播 */
@@ -242,17 +255,6 @@ export default function LogSheet(props: LogSheetProps) {
     setErr(null)
     setItems((prev) => [...prev, ...next])
   }
-  const removeKey = (key: string) => setItems((prev) => prev.filter((i) => !(i.kind === 'lib' && i.key === key)))
-  /** 找東西的列：沒在這一餐＝加（make 才組那一樣，叫法、店家照當下的框），已經在＝拿掉。 */
-  const toggleRow = (key: string, make: () => LibItem) => (inMeal.has(key) ? removeKey(key) : add(make()))
-  /** 搜尋結果一樣東西一列：這一餐已經有這樣（不管從哪加的、記成哪家）就算加了，再按＝拿掉（使用者 2026-12-04）。
-   *  跟 removeItem 一樣收掉拿掉那幾列的展開與修正狀態（review） */
-  function removeFood(foodId: number) {
-    const ids = new Set(items.flatMap((i) => (i.kind === 'lib' && i.foodId === foodId ? [i.id] : [])))
-    setItems((prev) => prev.filter((x) => !ids.has(x.id)))
-    setOpenId((o) => (o !== null && ids.has(o) ? null : o))
-    setFixes((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.has(id))))
-  }
 
   function removeItem(id: string) {
     const i = items.findIndex((x) => x.id === id)
@@ -263,28 +265,23 @@ export default function LogSheet(props: LogSheetProps) {
     setFixes(({ [id]: _drop, ...rest }) => rest)
   }
 
-  function stepQty(id: string, dir: 1 | -1) {
-    patchItem(id, (i) => {
-      if (i.kind === 'est') return i
-      const qty = normalizeQty(i.qty + dir)
-      return { ...i, qty, qtyDraft: String(qty) }
-    })
+  /* 份數：這一餐的列與頂端卡共用 */
+  const qtyStepped = <T extends { qty: number; qtyDraft: string }>(i: T, dir: 1 | -1): T => {
+    const qty = normalizeQty(i.qty + dir)
+    return { ...i, qty, qtyDraft: String(qty) }
   }
   /* 打字途中不正規化（"1." 被改成 1 游標會跳走），能解析成正數就先更新小計；正規化留到 blur */
-  function typeQty(id: string, raw: string) {
-    patchItem(id, (i) => {
-      if (i.kind === 'est') return i
-      const n = parseTypedQty(raw)
-      return n === null ? { ...i, qtyDraft: raw } : { ...i, qty: n, qtyDraft: raw }
-    })
+  const qtyTyped = <T extends { qty: number; qtyDraft: string }>(i: T, raw: string): T => {
+    const n = parseTypedQty(raw)
+    return n === null ? { ...i, qtyDraft: raw } : { ...i, qty: n, qtyDraft: raw }
   }
-  function settleQty(id: string, raw: string) {
-    patchItem(id, (i) => {
-      if (i.kind === 'est') return i
-      const qty = normalizeQty(raw)
-      return { ...i, qty, qtyDraft: String(qty) }
-    })
+  const qtySettled = <T extends { qty: number; qtyDraft: string }>(i: T, raw: string): T => {
+    const qty = normalizeQty(raw)
+    return { ...i, qty, qtyDraft: String(qty) }
   }
+  const stepQty = (id: string, dir: 1 | -1) => patchItem(id, (i) => (i.kind === 'est' ? i : qtyStepped(i, dir)))
+  const typeQty = (id: string, raw: string) => patchItem(id, (i) => (i.kind === 'est' ? i : qtyTyped(i, raw)))
+  const settleQty = (id: string, raw: string) => patchItem(id, (i) => (i.kind === 'est' ? i : qtySettled(i, raw)))
   function setMods(id: string, mods: string[]) {
     patchItem(id, (i) => {
       if (i.kind !== 'lib') return i
@@ -407,7 +404,7 @@ export default function LogSheet(props: LogSheetProps) {
      中途失敗按重試：已經存好的不再存一次（DraftItem.saved），不會在食品庫留下重複的列。
      加入成功後才把叫法記成別名（背景，畫面上不出現）。 */
   async function submit() {
-    if (items.length === 0 || busy || !meal || addBlocked) return
+    if (allItems.length === 0 || busy || !meal || addBlocked) return
     setBusy(true)
     setErr(null)
     try {
@@ -415,11 +412,12 @@ export default function LogSheet(props: LogSheetProps) {
       const wants: { foodId: number; alias: string }[] = []
       /* 這次加入剛建的食物：同一次有兩樣同名的估算，第二樣要看得到第一樣、不另建（App 的 foods 這時還沒更新） */
       const created: Food[] = []
-      for (const it of items) {
+      // 已加的＋頂端卡選的那一樣（或整組）一起寫
+      for (const it of allItems) {
         if (it.kind === 'lib') {
           const f = libById.get(it.foodId)
           // 食品庫那一筆不見了（別的裝置刪掉）：不能靜靜少記一樣，講出來讓人拿掉
-          if (!f) throw new Error(`「${it.name ?? '有一樣'}」已經不在食品庫，拿掉它再加入`)
+          if (!f) throw new Error(`「${it.name ?? '有一樣'}」已經不在食品庫，拿掉它再記下`)
           rows.push(libIntake(it, f, meal, dayData.date))
           if (it.alias) wants.push({ foodId: it.foodId, alias: it.alias })
         } else if (it.kind === 'draft') {
@@ -454,7 +452,7 @@ export default function LogSheet(props: LogSheetProps) {
       /* 店類也是背景學的（段 2 甲）：框裡打的店名還沒有店類時，從這次記在那家的餐點、飲料推；stores 讀不到就不學。
          近 60 天紀錄沒讀到也不學：「它其他已知的店」少看一家就可能寫錯，而寫了的列不會被覆蓋 */
       if (storeRows && histState === 'done') {
-        const picks = items.flatMap((it) => {
+        const picks = allItems.flatMap((it) => {
           const f = it.kind === 'lib' ? libById.get(it.foodId) : undefined
           return it.kind === 'lib' && f ? [{ vendor: it.vendor, food: f }] : []
         })
@@ -586,18 +584,21 @@ export default function LogSheet(props: LogSheetProps) {
   const plannable = isPlannable(dayData.date)
   const eaten = sumIntake(dayData.rows ?? [])
   const loggedMeals = new Set((dayData.rows ?? []).map((r) => r.meal))
-  const totals = items.reduce(
-    (t, it) => {
-      const x = itemTotals(it, foodOf)
-      return x ? { n: t.n + 1, kcal: t.kcal + x.kcal, protein: t.protein + x.protein, fat: t.fat + x.fat, carb: t.carb + x.carb } : t
-    },
-    { n: 0, kcal: 0, protein: 0, fat: 0, carb: 0 },
-  )
+  const sumItems = (list: readonly MealItem[]) =>
+    list.reduce(
+      (t, it) => {
+        const x = itemTotals(it, foodOf)
+        return x ? { n: t.n + 1, kcal: t.kcal + x.kcal, protein: t.protein + x.protein, fat: t.fat + x.fat, carb: t.carb + x.carb } : t
+      },
+      { n: 0, kcal: 0, protein: 0, fat: 0, carb: 0 },
+    )
+  /** 已加的（不含頂端卡選的）：吃什麼的「還能吃」、找東西的列的超標基準看它。 */
+  const cartTotals = sumItems(items)
   const addOn = (t: IntakeTotals): IntakeTotals => ({ kcal: eaten.kcal + t.kcal, protein: eaten.protein + t.protein, fat: eaten.fat + t.fat, carb: eaten.carb + t.carb })
-  const combined = addOn(totals)
-  /** 找東西的列：加進去會超標多少（逐筆超標預警，v2.10；基準含這一餐已經加的）。 */
+  const cartCombined = addOn(cartTotals)
+  /** 找東西的列：換上它會超標多少（逐筆超標預警，v2.10；基準含這一餐已經加的，不含頂端卡——列是「換成這個」）。 */
   const overOf = (u: { kcal: number; fat: number; carb: number }) => {
-    const o = rowOverage(combined, u.kcal, u.fat, u.carb, targets)
+    const o = rowOverage(cartCombined, u.kcal, u.fat, u.carb, targets)
     const delta = formatOverDelta(o)
     return o.kcal > 0 || delta ? { delta, aria: formatOverAria(o) } : null
   }
@@ -615,28 +616,6 @@ export default function LogSheet(props: LogSheetProps) {
   /* ── 找東西的列 ── */
 
   const label = meal ? mealLabel(meal) : ''
-  const lastText = (r: RecordRow) => {
-    const parts = [r.qty !== 1 ? `×${r.qty}` : '', r.mods.length ? summaryOf(r.mods, r.food) : ''].filter(Boolean)
-    return parts.length ? ` · 上次 ${parts.join(' ')}` : ''
-  }
-  const recordRow = (r: RecordRow, sub: string) => {
-    const u = unitOf(r)
-    const name = r.name ?? r.food.name
-    return (
-      <FindRow
-        key={r.key}
-        rowKey={r.key}
-        name={name}
-        vendor={r.vendor ?? r.food.vendor}
-        sub={sub}
-        kcal={u.kcal}
-        added={inMeal.has(r.key)}
-        over={overOf(u)}
-        onToggle={() => toggleRow(r.key, () => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))}
-      />
-    )
-  }
-
   /* 跟框無關的（常吃、整組、每一樣最近一次）：紀錄、食品庫、餐別一變才重算 */
   const freq = useMemo(() => (meal ? frequentRows(hist, meal, (id) => libById.get(id)) : []), [hist, libById, meal])
   const combo = useMemo(() => (meal ? lastCombo(hist, meal, dayData.date, (id) => libById.get(id)) : null), [hist, libById, meal, dayData.date])
@@ -676,98 +655,14 @@ export default function LogSheet(props: LogSheetProps) {
       const prev = last.get(it.key) ?? last.get(pickKey(h.food, null, null))
       const kept = clear.reduce((acc, g) => pickInGroup(acc, g, null, h.food), prev?.mods ?? [])
       const mods = normalizeMods([...kept, ...it.mods], h.food)
-      /* 小字：打的條件（「去皮」「無糖」）跟照上次帶過來的其餘幾組分開寫（「去皮 · 上次 半飯」）；沒打照舊寫上次的 */
-      const tokens = modTokens(mods, h.food)
-      const typedGroup = (g: Group) => clear.includes(g) || !sameInGroup(it.mods, [], g)
-      const typedText = tokens.filter((t) => typedGroup(t.group)).map((t) => t.label).join('・')
-      const keptText = tokens.filter((t) => !typedGroup(t.group) && t.codes.length > 0).map((t) => t.label).join('・')
-      const was = typedText
-        ? ` · ${typedText}${keptText ? ` · 上次 ${keptText}` : ''}`
-        : prev?.mods.length ? ` · 上次 ${summaryOf(prev.mods, h.food)}` : ''
-      return { h, was, item: { ...it, mods } }
+      // 條件不再寫成列上小字（v2.188：列只放品名＋店家或熱量），選上頂端卡後看微調那一句
+      return { h, item: { ...it, mods } }
     })
   }, [bq, hist, libById, sortedFoods, last, oldNames, storeRows, storesOf])
 
-  let listBody
-  if (!bq || !found) {
-    const comboLeft = combo ? combo.rows.filter((r) => !inMeal.has(r.key)) : []
-    const comboTotal = combo ? combo.rows.map(unitOf).reduce((a, u) => ({ kcal: a.kcal + u.kcal, protein: a.protein + u.protein, fat: a.fat + u.fat, carb: a.carb + u.carb }), { kcal: 0, protein: 0, fat: 0, carb: 0 }) : null
-    listBody = (
-      <section aria-label={`${label}常吃`}>
-        <h3 className="sect-lb">{label}常吃</h3>
-        {freq.length === 0 && !combo ? (
-          <p className="find-empty">{foods.length === 0 ? '食品庫還是空的。在上面打品名找、或用「食品庫」新增第一筆。' : `還沒有${label}的紀錄。在上面打品名或店家找。`}</p>
-        ) : (
-          <ul className="find-list">
-            {/* 整組＝上一個同類日的這一餐；只加這一餐還沒有的那幾樣，都有了就收掉（收掉時焦點接到剛加的第一列） */}
-            {combo && comboTotal && comboLeft.length > 0 && (
-              <FindRow
-                rowKey="combo"
-                lead="整組"
-                name={`上次${label}：${combo.rows.map((r) => r.name ?? r.food.name).join('、')}`}
-                sub={`${weekdayDate(combo.date)} · 蛋白 ${Math.round(comboTotal.protein)}g`}
-                kcal={comboTotal.kcal}
-                added={false}
-                over={overOf(comboTotal)}
-                onToggle={() => {
-                  const added = comboLeft.map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))
-                  add(...added)
-                  focusLater(headOf(added[0].id))
-                }}
-              />
-            )}
-            {freq.map((r) => recordRow(r, `蛋白 ${Math.round(unitOf(r).protein)}g${lastText(r)}`))}
-          </ul>
-        )}
-      </section>
-    )
-  } else {
-    listBody = (
-      <section aria-label="搜尋結果">
-        {found.length > 0 && (
-          <ul className="find-list">
-            {found.map(({ h, was, item }) => {
-              const u = unitOf({ food: h.food, mods: item.mods, qty: 1 })
-              // 靠叫法（含舊紀錄的品名）對到的：列上照樣是食物本身的名字，小字補「也叫 X」
-              const aka = h.aka ? ` · 也叫 ${h.aka}` : ''
-              // 已加：打了店名只看記成那家的這一樣（別家的同一樣不算、不拿掉）；沒打店名＝這一餐有這樣食物就算（使用者 2026-12-04）
-              const added = bq.store ? inMeal.has(item.key) : inMealFoods.has(h.food.id)
-              return (
-                <FindRow
-                  key={item.key}
-                  rowKey={item.key}
-                  name={h.food.name}
-                  hits={h.hits}
-                  vendor={bq.store ? (h.atStore ? bq.store : null) : h.food.vendor}
-                  sub={`蛋白 ${Math.round(u.protein)}g${was}${aka}`}
-                  kcal={u.kcal}
-                  added={added}
-                  over={overOf(u)}
-                  onToggle={() => (bq.store ? toggleRow(item.key, () => ({ ...item, id: newItemId() })) : added ? removeFood(h.food.id) : add({ ...item, id: newItemId() }))}
-                />
-              )
-            })}
-          </ul>
-        )}
-        {/* 永遠在最下面：送的是去掉店名的那段（spec AC 5）；按了才叫。整串只是店名時不出（「用 AI 估『全家』」沒有意義） */}
-        {!bq.storeOnly && (
-          <div className="ai-card">
-            <p>食品庫沒有你吃的那個？</p>
-            <button className="ai-card-btn" type="button" disabled={busy} onClick={() => estimate(bq)}>
-              用 AI 估「{aiText(bq)}」
-            </button>
-          </div>
-        )}
-      </section>
-    )
-  }
-
-  /* 搭配卡（spec 情境一）：這一餐有正餐類、還沒有飲料時，跟這一餐一起吃過、放得進今天剩下額度的飲料點心 */
-  const libFoods = items.flatMap((i) => (i.kind === 'lib' ? [libById.get(i.foodId)] : [])).filter((f): f is Food => !!f)
   /* 最剛好的兩個門檻：跟今日頁晚餐建議同一支（helpPick.bestNeed），兩邊的第一名才會是同一組 */
-  const need = bestNeed(targets, eaten, totals, weightKg)
+  const need = bestNeed(targets, eaten, cartTotals, weightKg)
   const room = need.room
-  const pairs = wantsPair(libFoods.map((f) => f.category)) ? pairCandidates(hist, new Set(libFoods.map((f) => f.id)), foodOf, { exclude: inMeal, room }) : []
 
   /* 吃什麼（spec「決定吃什麼」）：候選是這一餐吃過的整餐，拿掉這一餐已經有的食物再算（只看真的會加進去的） */
   const pastCombos = useMemo(() => (meal ? mealCombos(hist, meal, dayData.date, (id) => libById.get(id)) : []), [hist, libById, meal, dayData.date])
@@ -795,10 +690,240 @@ export default function LogSheet(props: LogSheetProps) {
   /** 記一筆頂端「從吃什麼挑的」：挑來的那幾列還有一列在這一餐才出。 */
   const fromDecide = decidePick.some((id) => items.some((i) => i.id === id))
 
+  /* ── 先選好一個（spec「記一筆：先選好一個」）：清單上面一張卡放選好的那一樣，猜對直接記下；多樣按「再加一樣」 ── */
+
+  const q = deferredQuery
+  /** 選擇記在哪個「框的解讀」下：字，加上按掉的店名（「不是店名」不改字、只改解讀，review L2）。 */
+  const pickQ = `${deferredQuery}\u0000${notStore ?? ''}`
+  const boxEmpty = !bq || !found
+  /* 框空著時「已加」比食物不比 key：常吃、整組照舊紀錄帶了品名店家，key 跟從搜尋、食品庫加的同一樣不同，比 key 會重複記（review M1；搜尋沒打店名、吃什麼也比食物） */
+  const comboLeft = combo ? combo.rows.filter((r) => !inMealFoods.has(r.food.id)) : []
+  const often = useMemo(() => oftenCombo(pastCombos, combo ? combo.rows.map((r) => r.food.id) : null), [pastCombos, combo])
+  const oftenLeft = often ? often.rows.filter((r) => !inMealFoods.has(r.food.id)) : []
+  /** 卡上與清單的一樣：id 固定（`pick-…`），卡上的微調才不會每畫一次就換一組元素；加進去時才換成新的 id。 */
+  const cands = !bq || !found
+    ? freq.map((r) => ({
+        key: r.key,
+        added: inMealFoods.has(r.food.id),
+        item: { ...libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }), id: `pick-${r.key}` },
+        food: r.food,
+        name: r.name ?? r.food.name,
+        vendor: r.vendor ?? r.food.vendor,
+        hits: undefined as readonly number[] | undefined,
+        aka: null as string | null,
+        date: r.date,
+      }))
+    : found.map(({ h, item }) => ({
+        key: item.key,
+        // 已加：沒打店名＝這一餐有這樣就算；打了店名只看記成那家的（spec「搜尋」已加那條）
+        added: bq.store ? inMeal.has(item.key) : inMealFoods.has(h.food.id),
+        item: { ...item, id: `pick-${item.key}` },
+        food: h.food as MealFood,
+        name: h.food.name,
+        vendor: bq.store ? (h.atStore ? bq.store : null) : h.food.vendor,
+        hits: h.hits as readonly number[] | undefined,
+        aka: h.aka ?? null,
+        date: (last.get(item.key) ?? last.get(pickKey(h.food, null, null)))?.date ?? null,
+      }))
+  const autoPick = preselect({ boxEmpty, cartEmpty: items.length === 0, rows: cands, hasLastCombo: comboLeft.length > 0 })
+  const pickable = (id: string) =>
+    id === LAST_COMBO ? boxEmpty && comboLeft.length > 0 : id === OFTEN_COMBO ? boxEmpty && oftenLeft.length > 0 : cands.some((c) => c.key === id && !c.added)
+  const selId = effectivePick(chosen && chosen.q === pickQ ? chosen.id : null, autoPick, pickable)
+  const selCand = selId === null ? undefined : cands.find((c) => c.key === selId)
+  /* 卡上改過的只疊份數與微調，其餘（叫法、店家、打的條件）照現在的解讀（review L2） */
+  const selItem = selCand
+    ? selEdit && selEdit.q === pickQ && selEdit.key === selCand.key
+      ? { ...selCand.item, qty: selEdit.qty, qtyDraft: selEdit.qtyDraft, mods: selEdit.mods }
+      : selCand.item
+    : null
+  const comboItems = (rows: readonly RecordRow[]) => rows.map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))
+  const selItems: LibItem[] = selItem ? [selItem] : selId === LAST_COMBO ? comboItems(comboLeft) : selId === OFTEN_COMBO ? comboItems(oftenLeft) : []
+  /** 框裡的字還沒反映到清單（注音組字中、清單晚一拍）：卡上的還是舊的那樣，這時不能記下、不能再加一樣（review Q1） */
+  const typing = query !== deferredQuery
+  /** 記下的是這些：已加的＋頂端卡選的。 */
+  const allItems: MealItem[] = [...items, ...selItems]
+  const totals = sumItems(allItems)
+  const combined = addOn(totals)
+
+  /** 點一列：換上頂端卡（原本卡上那樣回清單原位）；焦點接到卡上，按的那列跟著不見了。 */
+  function pick(id: string) {
+    setChosen({ q: pickQ, id })
+    focusLater('.pick-card')
+  }
+  /** 釘住卡上現在那一樣：動過卡（改份數、微調）或加了搭配卡之後，預選規則變了也不換掉它（review H1、M2）。 */
+  const pinSel = () => {
+    if (selId !== null) setChosen({ q: pickQ, id: selId })
+  }
+  const editSel = (fn: (i: LibItem) => LibItem) => {
+    if (!selItem) return
+    const next = fn(selItem)
+    setSelEdit({ q: pickQ, key: selItem.key, qty: next.qty, qtyDraft: next.qtyDraft, mods: next.mods })
+    pinSel()
+  }
+  /** 「再加一樣」：選的那樣（或整組）放進已加，框清空、焦點回框，接著找下一樣。 */
+  function addMore() {
+    if (busy || selItems.length === 0) return
+    const moved = selItems.map((i) => ({ ...i, id: newItemId() }))
+    add(...moved)
+    setChosen(null)
+    setSelEdit(null)
+    setMoreFor(null)
+    setQuery('')
+    setFilterQuery('')
+    setNotStore(null)
+    setSaid(`已加${moved.map((i) => i.name ?? foodOf(i.foodId)?.name ?? '').join('、')}，可以找下一樣`)
+    boxRef.current?.focus({ preventScroll: true })
+    toTop()
+  }
+
+  const ago = (date: string | null) => {
+    if (!date) return null
+    const d = daysBetween(date, dayData.date)
+    return d <= 0 ? '今天吃過' : `上次 ${d} 天前`
+  }
+  const comboTotal = (rows: readonly RecordRow[]) =>
+    rows.reduce((a, r) => {
+      const u = unitOf(r)
+      return { kcal: a.kcal + u.kcal, protein: a.protein + u.protein, fat: a.fat + u.fat, carb: a.carb + u.carb }
+    }, { kcal: 0, protein: 0, fat: 0, carb: 0 })
+  const comboNames = (rows: readonly RecordRow[]) => rows.map((r) => r.name ?? r.food.name).join('、')
+
+  let card = null
+  if (selCand && selItem) {
+    const u = unitOf({ food: selCand.food, mods: selItem.mods, qty: selItem.qty })
+    const base = unitOf({ food: selCand.food, mods: selCand.item.mods, qty: selCand.item.qty })
+    card = (
+      <PickCard
+        why={selId === autoPick ? (boxEmpty ? `${label}最常吃` : '最可能') : '你選的'}
+        whyRest={ago(selCand.date)}
+        name={selCand.name}
+        hits={selCand.hits}
+        vendor={selCand.vendor}
+        aka={selCand.aka}
+        kcal={u.kcal}
+        delta={u.kcal - base.kcal}
+        over={!!overOf(u)}
+      >
+        <ModTokens
+          key={selCand.key}
+          rowId="pick"
+          target={selCand.food}
+          mods={selItem.mods}
+          showMods
+          aiMods={null}
+          qty={selItem.qty}
+          qtyDraft={selItem.qtyDraft}
+          name={selCand.name}
+          disabled={busy}
+          qtyDisabled={busy}
+          onMods={(m) => editSel((i) => ({ ...i, mods: normalizeMods(m, selCand.food) }))}
+          onQtyStep={(dir) => editSel((i) => qtyStepped(i, dir))}
+          onQtyInput={(raw) => editSel((i) => qtyTyped(i, raw))}
+          onQtyBlur={(raw) => editSel((i) => qtySettled(i, raw))}
+        />
+      </PickCard>
+    )
+  } else if (selId === LAST_COMBO && combo) {
+    const t = comboTotal(comboLeft)
+    card = <PickCard why={`照上次${label}`} whyRest={weekdayDate(combo.date)} name={comboNames(comboLeft)} kcal={t.kcal} over={!!overOf(t)} />
+  } else if (selId === OFTEN_COMBO && often) {
+    const t = comboTotal(oftenLeft)
+    card = <PickCard why={`${label}常吃組合`} whyRest={`吃過 ${often.count} 次`} name={comboNames(oftenLeft)} kcal={t.kcal} over={!!overOf(t)} />
+  }
+
+  const others = cands.filter((c) => c.key !== selId)
+  const showVendor = vendorKeys(cands)
+  const pickRow = (c: (typeof cands)[number]) => {
+    const u = unitOf({ food: c.food, mods: c.item.mods, qty: c.item.qty })
+    return (
+      <PickRow
+        key={c.key}
+        rowKey={c.key}
+        name={c.name}
+        hits={c.hits}
+        vendor={showVendor.has(c.key) ? c.vendor : null}
+        aka={c.aka}
+        kcal={u.kcal}
+        over={!!overOf(u)}
+        added={c.added}
+        disabled={busy}
+        onPick={() => pick(c.key)}
+      />
+    )
+  }
+
+  let listBody
+  if (!bq || !found) {
+    const comboRow = (id: string, name: string, sub: string, rows: readonly RecordRow[]) => {
+      const t = comboTotal(rows)
+      return <PickRow key={id} rowKey={id} lead="整組" name={name} sub={sub} kcal={t.kcal} over={!!overOf(t)} added={false} disabled={busy} onPick={() => pick(id)} />
+    }
+    const showLast = combo && comboLeft.length > 0 && selId !== LAST_COMBO
+    const showOften = often && oftenLeft.length > 0 && selId !== OFTEN_COMBO
+    listBody = (
+      <>
+        {card}
+        {(showLast || showOften) && (
+          <ul className="find-list">
+            {/* 整組只加這一餐還沒有的那幾樣，都有了就不出 */}
+            {showLast && comboRow(LAST_COMBO, `上次${label}：${comboNames(comboLeft)}`, weekdayDate(combo.date), comboLeft)}
+            {showOften && comboRow(OFTEN_COMBO, `${label}常吃組合：${comboNames(oftenLeft)}`, `吃過 ${often.count} 次`, oftenLeft)}
+          </ul>
+        )}
+        <section aria-label={`${label}常吃`}>
+          <h3 className="sect-lb">{label}常吃</h3>
+          {freq.length === 0 && !combo ? (
+            <p className="find-empty">{foods.length === 0 ? '食品庫還是空的。在上面打品名找、或用「食品庫」新增第一筆。' : `還沒有${label}的紀錄。在上面打品名或店家找。`}</p>
+          ) : (
+            others.length > 0 && <ul className="find-list">{others.map(pickRow)}</ul>
+          )}
+        </section>
+      </>
+    )
+  } else {
+    const shown = moreFor === pickQ ? others : others.slice(0, 2)
+    listBody = (
+      <section aria-label="搜尋結果">
+        {found.length === 0 && <p className="find-empty">沒有「{q.trim()}」</p>}
+        {card}
+        {shown.length > 0 && <ul className="find-list">{shown.map(pickRow)}</ul>}
+        {shown.length < others.length && (
+          <button
+            className="pick-more"
+            type="button"
+            onClick={() => {
+              setMoreFor(pickQ)
+              // 這顆按了就卸載：焦點接到剛展開的第一筆
+              focusLater(`.pick-row[data-key="${CSS.escape(others[shown.length].key)}"]`)
+            }}
+          >
+            還有 {others.length - shown.length} 筆
+          </button>
+        )}
+        {/* 永遠在最下面：送的是去掉店名的那段（spec AC 5）；按了才叫。整串只是店名時不出（「用 AI 估『全家』」沒有意義） */}
+        {!bq.storeOnly && (
+          <div className="ai-card">
+            <p>食品庫沒有你吃的那個？</p>
+            <button className="ai-card-btn" type="button" disabled={busy} onClick={() => estimate(bq)}>
+              用 AI 估「{aiText(bq)}」
+            </button>
+          </div>
+        )}
+      </section>
+    )
+  }
+
+  /* 搭配卡（spec 情境一）：這一餐（含頂端卡選的那樣）有正餐類、還沒有飲料時，跟這一餐一起吃過、放得進今天剩下額度的飲料點心；點了直接進已加 */
+  const libFoods = allItems.flatMap((i) => (i.kind === 'lib' ? [libById.get(i.foodId)] : [])).filter((f): f is Food => !!f)
+  const pairRoom = bestNeed(targets, eaten, totals, weightKg).room
+  const pairs = wantsPair(libFoods.map((f) => f.category))
+    ? pairCandidates(hist, new Set(libFoods.map((f) => f.id)), foodOf, { exclude: new Set([...inMeal, ...selItems.map((i) => i.key)]), room: pairRoom })
+    : []
+
   /* ── 底部確認列 ── */
 
   const waitingN = unsettled(items)
-  const reason = waitingN > 0 ? `還有 ${waitingN} 樣沒估好` : fixBusy ? '正在跟 AI 說，好了才能加入' : !meal ? '先選是哪一餐' : null
+  const reason = waitingN > 0 ? `還有 ${waitingN} 樣沒估好` : fixBusy ? '正在跟 AI 說，好了才能記下' : !meal ? '先選是哪一餐' : null
   function renderPickBar() {
     const t = totals
     const right = pickBarRight(plannable, eaten.kcal, targets.kcal, t.kcal)
@@ -844,9 +969,21 @@ export default function LogSheet(props: LogSheetProps) {
             <span className="add">(+{Math.round(t.carb)})</span>
           </span>
         </div>
-        <button className="pick-bar-btn" type="button" disabled={busy || addBlocked} onClick={() => void submit()}>
-          {busy ? '加入中…' : err ? '重試' : '加入'}
-        </button>
+        <div className="pick-btns">
+          {/* 「再加一樣」只在頂端卡有選的時候出：沒選的時候記下的就是已加的那幾樣 */}
+          {selItems.length > 0 && (
+            <button className="pick-more-btn" type="button" disabled={busy || typing} onClick={addMore}>
+              再加一樣
+            </button>
+          )}
+          <button className="pick-bar-btn" type="button" disabled={busy || addBlocked || typing} onClick={() => void submit()}>
+            {busy ? '記下中…' : err ? '重試' : (
+              <>
+                記下{label} · <span className="num">{Math.round(t.kcal)}</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
     )
   }
@@ -882,6 +1019,9 @@ export default function LogSheet(props: LogSheetProps) {
                     setMeal(m.key)
                     // 換了餐，「換一個」回吃什麼時從格子開始（剛才那一類是上一餐的）
                     setDecidePage({ step: 'kinds' })
+                    // 頂端卡回到這一餐的預選
+                    setChosen(null)
+                    setSelEdit(null)
                   }}
                 >
                   {loggedMeals.has(m.key) && (
@@ -1005,6 +1145,7 @@ export default function LogSheet(props: LogSheetProps) {
 
             <MealSection
               meal={meal ?? 'dinner'}
+              title={meal ? `${label}已加` : '這一餐'}
               items={items}
               foodOf={foodOf}
               openId={openId}
@@ -1032,7 +1173,7 @@ export default function LogSheet(props: LogSheetProps) {
               <div className="pair-card" role="group" aria-label="要不要來杯飲料、點心？">
                 <p className="pair-head">
                   <span>要不要來杯飲料、點心？</span>
-                  <span className="pair-room">還剩 {room} 卡</span>
+                  <span className="pair-room">還剩 {pairRoom} 卡</span>
                 </p>
                 <div className="pair-chips">
                   {pairs.map((r) => {
@@ -1045,7 +1186,11 @@ export default function LogSheet(props: LogSheetProps) {
                         className="pair-chip"
                         type="button"
                         aria-label={`加${name}${vendor ? `，${vendor}` : ''}，${k} 大卡`}
-                        onClick={() => add(libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))}
+                        onClick={() => {
+                          // 搭配卡是因為卡上那樣才出的：加了飲料（已加不再是空的）卡上那樣不能因此被預選規則換掉（review H1）
+                          pinSel()
+                          add(libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))
+                        }}
                       >
                         <span aria-hidden="true">
                           {name}
@@ -1065,7 +1210,7 @@ export default function LogSheet(props: LogSheetProps) {
             {listBody}
           </div>
 
-          {items.length > 0 && renderPickBar()}
+          {allItems.length > 0 && renderPickBar()}
         </>
       )}
 
@@ -1095,7 +1240,7 @@ export default function LogSheet(props: LogSheetProps) {
             setDecidePage({ step: 'kinds' })
           }}
           room={room}
-          proteinLeft={Math.round(targets.protein - eaten.protein - totals.protein)}
+          proteinLeft={Math.round(targets.protein - eaten.protein - cartTotals.protein)}
           proteinNeed={need.protein}
           past={pastCombos}
           usable={combos}

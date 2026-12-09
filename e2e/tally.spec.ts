@@ -18,7 +18,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { mkdir, rm } from 'node:fs/promises'
 import {
-  check, closeFirstRow, deleteViaTap, grabPoint, leg, must, mustText, numFrom, openApp, prevDay, slowDrag,
+  check, closeFirstRow, deleteViaTap, grabPoint, leg, must, mustText, numFrom, openApp, prevDay, resultNames, slowDrag,
 } from './harness'
 
 const SHOTS_DIR = 'e2e/shots'
@@ -155,17 +155,20 @@ test('Tally UI 回歸', async ({ page }) => {
       await q.evaluate((el) => el === document.activeElement),
       '打完字後搜尋框失去焦點',
     )
-    const rowCount = await page.locator('.find-row').count()
+    // 先選好一個：第一名在頂端卡、其餘在列，兩邊都算結果
+    const rowCount = await resultNames(page.locator('[data-screen="log-sheet"]')).count()
     check(rowCount >= 2, `搜尋「雞胸」預期至少 2 筆結果，實際 ${rowCount}`)
     await must(page, '.ai-card-btn', '「用 AI 估」（有輸入就該常駐搜尋結果最下面，v2.167）')
   })
 
   await step('選食物 — 確認列長出來、數字對', async () => {
-    await page.locator('.find-row').first().click()
+    // 先選好一個：第一名已預選在頂端卡，按「再加一樣」放進這一餐（份量在這一餐那一列調）
+    await page.locator('.pick-card').waitFor({ timeout: 2000 })
+    await page.locator('.pick-more-btn').click()
     await page.waitForSelector('.pick-bar', { timeout: 2000 })
     await must(page, '.pick-bar .sub', '確認列小計')
     await must(page, '.pick-bar .remain', '確認列剩餘')
-    await must(page, '.pick-bar-btn', '加入鈕')
+    await must(page, '.pick-bar-btn', '記下鈕')
     await mustText(page, '.pick-bar .sub', '1 樣', '小計樣數')
     check((await page.locator('.meal-rows > li').count()) === 1, '選的那一樣沒出現在「這一餐」')
   })

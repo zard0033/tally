@@ -7,7 +7,7 @@
    （FIX 的 75.95 kg 算出來 1693，比 AC 1 的打平 1673 還高，會被下限頂住）。 */
 import { test, expect, type Page } from '@playwright/test'
 import { FIX } from './fixtures'
-import { currentIso, gotoDate, openAppAt } from './harness'
+import { commitBtn, currentIso, gotoDate, openAppAt, pickFood } from './harness'
 
 const BMR = 1583.75
 const k = (eaten_on: string, meal: string, kcal: number) => ({ eaten_on, qty: 1, kcal, meal })
@@ -245,8 +245,8 @@ const persistFix = () => {
 const addBanana = async (page: Page) => {
   const sheet = page.locator('[data-screen="log-sheet"]')
   await sheet.getByLabel('找食物').fill('香蕉')
-  await sheet.locator('.find-row', { hasText: '香蕉' }).click()
-  await sheet.locator('.pick-bar-btn').click()
+  await pickFood(sheet, '香蕉')
+  await commitBtn(sheet).click()
   await expect(sheet).toHaveCount(0)
 }
 

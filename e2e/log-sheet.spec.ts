@@ -2,7 +2,7 @@
    時間釘在 2026-11-25（週三）：整組「上一個同類日」要找得到 11/24（週二）那一組。
    read-label 由 stub 的 __estimate 控制（預設 null＝502）；寫入看 __writes。各條都自己開 app、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { openAppAt } from './harness'
+import { addFood, cardName, commitBtn, openAppAt, pickFood, pickHit, pickRow, resultNames } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -51,9 +51,12 @@ const NO_WINTER = { ...FIXTURE, foods: FOODS.filter((f) => f.id !== 21) } as unk
 const sheet = (page: Page) => page.locator('[data-screen="log-sheet"]')
 const box = (page: Page) => sheet(page).getByLabel('找食物')
 const meal = (page: Page) => sheet(page).locator('.meal-rows > li')
-/** 找東西的列（不含整組那一列：它的名字裡有其他列的品名） */
-const findRow = (page: Page, name: string | RegExp) => sheet(page).locator('.find-row:not([data-key="combo"])', { hasText: name })
-const addBtn = (page: Page) => sheet(page).locator('.pick-bar-btn')
+/** 搜尋結果裡的那一樣（頂端卡或列，「先選好一個」） */
+const hit = (page: Page, name: string | RegExp) => pickHit(sheet(page), name)
+const card = (page: Page) => sheet(page).locator('.pick-card')
+/** 食品庫頁的列（那一頁照舊是 ＋／✓ 開關） */
+const libRow = (page: Page, name: string | RegExp) => sheet(page).locator('.find-row', { hasText: name })
+const addBtn = (page: Page) => commitBtn(sheet(page))
 const aiBtn = (page: Page) => sheet(page).locator('.ai-card-btn')
 const writes = (page: Page, table: string, method = 'POST') =>
   page.evaluate(([t, m]) => (window as unknown as StubWindow).__writes.filter((w) => w.table === t && w.method === m).map((w) => w.body), [table, method] as const)
@@ -86,73 +89,99 @@ async function reopen(page: Page) {
   await sheet(page).locator('.chip', { hasText: '晚餐' }).click()
 }
 
-test('剛打開：餐別、框、工具列；框空著是「晚餐常吃」，第一列是整組，＋一下整組加進這一餐、它就收掉（AC 1）', async ({ page }) => {
+test('剛打開：餐別、框、工具列；框空著是「晚餐常吃」，頂端卡預選上次整組，再加一樣整組進這一餐、它就收掉（AC 1）', async ({ page }) => {
   await open(page)
   await expect(box(page)).toHaveAttribute('placeholder', '找食物：打品名或店家')
   await expect(sheet(page).locator('.log-tool')).toHaveText(['食品庫', '只記熱量'])
   await expect(sheet(page).locator('h3.sect-lb').first()).toHaveText('晚餐常吃')
-  const first = sheet(page).locator('.find-list .find-row').first()
-  await expect(first).toContainText('整組')
-  await expect(first).toContainText('上次晚餐：雞胸餐盒、無糖豆漿')
-  await expect(first).toContainText('週二 11/24')
+  // 框空著、這一餐還沒東西：上次整組在頂端卡（先選好一個），不另列一列
+  await expect(card(page).locator('.pc-why')).toHaveText('照上次晚餐 · 週二 11/24')
+  await expect(cardName(sheet(page), '雞胸餐盒、無糖豆漿')).toHaveCount(1)
+  await expect(sheet(page).locator('.find-row[data-key="combo:last"]')).toHaveCount(0)
   // 拿掉的：已選膠囊列、剛加的、別的餐勾的、建議段、全部食物分組、新店卡、新增「X」列、存進食品庫方格
   for (const t of ['剛加的', '別的餐勾的', '建議', '全部食物', '通用（說不出哪家）', '存進食品庫']) await expect(sheet(page).getByText(t, { exact: true })).toHaveCount(0)
   await expect(sheet(page).locator('.pick-pin, .shop-card, .add-food-row, .grp-more, .sect-suggest')).toHaveCount(0)
-  await first.click()
+  await sheet(page).locator('.pick-more-btn').click()
   await expect(meal(page)).toHaveCount(2)
   await expect(meal(page).locator('.mr-nm')).toHaveText([/雞胸餐盒/, /無糖豆漿/])
   await expect(sheet(page).locator('.find-row', { hasText: '整組' })).toHaveCount(0)
+  await expect(card(page)).toHaveCount(0)
   await addBtn(page).click()
   const rows = await intakeRows(page)
   expect(rows.map((r) => [r.food_id, r.meal])).toEqual([[11, 'dinner'], [15, 'dinner']])
 })
 
-test('常吃的 ＋ 按了變 ✓、那一樣出現在這一餐；再按一次 ✓ 從這一餐拿掉（AC 2）', async ({ page }) => {
+test('常吃的列點了換上頂端卡（你選的）、原本卡上的整組回清單；再加一樣進這一餐、列寫「已加」不能點；拿掉要在這一餐那列（AC 2，先選好一個）', async ({ page }) => {
   await open(page)
-  const banana = findRow(page, '香蕉')
-  await expect(banana).toHaveAttribute('aria-pressed', 'false')
+  const banana = pickRow(sheet(page), '香蕉')
+  await expect(banana).not.toHaveAttribute('aria-pressed')
   await banana.click()
-  await expect(banana).toHaveAttribute('aria-pressed', 'true')
+  await expect(cardName(sheet(page), '香蕉')).toHaveCount(1)
+  await expect(card(page).locator('.pc-why b')).toHaveText('你選的')
+  await expect(banana).toHaveCount(0)
+  await expect(sheet(page).locator('.find-row[data-key="combo:last"]')).toContainText('上次晚餐：雞胸餐盒、無糖豆漿')
+  await expect(sheet(page).locator('.meal-sect')).toHaveCount(0)
+  await sheet(page).locator('.pick-more-btn').click()
   await expect(meal(page)).toHaveCount(1)
   await expect(meal(page).first()).toContainText('香蕉')
-  await banana.click()
-  await expect(banana).toHaveAttribute('aria-pressed', 'false')
+  await expect(banana).toBeDisabled()
+  await expect(banana).toContainText('已加')
+  await meal(page).first().locator('.mr-head').click()
+  await meal(page).first().getByRole('button', { name: '拿掉香蕉' }).click()
   await expect(sheet(page).locator('.meal-sect')).toHaveCount(0)
+  // 這一餐又空了：頂端卡回到照上次整組，香蕉回清單、能點
+  await expect(card(page).locator('.pc-why b')).toHaveText('照上次晚餐')
+  await expect(banana).toBeEnabled()
+  await expect(banana).not.toContainText('已加')
 })
 
-test('搜尋：一張清單、完全符合排前面、對到的字粗體；不自動勾、不叫 AI；最下面永遠有「用 AI 估」（AC 3）', async ({ page }) => {
+test('搜尋：完全符合排前面（在頂端卡）、對到的字粗體；不自動加進這一餐、不叫 AI；最下面永遠有「用 AI 估」（AC 3）', async ({ page }) => {
   await open(page)
   await box(page).fill('冬檸')
-  await expect(findRow(page, '冬瓜檸檬')).toHaveCount(1)
-  await expect(findRow(page, '冬瓜檸檬').locator('b.hl')).toHaveText(['冬', '檸'])
+  await expect(hit(page, '冬瓜檸檬')).toHaveCount(1)
+  await expect(hit(page, '冬瓜檸檬').locator('b.hl')).toHaveText(['冬', '檸'])
   await expect(aiBtn(page)).toHaveText('用 AI 估「冬檸」')
   await box(page).fill('排骨飯')
-  await expect(findRow(page, '炸排骨便當')).toHaveCount(1)
-  await expect(findRow(page, '炸排骨便當').locator('b.hl')).toHaveText('排骨')
+  await expect(hit(page, '炸排骨便當')).toHaveCount(1)
+  await expect(hit(page, '炸排骨便當').locator('b.hl')).toHaveText('排骨')
   await box(page).fill('711')
-  await expect(findRow(page, '厚乳拿鐵')).toHaveCount(1)
+  await expect(hit(page, '厚乳拿鐵')).toHaveCount(1)
   await box(page).fill('冬瓜檸檬')
-  const rows = sheet(page).locator('.find-row')
-  await expect(rows.first()).toContainText('冬瓜檸檬')
-  // 完全符合＝整串粗；名字有對到的（冬瓜茶、檸檬綠茶）接在後面，不分段、不另寫段名
-  await expect(rows.first().locator('b.hl')).toHaveText('冬瓜檸檬')
-  await expect(rows.nth(1)).toContainText('冬瓜茶')
+  const names = resultNames(sheet(page))
+  // 完全符合＝整串粗、預選在頂端卡；名字有對到的（冬瓜茶、檸檬綠茶）接在下面的列，不分段、不另寫段名
+  await expect(cardName(sheet(page), '冬瓜檸檬')).toHaveCount(1)
+  await expect(names.first().locator('b.hl')).toHaveText('冬瓜檸檬')
+  await expect(card(page).locator('.pc-why b')).toHaveText('最可能')
+  await expect(names.nth(1)).toContainText('冬瓜茶')
   await expect(sheet(page).locator('h3.sect-lb')).toHaveCount(0)
   await expect(sheet(page).locator('.ai-card')).toBeVisible()
   expect(await estimateCalls(page)).toEqual([])
   await expect(sheet(page).locator('.meal-sect')).toHaveCount(0)
 })
 
+test('打「冬檸」冬瓜檸檬預選在頂端卡、直接記下（沒按再加一樣）：一樣學成叫法「冬檸」（AC 4，先選好一個）', async ({ page }) => {
+  await open(page, FIXTURE, { intakePersist: true })
+  await box(page).fill('冬檸')
+  await expect(cardName(sheet(page), '冬瓜檸檬')).toHaveCount(1)
+  await expect(card(page).locator('.pc-why b')).toHaveText('最可能')
+  await addBtn(page).click()
+  await expect(sheet(page)).toHaveCount(0)
+  expect((await intakeRows(page)).map((r) => [r.food_id, r.name])).toEqual([[21, null]])
+  await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['冬檸'] }])
+  const patch = await page.evaluate(() => (window as unknown as StubWindow).__writes.find((w) => w.table === 'foods' && w.method === 'PATCH')?.path)
+  expect(patch).toContain('id=eq.21')
+})
+
 test('故事一：打「冬檸」勾冬瓜檸檬、加入 → 冬瓜檸檬多一個別名「冬檸」，畫面上沒有提示；再打「冬檸」它排第一、小字「也叫 冬檸」；打「拿鐵」勾拿鐵、打「冬瓜」勾冬瓜茶不加別名（AC 4）', async ({ page }) => {
   await open(page, FIXTURE, { intakePersist: true })
   await box(page).fill('冬檸')
-  await findRow(page, '冬瓜檸檬').click()
+  await addFood(sheet(page), '冬瓜檸檬')
   await expect(sheet(page).getByText(/記住|叫法|別名/)).toHaveCount(0)
   await box(page).fill('拿鐵')
-  await findRow(page, /^拿鐵/).click()
-  // 「冬瓜」本來就是冬瓜茶名字的一段、找得到：不學叫法（使用者核可的例子）
+  await addFood(sheet(page), /^拿鐵/)
+  // 「冬瓜」本來就是冬瓜茶名字的一段、找得到：不學叫法（使用者核可的例子）。最後一樣留在頂端卡直接記下
   await box(page).fill('冬瓜')
-  await findRow(page, /^冬瓜茶/).click()
+  await pickFood(sheet(page), /^冬瓜茶/)
   await addBtn(page).click()
   await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['冬檸'] }])
   const patch = await page.evaluate(() => (window as unknown as StubWindow).__writes.find((w) => w.table === 'foods' && w.method === 'PATCH')?.path)
@@ -161,36 +190,38 @@ test('故事一：打「冬檸」勾冬瓜檸檬、加入 → 冬瓜檸檬多一
   expect(rows.map((r) => [r.food_id, r.name])).toEqual([[21, null], [18, null], [22, null]])
   await reopen(page)
   await box(page).fill('冬檸')
-  const first = sheet(page).locator('.find-row').first()
-  await expect(first.locator('.fr-name')).toHaveText('冬瓜檸檬')
-  // 靠叫法對到：列上是食物本身的名字、不標粗，小字補「也叫」（v2.179）
-  await expect(first.locator('b.hl')).toHaveCount(0)
-  await expect(first.locator('.fr-sub')).toContainText('也叫 冬檸')
+  // 排第一＝頂端卡
+  await expect(cardName(sheet(page), '冬瓜檸檬')).toHaveText('冬瓜檸檬')
+  // 靠叫法對到：卡上是食物本身的名字、不標粗，小字補「也叫」（v2.179）
+  await expect(card(page).locator('b.hl')).toHaveCount(0)
+  await expect(card(page).locator('.pc-aka')).toContainText('也叫 冬檸')
 })
 
 test('故事二：打「全家 茶葉蛋」勾茶葉蛋 → 紀錄店家＝全家、食品庫沒變；打「全家」茶葉蛋跟全家的東西排在一起、店家灰字；再用「7-11 茶葉蛋」記之後打「711」也有它（AC 4a、v2.179）', async ({ page }) => {
   await open(page, FIXTURE, { intakePersist: true })
   await box(page).fill('全家 茶葉蛋')
-  await findRow(page, '茶葉蛋').click()
+  await pickFood(sheet(page), '茶葉蛋')
   await addBtn(page).click()
   await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.vendor, r.name])).toEqual([[25, '全家', null]])
   await reopen(page)
   await box(page).fill('全家')
-  // 不再分「你在全家吃過的」一段（v2.179）：在全家記過的茶葉蛋跟全家的東西同一張清單，店家一律灰字
+  // 不再分「你在全家吃過的」一段（v2.179）：在全家記過的茶葉蛋跟全家的東西同一張清單
   await expect(sheet(page).locator('h3.sect-lb')).toHaveCount(0)
-  const egg = findRow(page, '茶葉蛋')
-  await expect(egg.locator('.fr-vd')).toHaveText('全家')
-  // 全家的東西：店家是全家的兩樣＋在全家記過的茶葉蛋，同一張清單
-  await expect(sheet(page).locator('.find-row')).toHaveCount(3)
+  // 全家的東西：店家是全家的兩樣＋在全家記過的茶葉蛋，同一張清單（頂端卡＋列）
+  await expect(resultNames(sheet(page))).toHaveCount(3)
+  // 店家灰字：選上卡看（列上只在同名兩家以上才放店家，先選好一個）
+  await pickFood(sheet(page), '茶葉蛋')
+  await expect(card(page).locator('.fr-vd')).toHaveText('全家')
   await box(page).fill('7-11 茶葉蛋')
-  await findRow(page, '茶葉蛋').first().click()
+  await pickFood(sheet(page), '茶葉蛋')
   await addBtn(page).click()
   await expect.poll(async () => (await intakeRows(page)).map((r) => r.vendor)).toEqual(['全家', '7-11'])
   await reopen(page)
   await box(page).fill('711')
   // 先等清單換成只有 7-11 那家：剛打完那一刻還是常吃（全家、7-11 各一顆茶葉蛋），直接取文字會撞 strict mode 不重試
-  await expect(findRow(page, '茶葉蛋')).toHaveCount(1)
-  await expect(findRow(page, '茶葉蛋').locator('.fr-vd')).toHaveText('7-11')
+  await expect(hit(page, '茶葉蛋')).toHaveCount(1)
+  await pickFood(sheet(page), '茶葉蛋')
+  await expect(card(page).locator('.fr-vd')).toHaveText('7-11')
   // 食品庫始終只有一筆茶葉蛋：沒有新建、沒有改
   expect(await writes(page, 'foods')).toEqual([])
   expect(await writes(page, 'foods', 'PATCH')).toEqual([])
@@ -201,15 +232,15 @@ test('「X的＋品名＋份量」（v2.177）：X 是記過的店家才記店�
   // 全家是記過的店家：拆成店名＋品名，AI 送「炸排骨便當一個」
   await box(page).fill('全家的炸排骨便當一個')
   await expect(aiBtn(page)).toHaveText('用 AI 估「炸排骨便當一個」')
-  await findRow(page, '炸排骨便當').click()
-  await expect(meal(page).first()).not.toContainText('照炸排骨便當算')
+  await pickFood(sheet(page), '炸排骨便當')
+  await expect(card(page)).not.toContainText('照炸排骨便當算')
   await addBtn(page).click()
   await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name, r.vendor, r.kcal])).toEqual([[24, null, '全家', 820]])
   // 阿明不是記過的店家：不記店家，也不學別名
   await reopen(page)
   await box(page).fill('阿明的炸排骨便當一個')
   await expect(aiBtn(page)).toHaveText('用 AI 估「阿明的炸排骨便當一個」')
-  await findRow(page, '炸排骨便當').click()
+  await pickFood(sheet(page), '炸排骨便當')
   await addBtn(page).click()
   await expect.poll(async () => (await intakeRows(page)).map((r) => [r.food_id, r.name ?? null, r.vendor ?? null])).toEqual([[24, null, '全家'], [24, null, null]])
   expect(await writes(page, 'foods', 'PATCH')).toEqual([])
@@ -219,7 +250,7 @@ test('故事三改 v2.179：打「春陽 冬瓜檸檬」勾冬瓜茶 → 不再�
   await open(page, NO_WINTER, { intakePersist: true })
   await box(page).fill('春陽 冬瓜檸檬')
   await expect(aiBtn(page)).toHaveText('用 AI 估「冬瓜檸檬」')
-  await findRow(page, '冬瓜茶').click()
+  await addFood(sheet(page), '冬瓜茶')
   await expect(meal(page).first().locator('.mr-nm')).toHaveText('冬瓜茶春陽')
   await expect(meal(page).first()).not.toContainText('照冬瓜茶算')
   await addBtn(page).click()
@@ -227,13 +258,13 @@ test('故事三改 v2.179：打「春陽 冬瓜檸檬」勾冬瓜茶 → 不再�
   await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['冬瓜檸檬'] }])
   await reopen(page)
   await box(page).fill('春陽')
-  const row = findRow(page, '冬瓜茶')
-  await expect(row).toHaveCount(1)
-  await expect(row.locator('.fr-vd')).toHaveText('春陽')
+  await expect(hit(page, '冬瓜茶')).toHaveCount(1)
+  await pickFood(sheet(page), '冬瓜茶')
+  await expect(card(page).locator('.fr-vd')).toHaveText('春陽')
   await box(page).fill('冬瓜檸檬')
-  const first = sheet(page).locator('.find-row').first()
-  await expect(first.locator('.fr-name')).toHaveText('冬瓜茶')
-  await expect(first.locator('.fr-sub')).toContainText('也叫 冬瓜檸檬')
+  // 排第一＝頂端卡
+  await expect(cardName(sheet(page), '冬瓜茶')).toHaveText('冬瓜茶')
+  await expect(card(page).locator('.pc-aka')).toContainText('也叫 冬瓜檸檬')
 })
 
 test('舊紀錄的品名（以前代替記的「排骨飯」）併進食物那一列：打「排骨飯」只有炸排骨便當一列、排第一、小字「也叫 排骨飯」；點了不寫品名、學成叫法（v2.179）', async ({ page }) => {
@@ -241,12 +272,11 @@ test('舊紀錄的品名（以前代替記的「排骨飯」）併進食物那�
   // 不開 intakePersist：stub 那時回的是這次寫進去的紀錄，不是 fixture 的舊紀錄
   await open(page, OLD)
   await box(page).fill('排骨飯')
-  await expect(sheet(page).locator('.find-row')).toHaveCount(1)
-  const first = sheet(page).locator('.find-row').first()
-  await expect(first.locator('.fr-name')).toHaveText('炸排骨便當')
-  await expect(first.locator('b.hl')).toHaveCount(0)
-  await expect(first.locator('.fr-sub')).toContainText('也叫 排骨飯')
-  await first.click()
+  await expect(resultNames(sheet(page))).toHaveCount(1)
+  await expect(cardName(sheet(page), '炸排骨便當')).toHaveText('炸排骨便當')
+  await expect(card(page).locator('b.hl')).toHaveCount(0)
+  await expect(card(page).locator('.pc-aka')).toContainText('也叫 排骨飯')
+  await addFood(sheet(page), '炸排骨便當')
   const row = meal(page).first()
   await expect(row.locator('.mr-nm')).toHaveText('炸排骨便當')
   await expect(row.locator('.mr-sub')).not.toContainText('照炸排骨便當算')
@@ -265,7 +295,7 @@ test('框裡第一段被當成店名時，框下看得到「在 早上 買」；
   await expect(chip).toHaveCount(0)
   await expect(aiBtn(page)).toHaveText('用 AI 估「早上 拿鐵」')
   await expect(box(page)).toBeFocused()
-  await findRow(page, /^拿鐵/).click()
+  await pickFood(sheet(page), /^拿鐵/)
   await addBtn(page).click()
   const [row] = await intakeRows(page)
   expect(row.food_id).toBe(18)
@@ -280,7 +310,7 @@ test('條件字放前面（「大杯 拿鐵」）不當店名：框下沒有「�
   await box(page).fill('大杯 拿鐵')
   await expect(aiBtn(page)).toHaveText('用 AI 估「大杯 拿鐵」')
   await expect(sheet(page).locator('.store-chip')).toHaveCount(0)
-  await findRow(page, /^拿鐵/).click()
+  await pickFood(sheet(page), /^拿鐵/)
   await addBtn(page).click()
   const [row] = await intakeRows(page)
   expect(row.food_id).toBe(18)
@@ -293,18 +323,23 @@ test('條件字放前面（「大杯 拿鐵」）不當店名：框下沒有「�
 test('只打店名（「全家」）：列那家的東西（店家對到的、在那家記過的），沒有「用 AI 估『全家』」', async ({ page }) => {
   await open(page)
   await box(page).fill('全家')
-  await expect(findRow(page, '無糖豆漿')).toHaveCount(1)
+  await expect(hit(page, '無糖豆漿')).toHaveCount(1)
   await expect(sheet(page).locator('.ai-card')).toHaveCount(0)
 })
 
-test('整組裡有一樣已經在這一餐：按整組只加還沒有的那幾樣，不重複', async ({ page }) => {
+test('整組裡有一樣已經在這一餐：整組只列、只加還沒有的那幾樣，不重複', async ({ page }) => {
   await open(page)
-  await findRow(page, '雞胸餐盒').click()
-  await sheet(page).locator('.find-row[data-key="combo"]').click()
+  await addFood(sheet(page), '雞胸餐盒')
+  // 這一餐有東西、框空著：不預選，整組回到清單，只剩還沒加的那樣
+  const combo = sheet(page).locator('.find-row[data-key="combo:last"]')
+  await expect(combo).toContainText('上次晚餐：無糖豆漿')
+  await combo.click()
+  await expect(cardName(sheet(page), '無糖豆漿')).toHaveText('無糖豆漿')
+  await sheet(page).locator('.pick-more-btn').click()
   await expect(meal(page).locator('.mr-nm')).toHaveText([/雞胸餐盒/, /無糖豆漿/])
-  await expect(sheet(page).locator('.find-row[data-key="combo"]')).toHaveCount(0)
-  // 整組那列收掉了：焦點接到剛加的那一列
-  await expect(meal(page).nth(1).locator('.mr-head')).toBeFocused()
+  await expect(combo).toHaveCount(0)
+  // 再加一樣：焦點回框，接著找下一樣
+  await expect(box(page)).toBeFocused()
 })
 
 test('焦點接手：只記熱量選了一檔（面板收起）→ 剛多的那一列；進食品庫 → 返回鈕；回來 → 工具列的「食品庫」', async ({ page }) => {
@@ -321,9 +356,9 @@ test('焦點接手：只記熱量選了一檔（面板收起）→ 剛多的那�
 test('食品庫頁：從搜尋記了店名的那一樣也是 ✓，不重複加；按 ✓ 拿掉', async ({ page }) => {
   await open(page)
   await box(page).fill('全家 茶葉蛋')
-  await findRow(page, '茶葉蛋').click()
+  await addFood(sheet(page), '茶葉蛋')
   await sheet(page).locator('.log-tool', { hasText: '食品庫' }).click()
-  const egg = findRow(page, '茶葉蛋')
+  const egg = libRow(page, '茶葉蛋')
   await expect(egg).toHaveAttribute('aria-pressed', 'true')
   await egg.click()
   await expect(egg).toHaveAttribute('aria-pressed', 'false')
@@ -385,8 +420,8 @@ test('估不出來：那列寫原因＋重試；加入停用、底部寫「還�
 
 test('這一餐每一列點了原地展開，一次只開一列；最下面「拿掉」（AC 7）', async ({ page }) => {
   await open(page)
-  await findRow(page, '香蕉').click()
-  await findRow(page, '雞胸餐盒').click()
+  await addFood(sheet(page), '香蕉')
+  await addFood(sheet(page), '雞胸餐盒')
   const [a, b] = [meal(page).nth(0), meal(page).nth(1)]
   await a.locator('.mr-head').click()
   await expect(a.locator('.mr-body')).toBeVisible()
@@ -403,12 +438,14 @@ test('這一餐每一列點了原地展開，一次只開一列；最下面「�
   await expect(more(b)).toHaveCount(0)
   await b.getByRole('button', { name: '拿掉雞胸餐盒' }).click()
   await expect(meal(page)).toHaveCount(1)
-  await expect(findRow(page, '雞胸餐盒')).toHaveAttribute('aria-pressed', 'false')
+  // 拿掉了：清單那列不再是「已加」，又能選
+  await expect(pickRow(sheet(page), '雞胸餐盒')).toBeEnabled()
+  await expect(pickRow(sheet(page), '雞胸餐盒')).not.toContainText('已加')
 })
 
 test('這一餐的食品庫列點開有份量微調（飲料中杯），寫入調整後的單份與 mods', async ({ page }) => {
   await open(page)
-  await findRow(page, '無糖豆漿').click()
+  await addFood(sheet(page), '無糖豆漿')
   await meal(page).first().locator('.mr-head').click()
   await tok(meal(page).first(), '杯型').click()
   await opt(meal(page).first(), '中杯').click()
@@ -450,10 +487,10 @@ test('食品庫頁：照類型分組、可搜尋、＋ 勾；底部「加 N 樣�
   await sheet(page).locator('.log-tool', { hasText: '食品庫' }).click()
   await expect(sheet(page).locator('.sheet-title')).toHaveText('食品庫')
   await expect(sheet(page).locator('h3.sect-lb')).toContainText(['便當', '健康餐盒', '飲料'])
-  await findRow(page, '炸排骨便當').click()
+  await libRow(page, '炸排骨便當').click()
   await sheet(page).getByLabel('找食品庫').fill('茶葉')
   await expect(sheet(page).locator('.find-row')).toHaveCount(1)
-  await findRow(page, '茶葉蛋').click()
+  await libRow(page, '茶葉蛋').click()
   await expect(sheet(page).locator('.pick-bar-btn')).toHaveText('加 2 樣，回到晚餐')
   await sheet(page).locator('.pick-bar-btn').click()
   await expect(meal(page).locator('.mr-nm')).toHaveText([/炸排骨便當/, /茶葉蛋/])
@@ -483,9 +520,12 @@ test('同名的店家別名（v2.175）：記一筆搜尋只出一列「蒜泥�
   const PORK = food(154, '蒜泥白肉便當', null, 942, 35, '便當', ['親子園食堂 蒜泥白肉便當'])
   await open(page, { ...FIXTURE, foods: [...FOODS, PORK] } as unknown as typeof FIX)
   await box(page).fill('蒜泥白肉')
-  const rows = sheet(page).locator('.find-row', { hasText: '蒜泥白肉便當' })
+  const rows = hit(page, '蒜泥白肉便當')
   await expect(rows).toHaveCount(1)
-  await expect(rows.locator('.fr-vd')).toHaveCount(0)
+  // 只有它一樣、在頂端卡上：卡上有店家才會有灰字（列上不放 .fr-vd，那邊驗不到）
+  await expect(cardName(sheet(page), '蒜泥白肉便當')).toHaveCount(1)
+  await expect(card(page).locator('.fr-vd')).toHaveCount(0)
+  await expect(card(page)).not.toContainText('親子園食堂')
   await box(page).fill('')
   await sheet(page).locator('.log-tool', { hasText: '食品庫' }).click()
   await sheet(page).getByLabel('找食品庫').fill('蒜泥白肉')
@@ -505,55 +545,80 @@ test('一樣東西一列（v2.179，真機截圖）：搜「油雞腿」燒臘�
   const SHOT_FIX = { ...FIXTURE, foods: [...FOODS, ...LEG], history: [rec('2026-11-23', 'lunch', 155, { name: '油雞腿飯', vendor: '十八燒' }), ...HISTORY] } as unknown as typeof FIX
   await open(page, SHOT_FIX)
   await box(page).fill('油雞腿')
-  const rows = sheet(page).locator('.find-row')
-  await expect(rows).toHaveCount(3)
-  await expect(rows.first().locator('.fr-name')).toHaveText('燒臘油雞腿便當')
-  for (const n of ['燒臘油雞腿便當', '滷雞腿便當', '炸雞腿便當']) await expect(findRow(page, n)).toHaveCount(1)
-  await expect(sheet(page).locator('.find-row', { hasText: /麥當勞|AOZA|雞腿堡|早午餐/ })).toHaveCount(0)
+  const names = resultNames(sheet(page))
+  await expect(names).toHaveCount(3)
+  // 排第一＝頂端卡
+  await expect(names.first()).toHaveText('燒臘油雞腿便當')
+  await expect(cardName(sheet(page), '燒臘油雞腿便當')).toHaveCount(1)
+  for (const n of ['燒臘油雞腿便當', '滷雞腿便當', '炸雞腿便當']) await expect(hit(page, n)).toHaveCount(1)
+  await expect(sheet(page).locator('.pick-card, .find-row').filter({ hasText: /麥當勞|AOZA|雞腿堡|早午餐/ })).toHaveCount(0)
   await box(page).fill('滷雞腿飯')
-  const braised = findRow(page, '滷雞腿便當')
+  const braised = hit(page, '滷雞腿便當')
   await expect(braised).toHaveCount(1)
-  await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')
-  await expect(braised.locator('.fr-sub')).toContainText('也叫 滷雞腿飯')
-  await expect(braised.locator('.fr-vd')).toHaveCount(0)
-  // 條件字（使用者 2026-12-04）：打「去皮滷雞腿便當」找滷雞腿便當，列上小字是勾了會記的「去皮」、熱量照去皮算
+  await expect(cardName(sheet(page), '滷雞腿便當')).toHaveText('滷雞腿便當')
+  await expect(card(page).locator('.pc-aka')).toContainText('也叫 滷雞腿飯')
+  await expect(card(page).locator('.fr-vd')).toHaveCount(0)
+  // 條件字（使用者 2026-12-04）：打「去皮滷雞腿便當」找滷雞腿便當，卡上的微調是會記的「去皮」、熱量照去皮算
   await box(page).fill('去皮滷雞腿便當')
-  await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')
-  await expect(braised.locator('.fr-sub')).toContainText('去皮')
-  await expect(braised).not.toContainText('885')
+  await expect(cardName(sheet(page), '滷雞腿便當')).toHaveText('滷雞腿便當')
+  await expect(card(page).locator('.mt-tok')).toContainText(['去皮'])
+  await expect(card(page).locator('.pc-kc b')).not.toHaveText('885')
   // 打店名＋品名：那家的店名灰字，排最前
   await box(page).fill('日光食堂 滷雞腿')
-  await expect(sheet(page).locator('.find-row').first().locator('.fr-name')).toHaveText('滷雞腿便當')
-  await expect(sheet(page).locator('.find-row').first().locator('.fr-vd')).toHaveText('日光食堂')
+  await expect(cardName(sheet(page), '滷雞腿便當')).toHaveText('滷雞腿便當')
+  await expect(card(page).locator('.fr-vd')).toHaveText('日光食堂')
   // 打了店名就只列那家的東西（使用者 2026-12-04）：別家的雞腿便當不出
-  await expect(sheet(page).locator('.find-row')).toHaveCount(1)
-  // 這一餐已經有滷雞腿便當（記成日光食堂），再搜不帶店名的「滷雞腿」那一列也是已加（一樣東西一列，使用者 2026-12-04）
-  await sheet(page).locator('.find-row').first().click()
-  // 打了別家的店名：只看記成那家的這一樣，還沒加；按了另加一樣記成那家（review）
+  await expect(names).toHaveCount(1)
+  await addFood(sheet(page), '滷雞腿便當')
+  // 打了別家的店名：只看記成那家的這一樣，還沒加（預選在卡上）；再加一樣另加一樣記成那家（review）
   await box(page).fill('楓之味食堂 滷雞腿')
-  await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'false')
-  await findRow(page, '滷雞腿便當').click()
-  await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'true')
+  await expect(cardName(sheet(page), '滷雞腿便當')).toHaveCount(1)
+  await expect(card(page).locator('.fr-vd')).toHaveText('楓之味食堂')
+  await addFood(sheet(page), '滷雞腿便當')
   await expect(sheet(page).locator('.meal-rows > li')).toHaveCount(2)
+  // 這一餐已經有滷雞腿便當（記成日光食堂、楓之味食堂），再搜不帶店名的「滷雞腿」那一列也是已加（一樣東西一列，使用者 2026-12-04）
   await box(page).fill('滷雞腿')
-  await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'true')
-  // 不帶店名再按一次＝拿掉（記成日光食堂、楓之味食堂的都一起拿掉）
-  await findRow(page, '滷雞腿便當').click()
-  await expect(findRow(page, '滷雞腿便當')).toHaveAttribute('aria-pressed', 'false')
-  await expect(sheet(page).locator('.meal-rows > li')).toHaveCount(0)
+  const row = pickRow(sheet(page), '滷雞腿便當')
+  await expect(row).toContainText('已加')
+  // 先選好一個：已加的列不能點（以前「再按一次＝拿掉」取消，拿掉在這一餐那兩列）
+  await expect(row).toBeDisabled()
+  await expect(cardName(sheet(page), '滷雞腿便當')).toHaveCount(0)
+  await expect(sheet(page).locator('.meal-rows > li')).toHaveCount(2)
+})
+
+test('搭配卡：正餐已經在這一餐（頂端卡空著）也出；點了進這一餐、有飲料後不出（AC 10）', async ({ page }) => {
+  await open(page)
+  await addFood(sheet(page), '雞胸餐盒')
+  await expect(card(page)).toHaveCount(0)
+  const pair = sheet(page).locator('.pair-card')
+  await expect(pair.locator('.pair-chip')).toHaveText([/無糖豆漿 · 全家\s*90/, /香蕉\s*105/])
+  await pair.locator('.pair-chip', { hasText: '無糖豆漿' }).click()
+  await expect(meal(page).locator('.mr-nm')).toHaveText([/雞胸餐盒/, /無糖豆漿/])
+  await expect(pair).toHaveCount(0)
+  await expect(card(page)).toHaveCount(0)
+  await addBtn(page).click()
+  await expect.poll(async () => (await intakeRows(page)).map((r) => r.food_id)).toEqual([11, 15])
 })
 
 test('搭配卡：這一餐有正餐類、沒有飲料時出，列一起吃過、放得進剩下額度的飲料點心；加了飲料後不出（AC 10）', async ({ page }) => {
   await open(page)
+  // 剛打開預選的是上次整組（雞胸餐盒＋無糖豆漿），已經有飲料
   await expect(sheet(page).locator('.pair-card')).toHaveCount(0)
-  await findRow(page, '雞胸餐盒').click()
-  const card = sheet(page).locator('.pair-card')
-  await expect(card.locator('.pair-head')).toContainText('要不要來杯飲料、點心？')
-  await expect(card.locator('.pair-room')).toHaveText(/^還剩 \d+ 卡$/)
-  await expect(card.locator('.pair-chip')).toHaveText([/無糖豆漿 · 全家\s*90/, /香蕉\s*105/])
-  await card.locator('.pair-chip', { hasText: '無糖豆漿' }).click()
-  await expect(meal(page)).toHaveCount(2)
-  await expect(card).toHaveCount(0)
+  // 頂端卡選的那樣也算進「有沒有正餐」（先選好一個）：只選雞胸餐盒、還沒加進這一餐就出
+  await pickFood(sheet(page), '雞胸餐盒')
+  await expect(meal(page)).toHaveCount(0)
+  const pair = sheet(page).locator('.pair-card')
+  await expect(pair.locator('.pair-head')).toContainText('要不要來杯飲料、點心？')
+  await expect(pair.locator('.pair-room')).toHaveText(/^還剩 \d+ 卡$/)
+  await expect(pair.locator('.pair-chip')).toHaveText([/無糖豆漿 · 全家\s*90/, /香蕉\s*105/])
+  // 點了直接進已加，頂端卡的雞胸餐盒還在；記下兩樣一起寫
+  await pair.locator('.pair-chip', { hasText: '無糖豆漿' }).click()
+  await expect(meal(page)).toHaveCount(1)
+  await expect(meal(page).first()).toContainText('無糖豆漿')
+  await expect(cardName(sheet(page), '雞胸餐盒')).toHaveCount(1)
+  await expect(pair).toHaveCount(0)
+  await addBtn(page).click()
+  await expect.poll(async () => (await intakeRows(page)).map((r) => r.food_id)).toEqual([15, 11])
 })
 
 test('打半份（「麵線糊半碗」，v2.177）：AI 估好的只記這一次，不建食物（段 2 乙）——紀錄 food_id 空、自帶品名與 AI 估回的類型（AI 對半份給的是半份的數字，prereg-v5 沒過）', async ({ page }) => {
@@ -976,16 +1041,17 @@ const KIND_FIX = {
   history: [rec('2026-11-23', 'lunch', 33, { vendor: '立京燒臘' }), ...HISTORY],
   stores: [{ name: '可不可', kind: '手搖飲' }, { name: '十八燒', kind: '燒臘' }],
 } as unknown as typeof FIX
-const rowNames = (page: Page) => sheet(page).locator('.find-row .fr-name')
+/** 搜尋結果的品名（頂端卡＋列） */
+const rowNames = (page: Page) => resultNames(sheet(page))
 
 test('打店類「手搖飲」：列得出無糖拿鐵（品名沒有那三個字，只有店類找得到）、別家的拿鐵不出；不出「在 X 買」；勾了紀錄不寫店家、不學叫法（段 2 甲）', async ({ page }) => {
   await open(page, KIND_FIX)
   await box(page).fill('手搖飲')
   await expect(rowNames(page)).toHaveText(['無糖拿鐵'])
   await expect(sheet(page).locator('.store-chip')).toHaveCount(0)
-  // 灰字是食物本身的店家（店類不是店）
-  await expect(findRow(page, '無糖拿鐵').locator('.fr-vd')).toHaveText('可不可')
-  await findRow(page, '無糖拿鐵').click()
+  // 灰字是食物本身的店家（店類不是店）；只有一樣，在頂端卡
+  await expect(cardName(sheet(page), '無糖拿鐵')).toHaveCount(1)
+  await expect(card(page).locator('.fr-vd')).toHaveText('可不可')
   await addBtn(page).click()
   await expect(sheet(page)).toHaveCount(0)
   const [row] = await intakeRows(page)
@@ -1012,7 +1078,7 @@ test('打「十八燒」跟以前一樣只列那家的東西；打「燒臘」�
   await expect(rowNames(page)).toHaveText(['燒臘油雞腿便當'])
   await expect(aiBtn(page)).toHaveText('用 AI 估「燒臘 雞腿」')
   await box(page).fill('燒臘')
-  await findRow(page, '叉燒便當').click()
+  await pickFood(sheet(page), '叉燒便當')
   await addBtn(page).click()
   await expect(sheet(page)).toHaveCount(0)
   const [row] = await intakeRows(page)
@@ -1024,13 +1090,15 @@ test('stores 讀不到（表還沒建）：搜尋照舊、打店類沒有加成�
   await open(page, KIND_FIX, { storesFail: true })
   await expect.poll(() => page.evaluate(() => (window as unknown as { __allFetches: string[] }).__allFetches.some((u) => u.includes('/rest/v1/stores')))).toBe(true)
   await box(page).fill('拿鐵')
-  await expect(findRow(page, '無糖拿鐵')).toHaveCount(1)
+  await expect(hit(page, '無糖拿鐵')).toHaveCount(1)
   await box(page).fill('手搖飲')
   await expect(sheet(page).locator('.ai-card')).toBeVisible()
-  await expect(sheet(page).locator('.find-row')).toHaveCount(0)
+  await expect(sheet(page).locator('.find-empty')).toHaveText('沒有「手搖飲」')
+  await expect(sheet(page).locator('.find-row, .pick-card')).toHaveCount(0)
   // 店名含「燒臘」也不算那一類：只在立京燒臘記過的叉燒便當不出
   await box(page).fill('燒臘')
-  await expect(findRow(page, '叉燒便當')).toHaveCount(0)
+  await expect(sheet(page).locator('.ai-card-btn')).toHaveText('用 AI 估「燒臘」')
+  await expect(hit(page, '叉燒便當')).toHaveCount(0)
   // 照舊：第一段當店名
   await box(page).fill('燒臘 雞腿')
   await expect(sheet(page).locator('.store-chip')).toContainText('在 燒臘 買')
@@ -1040,7 +1108,7 @@ test('stores 讀不到（表還沒建）：搜尋照舊、打店類沒有加成�
 test('學店類：「阿華 油雞腿」勾燒臘油雞腿便當（也在十八燒＝燒臘）加入後寫 阿華＝燒臘、已有的不覆蓋；只記了茶葉蛋（配菜）不寫（段 2 甲）', async ({ page }) => {
   await open(page, KIND_FIX)
   await box(page).fill('阿華 油雞腿')
-  await findRow(page, '燒臘油雞腿便當').click()
+  await pickFood(sheet(page), '燒臘油雞腿便當')
   await addBtn(page).click()
   await expect.poll(() => writes(page, 'stores')).toEqual([{ name: '阿華', kind: '燒臘' }])
   const path = await page.evaluate(() => (window as unknown as StubWindow).__writes.find((w) => w.table === 'stores')?.path)
@@ -1049,7 +1117,7 @@ test('學店類：「阿華 油雞腿」勾燒臘油雞腿便當（也在十八�
   expect(prefer, '已有的列不覆蓋').toContain('resolution=ignore-duplicates')
   await reopen(page)
   await box(page).fill('阿華 茶葉蛋')
-  await findRow(page, '茶葉蛋').click()
+  await pickFood(sheet(page), '茶葉蛋')
   await addBtn(page).click()
   await expect(sheet(page)).toHaveCount(0)
   expect(await writes(page, 'stores')).toHaveLength(1)
@@ -1058,7 +1126,7 @@ test('學店類：「阿華 油雞腿」勾燒臘油雞腿便當（也在十八�
 test('近 60 天紀錄讀不到：照樣加得進去，但不學店類（段 2 甲）', async ({ page }) => {
   await open(page, KIND_FIX, { recentFail: true })
   await box(page).fill('阿華 油雞腿')
-  await findRow(page, '燒臘油雞腿便當').click()
+  await pickFood(sheet(page), '燒臘油雞腿便當')
   await addBtn(page).click()
   await expect(sheet(page)).toHaveCount(0)
   expect(await writes(page, 'stores')).toHaveLength(0)

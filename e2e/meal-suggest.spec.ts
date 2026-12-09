@@ -2,7 +2,7 @@
    所以開場一律用 openAppAt 釘住「今天」。預期值手算。 */
 import { test, expect, type Page } from '@playwright/test'
 import { FIX } from './fixtures'
-import { deleteViaTap, gotoDate, openAppAt } from './harness'
+import { addFood, deleteViaTap, gotoDate, openAppAt } from './harness'
 
 /* ── 餐建議 R ── */
 
@@ -449,10 +449,10 @@ test('加入窗內切分頁：復原條收起、回到今日頁不再出現，�
 /* ── 從記一筆 sheet 記（v2.167 起 sheet 沒有建議段：依缺口的建議第二段搬到「幫我想」，v2.187 起是「吃什麼」） ── */
 
 const sheetOf = (page: Page) => page.locator('[data-screen="log-sheet"]')
-/** 在 sheet 搜一樣、加進這一餐 */
+/** 在 sheet 搜一樣、加進這一餐（先選好一個：選上頂端卡再按「再加一樣」）。name 是品名開頭（「乳清」對「乳清（1匙）」） */
 const pickFood = async (page: Page, name: string) => {
   await sheetOf(page).getByLabel('找食物').fill(name)
-  await sheetOf(page).locator('.find-row:not([data-key="combo"])', { hasText: name }).first().click()
+  await addFood(sheetOf(page), new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
 }
 
 const openMealSheet = async (page: Page, label: string) => {

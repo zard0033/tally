@@ -1623,6 +1623,34 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .find-row[aria-pressed="true"] .fr-add { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .find-empty { margin: 0; padding: var(--s-3) var(--s-5); font-size: var(--t-sm); color: var(--ink-muted); line-height: 1.5; }
 
+/* ── 先選好一個（v2.188，spec「記一筆：先選好一個」，樣張 log-find-v3 A）──
+   頂端卡：選好的那一樣，2px 主藍內框＋陰影（「就是它」）；一行理由（粗體 --accent-dark）、名字 --t-md 700、右邊大字熱量；下面接微調那一句（ModTokens）。
+   清單的列是「換成這個」：左邊 22px 空心圈（不會有實心的——選中的已經在卡上）；已加的寫「已加」、不能點。 */
+.pick-card { margin: var(--s-2) var(--s-5) 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-btn); background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-1); outline: none; }
+.pick-card:focus-visible { box-shadow: inset 0 0 0 3px var(--accent), 0 0 0 4px var(--accent-ring); }
+.pc-why { margin: 0; font-size: var(--t-xs); letter-spacing: var(--track-xs); color: var(--ink-muted); }
+.pc-why b { color: var(--accent-dark); font-weight: 700; }
+.pc-main { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-3); margin: var(--s-1) 0 var(--s-2); }
+.pc-nm { min-width: 0; }
+.pc-nm .fr-nm { display: block; font-size: var(--t-md); font-weight: 700; line-height: 1.3; letter-spacing: var(--track-md); }
+.pc-nm .fr-vd { margin-left: 0; }
+.pc-aka { display: block; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.pc-kc { flex-shrink: 0; text-align: right; line-height: 1; }
+.pc-kc b { font-size: var(--t-lg); font-weight: 900; letter-spacing: var(--track-lg); }
+.pc-kc small { display: block; margin-top: 2px; font-size: var(--t-xs); color: var(--ink-muted); }
+.pc-kc.over b { color: var(--over); }
+.pc-d { display: block; margin-bottom: 2px; font-size: var(--t-xs); font-weight: 700; color: var(--accent-dark); }
+.pick-card + .find-list { margin-top: var(--s-1); }
+.pr-radio { flex-shrink: 0; width: 22px; height: 22px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 2px var(--rule-field); }
+.pick-row:disabled { cursor: default; }
+.pick-row:disabled .pr-radio { box-shadow: inset 0 0 0 2px var(--rule-subtle); }
+.pick-row:disabled .fr-nm { color: var(--ink-muted); }
+.pr-added { font-size: var(--t-xs); font-weight: 700; color: var(--ink-muted); }
+.pick-more { display: flex; align-items: center; width: calc(100% - 2 * var(--s-5)); min-height: 48px; margin: 0 var(--s-5); padding: 0;
+  border: none; border-top: 1px solid var(--rule-subtle); background: none; color: var(--accent); font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; }
+.pick-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tab); }
+
 /* 用 AI 估：搜尋結果最下面永遠一張（太陽色＝AI 的身分；鈕墨藍實心，跟底部「加入」的主藍分開） */
 .ai-card { margin: var(--s-3) var(--s-5) var(--s-4); padding: var(--s-3); border-radius: var(--r-btn); background: var(--sun-pale); }
 .ai-card p { margin: 0 0 var(--s-2); font-size: var(--t-sm); color: var(--ink); }
@@ -1931,6 +1959,14 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .pick-bar-btn:active { transform: translateY(1px); }
 .pick-bar-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pick-bar-btn:disabled { opacity: .6; cursor: default; }
+/* 底部兩顆（v2.188）：「再加一樣」淺底（次要，--fill）靠左、不撐開；「記下{餐} · K」主藍吃掉剩下的寬 */
+.pick-btns { display: flex; gap: var(--s-2); }
+.pick-btns .pick-bar-btn { flex: 1; width: auto; }
+.pick-more-btn { flex-shrink: 0; min-height: 52px; padding: 0 var(--s-4); border: none; border-radius: var(--r-btn); background: var(--fill); color: var(--ink);
+  font-family: inherit; font-size: var(--t-base); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.pick-more-btn:active { transform: translateY(1px); }
+.pick-more-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pick-more-btn:disabled { opacity: .6; cursor: default; }
 /* 寫入失敗就地可見，已選內容不清空——記錄的地點正好是收訊最差的地方 */
 .sheet-error, .ed-error, .scan-error { color: var(--over); font-size: var(--t-sm); }
 .sheet-error { margin: 0; }

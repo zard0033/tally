@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.187 決定吃什麼（取代幫我想）已部署（56d9be5，CI 48317566039 八份全綠、1 flaky＝food-library:306 差 1px）：底部「吃什麼」＋燈泡改開、兩頁（類型格子→依店家分組）、換一個／‹ 記一筆、「其他」格改類型（CategoryPick 共用）、review 12 條已修。真機待看：底部兩顆在 393 寬擠不擠、新圖示（熱炒燒烤＝烤雞腿）。暫存檔清單待使用者確認再刪。下一件：記一筆樣張 A（另案）。
+v2.188 記一筆「先選好一個」（樣張 A＋常吃組合）已 push，**CI 全量待確認**（gh run watch）：頂端卡預選、再加一樣＋記下{餐}·K、已加不預選、搭配卡釘住卡上那樣；review app 1H3M4L 已修、e2e 遷移 15 檔＋新 log-pick.spec 10 條。真機待看：v2.187 底部兩顆、熱炒燒烤圖示；v2.188 鍵盤升起時卡的高度、注音組字中記下停用。暫存檔清單待確認再刪。下一件待使用者定（notepad 待辦）。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->

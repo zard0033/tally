@@ -82,7 +82,7 @@ test('不對？跟 AI 說：Esc 只收起框、不關 sheet；修正中加入停
   await first.getByLabel('跟 AI 說臭豆腐哪裡不對').fill('5 塊')
   await first.getByRole('button', { name: '重估' }).click()
   await expect(addBtn(page)).toBeDisabled()
-  await expect(sheet(page).locator('.pick-hint')).toHaveText('正在跟 AI 說，好了才能加入')
+  await expect(sheet(page).locator('.pick-hint')).toHaveText('正在跟 AI 說，好了才能記下')
   await expect(first.locator('.est-fix-err')).toHaveText('修正沒成功，原本的估算還在')
   await expect(first.locator('.mr-kc')).toHaveText('480')
   await set(page, '__estimateFix', { mode: 'ok', body: { items: [FIXED] } })

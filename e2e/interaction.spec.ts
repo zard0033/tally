@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { SHEET_CLOSE_GUARD_MS } from '../src/lib/durations'
 import { FIX, TODAY, TOMORROW, USER_ID, YDAY } from './fixtures'
 import {
-  armClickDuringClose, centerOf, check, closeClickResult, currentIso, deleteViaTap, gotoDate, grabPoint, leg, must, mustText, nextDay, numFrom, openApp, openAppAt, prevDay, rowState,
+  armClickDuringClose, centerOf, check, closeClickResult, currentIso, deleteViaTap, gotoDate, grabPoint, leg, must, mustText, nextDay, numFrom, openApp, openAppAt, pickFood, prevDay, rowState,
   shiftIso, slowDrag, waitCount,
 } from './harness'
 import { seedFetchStub, type AuthMode } from './stub'
@@ -452,7 +452,7 @@ test('v2.47 ③ 在明天記一筆會記到明天，今天的數字不受影響'
   await page.click('button.cta')
   // v2.167：框空著只列這一餐的常吃（跟著時刻可能是空的），用搜尋找一樣
   await page.getByLabel('找食物').fill('地瓜')
-  await page.locator('.find-row').first().click()
+  await pickFood(page.locator('[data-screen="log-sheet"]'), '地瓜')
   await page.waitForSelector('.pick-bar', { timeout: 2000 })
   /* deep review 抓到的真缺陷：`pickBarRight` 的分支原本問「是不是今天」，明天會走進
      「歷史日」那條回傳「共 N」——而**「看會不會超過」正是這個功能存在的全部理由**，
@@ -1199,7 +1199,7 @@ test('記一筆送出後，sheet 還在收的時候點分頁鈕：點擊不會�
   await page.click('button.cta')
   await page.getByLabel('找食物').fill('地瓜')
   await page.waitForTimeout(800)
-  await page.locator('.find-row').first().click()
+  await pickFood(page.locator('[data-screen="log-sheet"]'), '地瓜')
   await page.waitForSelector('.pick-bar')
   await armClickDuringClose(page, 'log-sheet', await centerOf(page.locator('.tab[aria-label="設定"]')), SHEET_CLOSE_GUARD_MS + 60)
   await page.click('.pick-bar-btn')

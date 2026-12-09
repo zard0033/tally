@@ -2,7 +2,7 @@
    不依賴 fixture 剛好帶超標資料——這樣才驗得到「份量疊加後才超標」這個判定路徑，
    不是只驗「這筆本身就超標」。 */
 import { test, expect, type Page } from '@playwright/test'
-import { openApp } from './harness'
+import { addFood, cardName, openApp, pickRow, resultNames } from './harness'
 import { FIX, TODAY, USER_ID } from './fixtures'
 import { seedFetchStub } from './stub'
 
@@ -13,12 +13,12 @@ test('逐筆超標預警與底部確認列——熱量脂肪推過線後，delta
   // 餐別釘午餐：雞胸餐盒在午餐常吃
   await page.locator('.chip', { hasText: '午餐' }).click()
 
-  // 起點乾淨：還沒勾任何東西，不該有任何一筆被標超標
-  await expect(page.locator('.fr-kc.over')).toHaveCount(0)
-  await expect(page.locator('.kc-delta')).toHaveCount(0)
+  // 起點乾淨：還沒加任何東西，列上與頂端卡（預選的那樣）都不該被標超標
+  await expect(page.locator('.pick-card')).toHaveCount(1)
+  await expect(page.locator('.fr-kc.over, .pc-kc.over')).toHaveCount(0)
 
-  const row = page.locator('.find-row', { hasText: '雞胸餐盒' }).first()
-  await row.click()
+  const sheet = page.locator('[data-screen="log-sheet"]')
+  await addFood(sheet, '雞胸餐盒', '健康盒')
   // v2.167：份量在「這一餐」那一列點開裡
   await page.locator('.meal-rows .mr-head').first().click()
   // 份量步進器在「1 份」那顆字裡（記一筆展開改一句話，樣張 ai-row.html 乙）
@@ -42,14 +42,12 @@ test('逐筆超標預警與底部確認列——熱量脂肪推過線後，delta
   await expect(macroLine).toHaveAttribute('aria-label', /脂肪 [\d.]+ 克，已超出，目標 \d+ 克/)
   await expect(macroLine.locator('span.over', { hasText: '脂' })).toBeVisible()
 
-  // 逐筆超標預警：已經被推到超標基準之上，還沒加的列熱量應該變色，
-  // delta 小字只列脂肪／碳水——v2.11 拿掉熱量，不能再出現「卡」字（避免跟熱量數字重複）
+  // 逐筆超標預警：已經被推到超標基準之上，還沒加的那樣熱量應該變色。
+  // 先選好一個：搜到的第一名預選在頂端卡，卡上大字轉紅；列上不再接脂肪／碳水的 delta 小字，只剩熱量變色
   await page.getByLabel('找食物').fill('溫泉蛋')
-  const unpickedKc = page.locator('.find-row[aria-pressed="false"] .fr-kc.over').first()
-  await expect(unpickedKc).toBeVisible()
-  const unpickedDelta = page.locator('.find-row[aria-pressed="false"] .kc-delta').first()
-  await expect(unpickedDelta).toContainText('脂')
-  await expect(unpickedDelta).not.toContainText('卡')
+  await expect(cardName(sheet, '溫泉蛋')).toHaveCount(1)
+  await expect(sheet.locator('.pick-card .pc-kc')).toHaveClass(/over/)
+  await expect(page.locator('.kc-delta')).toHaveCount(0)
 })
 
 /* 軟性排序（DESIGN.md v2.15）的迴歸鎖。固定 fixture 的 eaten 離目標太遠，沒有任何食物
@@ -81,8 +79,8 @@ const HEAVY_FIX = {
   ],
 }
 
-async function openHeavyApp(page: Page) {
-  await seedFetchStub(page, HEAVY_FIX, TODAY, USER_ID)
+async function openHeavyApp(page: Page, fix: typeof HEAVY_FIX = HEAVY_FIX) {
+  await seedFetchStub(page, fix, TODAY, USER_ID)
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#view-app:not([hidden])', { timeout: 5000 })
   await page.waitForSelector('.gauge-num', { timeout: 5000 })
@@ -96,27 +94,42 @@ test('軟性排序——搜尋結果：同一級裡符合今日剩餘額度的�
   await page.waitForSelector('.sheet', { timeout: 3000 })
   await page.locator('.chip', { hasText: '午餐' }).click()
   await page.getByLabel('找食物').fill('全')
-  const names = page.locator('.find-row .fr-name')
-  await expect(names).toHaveText(['無糖豆漿', '拿鐵'])
-  await expect(page.locator('.find-row', { hasText: '拿鐵' }).locator('.fr-kc')).toHaveClass(/over/)
-  await expect(page.locator('.find-row', { hasText: '無糖豆漿' }).locator('.fr-kc')).not.toHaveClass(/over/)
-  // 不符合額度不等於不能選：拿鐵一樣可以加
-  await page.locator('.find-row', { hasText: '拿鐵' }).click()
-  await expect(page.locator('.find-row[aria-pressed="true"]', { hasText: '拿鐵' })).toHaveCount(1)
+  const sheet = page.locator('[data-screen="log-sheet"]')
+  // 第一名預選在頂端卡、第二名在列
+  await expect(resultNames(sheet)).toHaveText(['無糖豆漿', '拿鐵'])
+  await expect(pickRow(sheet, '拿鐵').locator('.fr-kc')).toHaveClass(/over/)
+  await expect(sheet.locator('.pick-card .pc-kc')).not.toHaveClass(/over/)
+  // 不符合額度不等於不能選：拿鐵一樣可以選上、加進這一餐
+  await addFood(sheet, '拿鐵')
+  await expect(sheet.locator('.meal-rows > li', { hasText: '拿鐵' })).toHaveCount(1)
 })
 
+/* 凍結要看得出來，結果至少三樣（卡＋兩列）：多一顆全家的茶葉蛋（+70，也吃得下） */
+const EGG_FIX = { ...HEAVY_FIX, foods: [...HEAVY_FIX.foods, { id: 19, name: '茶葉蛋', vendor: '全家', kcal: 70, protein: 7, fat: 5, carb: 1, category: '配菜', category_manual: false }] }
+
 test('軟性排序——凍結：加一樣之後，清單順序不會跟著即時重新洗牌', async ({ page }) => {
-  await openHeavyApp(page)
+  await openHeavyApp(page, EGG_FIX)
   await page.click('button.cta')
   await page.waitForSelector('.sheet', { timeout: 3000 })
   await page.locator('.chip', { hasText: '午餐' }).click()
   await page.getByLabel('找食物').fill('全')
-  const names = page.locator('.find-row .fr-name')
-  await expect(names).toHaveText(['無糖豆漿', '拿鐵'])
-  // 排序基準是 eaten，不含這一餐已經加的，所以加了不該讓清單重排
-  await page.locator('.find-row').first().click()
-  await expect(page.locator('.find-row').first()).toHaveAttribute('aria-pressed', 'true')
-  await expect(names, '加了之後清單順序應該跟之前一樣（凍結排序、加的留在原位）').toHaveText(['無糖豆漿', '拿鐵'])
+  const sheet = page.locator('[data-screen="log-sheet"]')
+  const names = resultNames(sheet)
+  // 三樣都只靠店家「全家」對到（同一級）：吃得下的兩樣（無糖豆漿、茶葉蛋）在前、拿鐵最後
+  await expect(names).toHaveCount(3)
+  const [first, second, third] = await names.allTextContents()
+  expect(third).toBe('拿鐵')
+  const rowKeys = () => sheet.locator('.pick-row').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')))
+  const thirdKey = (await rowKeys())[1]
+  // 排序基準是 eaten，不含這一餐已經加的，所以加了不該讓清單重排：
+  // 加了第一名之後剩不到 25 卡，照「含這一餐」重排的話一樣都吃不下、退回照品名（拿鐵排第一）
+  await addFood(sheet, first)
+  await page.getByLabel('找食物').fill('全')
+  // 已加的第一名跳過預選、留在原位；第二名上卡；列＝第一名、第三名，順序跟加之前一樣
+  await expect(cardName(sheet, second)).toHaveCount(1)
+  await expect(sheet.locator('.pick-row .fr-name'), '加了之後清單順序應該跟之前一樣（凍結排序、加的留在原位）').toHaveText([first, third])
+  await expect(pickRow(sheet, first)).toContainText('已加')
+  expect((await rowKeys())[1]).toBe(thirdKey)
 })
 
 test('軟性排序——常吃：不重排，維持原本的常吃順序；會超標的只是熱量轉紅', async ({ page }) => {
@@ -129,12 +142,12 @@ test('軟性排序——常吃：不重排，維持原本的常吃順序；會�
   // 早餐常吃＝乳清、無糖豆漿（fixture history 的既有順序）。
   // eaten=1705/100/30/150：加乳清（+120/+1.5/+2）會把 kcal 推過線（不符合）；
   // 加無糖豆漿（+90/+4/+5）三項都還在額度內（符合）。順序仍應維持乳清在前——「常吃」語意是常吃順序，不能被額度打亂。
-  const items = page.locator('.find-list .find-row')
-  await expect(items).toHaveCount(2)
-  await expect(items.nth(0).locator('.fr-name')).toHaveText('乳清（1匙）')
-  await expect(items.nth(1).locator('.fr-name')).toHaveText('無糖豆漿')
-  await expect(items.nth(0).locator('.fr-kc')).toHaveClass(/over/)
-  await expect(items.nth(1).locator('.fr-kc')).not.toHaveClass(/over/)
+  // 先選好一個：常吃第一名預選在頂端卡（早餐最常吃），第二名在下面的列
+  const sheet = page.locator('[data-screen="log-sheet"]')
+  await expect(resultNames(sheet)).toHaveText(['乳清（1匙）', '無糖豆漿'])
+  await expect(sheet.locator('.pick-card .pc-why b')).toHaveText('早餐最常吃')
+  await expect(sheet.locator('.pick-card .pc-kc')).toHaveClass(/over/)
+  await expect(pickRow(sheet, '無糖豆漿').locator('.fr-kc')).not.toHaveClass(/over/)
 })
 
 /* 確認列蛋白/脂/碳每格後面接「這次加了多少」（DESIGN.md v2.100）：吃完後累計／目標是判斷依據，
@@ -147,9 +160,10 @@ test('確認列每格接「+這次」：蛋白/脂/碳各是勾選品項的加�
   // 餐別釘早餐：豆漿在早餐常吃；溫泉蛋用搜尋找
   await page.locator('.chip', { hasText: '早餐' }).click()
 
-  await page.locator('.find-row', { hasText: '無糖豆漿' }).first().click()
+  const sheet = page.locator('[data-screen="log-sheet"]')
+  await addFood(sheet, '無糖豆漿')
   await page.getByLabel('找食物').fill('溫泉蛋')
-  await page.locator('.find-row', { hasText: '溫泉蛋' }).first().click()
+  await addFood(sheet, '溫泉蛋')
   await page.waitForTimeout(150)
   const mealRow = (name: string) => page.locator('.meal-rows > li', { hasText: name })
   const qtyOf = async (name: string) => Number(((await mealRow(name).locator('.mr-qty').textContent()) ?? '').replace('×', ''))

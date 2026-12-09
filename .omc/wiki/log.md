@@ -272,3 +272,7 @@
 - **Pages:** lesson-decide-meal-2026-12-09.md
 - **Summary:** Created new page "lesson-decide-meal 吃什麼取代幫我想的三條通則（2026-12-09）"
 
+## [2026-12-09T15:31:28.257Z] ingest
+- **Pages:** lesson-log-pick-2026-12-09.md
+- **Summary:** Created new page "lesson-log-pick 預選式清單的三條通則（2026-12-09）"
+

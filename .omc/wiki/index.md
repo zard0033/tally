@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 53 pages | Last updated: 2026-12-09T12:55:51.948Z
+> 54 pages | Last updated: 2026-12-09T15:31:29.301Z
 
 ## debugging
 
@@ -34,6 +34,7 @@
 - [lesson-food-library-redesign 食品庫改版的四條通則（2026-11-22）](lesson-food-library-redesign-2026-11-22.md) — # lesson-food-library-redesign 食品庫改版的四條通則（2026-11-22）
 - [lesson-grams-format 文字估算拆成克數×密度反而變差（2026-11-22）](lesson-grams-format-2026-11-22.md) — # lesson-grams-format 文字估算拆成克數×密度反而變差（2026-11-22）
 - [lesson-help-pick 推薦卡試算的三條通則（2026-11-30）](lesson-help-pick-2026-11-30.md) — # lesson-help-pick 推薦卡試算的三條通則（2026-11-30）
+- [lesson-log-pick 預選式清單的三條通則（2026-12-09）](lesson-log-pick-2026-12-09.md) — # lesson-log-pick 預選式清單的三條通則（2026-12-09）
 - [lesson-logsheet-redesign 記一筆重做（兩個情境）的五條通則（2026-11-25）](lesson-logsheet-redesign-2026-11-25.md) — # lesson-logsheet-redesign 記一筆重做（兩個情境）的五條通則（2026-11-25）
 - [lesson-meal-suggest 一鍵多筆寫入與復原的四條通則（2026-11-04）](lesson-meal-suggest-2026-11-04.md) — # lesson-meal-suggest 一鍵多筆寫入與復原的四條通則（2026-11-04）
 - [lesson-meal-suggest-v2 排序規則與 mutation 檢查的四條通則（2026-11-10）](lesson-meal-suggest-v2-2026-11-10.md) — # lesson-meal-suggest-v2 排序規則與 mutation 檢查的四條通則（2026-11-10）

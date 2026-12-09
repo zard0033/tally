@@ -3,7 +3,7 @@
    刪除真的送出後 stub 比照線上 trigger 把品名抄進紀錄（e2e/stub.ts），但 trigger 本身驗不到：fetch 全 stub。 */
 import { test, expect, type Page } from '@playwright/test'
 import { FIX, TODAY } from './fixtures'
-import { openApp, shiftIso, springSettled } from './harness'
+import { openApp, pickHit, shiftIso, springSettled } from './harness'
 import type { ClassifyStub } from './stub'
 
 /* v2.147：刪除（v2.185 前是封存）與「以此為範本新增」收進點列展開的編輯區；先展開那一列（已展開就不再點——再點一次會收起） */
@@ -1149,7 +1149,7 @@ test('來源、別名：收起時列上寫狀態；Enter 與頓號加入、✕ �
   await page.click('button.cta')
   await page.waitForSelector('.sheet', { timeout: 3000 })
   await page.fill('input[aria-label="找食物"]', '番薯')
-  await expect(page.locator('.find-row', { hasText: '地瓜' })).toBeVisible()
+  await expect(pickHit(page.locator('[data-screen="log-sheet"]'), '地瓜')).toBeVisible()
 })
 
 test('新增食物：手打的預設官方標示；拍標示讀進來、改了數字也照樣是官方標示', async ({ page }) => {

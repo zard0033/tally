@@ -3,7 +3,7 @@
    日期釘在 2026-11-26（週四）。每日目標自訂 1850／蛋白 120，體重 65 kg → 每餐蛋白質 26～35.75 g。
    今天早午餐 480＋720＝1200 → 還能吃 650；蛋白質已吃 20 → 還差 100、這一組要 36。各條都自己開 app、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { gotoDate, openAppAt } from './harness'
+import { addFood, gotoDate, openAppAt } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -239,8 +239,7 @@ test('換一個之後不換了：「‹ 記一筆」回去，拿掉的那組放�
   await rowsOf(page).first().click()
   // 自己再從搜尋加一碗牛肉麵
   await sheet(page).getByLabel('找食物').fill('牛肉麵')
-  await sheet(page).locator('.find-row:not([data-key="combo"])', { hasText: '牛肉麵' }).first().click()
-  await sheet(page).getByLabel('找食物').fill('')
+  await addFood(sheet(page), '牛肉麵')
   await sheet(page).locator('.dm-from').getByRole('button', { name: '換一個' }).click()
   await sheet(page).getByRole('button', { name: '換一類' }).click()
   await expect(sheet(page).locator('.dm-head .chip[aria-pressed="true"]'), '從格子回來焦點在餐別').toHaveText('晚餐')
@@ -261,8 +260,7 @@ test('這一餐已經有別家的正餐：別家的那類寫「這餐選了別�
   await rowsOf(page).first().click()
   // 自己再加燒臘店的便當（有店家的正餐），然後換一個：挑來的健康餐盒那組拿掉，便當留著
   await sheet(page).getByLabel('找食物').fill('燒臘')
-  await sheet(page).locator('.find-row:not([data-key="combo"])', { hasText: '燒臘便當' }).first().click()
-  await sheet(page).getByLabel('找食物').fill('')
+  await addFood(sheet(page), '燒臘便當')
   await sheet(page).locator('.dm-from').getByRole('button', { name: '換一個' }).click()
   await sheet(page).getByRole('button', { name: '換一類' }).click()
   // 麵食只有大和的牛肉麵：別家 → 灰；便當還有沒寫店家的炸排骨 → 照推
