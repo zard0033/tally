@@ -25,9 +25,8 @@ type OkResult = Extract<BaselineResult, { status: 'ok' }>
 /** 預期週變化小於這個值就說「大致持平」——體重的日常波動本來就比這大。 */
 const FLAT_KG_PER_WEEK = 0.05
 
-/** 體重筆數低於這個數時要多說一句誤差可能很大。實測（Monte Carlo，日常波動 σ≈0.4 kg）：
- *  4 筆時 p90 誤差約 250–480 卡、8 筆約 200 卡，而我們要對帳的赤字常常只有一兩百卡。 */
-const FEW_WEIGHINS = 8
+/** 誤差一律照實寫（v2.183，使用者 2026-12-09 選）：用判斷要不要調整的同一個 1 SE（baseline.ts 的 se），不另訂筆數門檻。 */
+const errorText = (res: Extract<BaselineResult, { status: 'ok' }>) => `誤差大約 ±${r(res.se)} 卡。`
 
 const r = Math.round
 const kg = (n: number) => Math.abs(n).toFixed(2)
@@ -114,7 +113,7 @@ export function ConfirmCard({ result, beforeKcal, afterKcal, inUseTdee, nextTdee
         {`照現在的目標吃，${weeklyText(expectedWeeklyChangeKg(result.maintenance, beforeKcal))}`}
         {plannedKgPerWeek !== null && `；你設定的是${weeklyText(plannedKgPerWeek)}`}
         {`。${basisText(result)}漏記的餐會讓這個數字偏低。`}
-        {result.weighIns < FEW_WEIGHINS && `體重只有 ${result.weighIns} 筆，誤差可能到幾百卡。`}
+        {errorText(result)}
       </p>
       {bmr !== null && afterKcal < bmr && <p className="goal-confirm-warn">比基礎代謝 {r(bmr)} 卡低，確定再改。</p>}
       <div className="goal-confirm-acts">
@@ -362,9 +361,8 @@ export function CalcDetail(p: CalcDetailProps) {
           {ln(<>＝ <b>{r(cur.meanIntake)}</b> {shownWeightKcal(cur) < 0 ? '−' : '＋'} <b>{Math.abs(shownWeightKcal(cur))}</b> ＝ <span className="res">約 {r(cur.maintenance)} 卡</span></>)}
           <p className="goal-calc-fine">
             {`體重變化是把 ${cur.weighIns} 筆體重整體看下來的走向，不是只拿第一筆和最後一筆相減。`}
-            {r(cur.low) !== r(cur.high) && `實際大概落在 ${r(cur.low)}–${r(cur.high)} 卡之間。`}
-            {`${basisText(cur)}漏記的餐會讓它偏低；改變運動習慣後約要 3–4 週才跟上。`}
-            {cur.weighIns < FEW_WEIGHINS && `體重只有 ${cur.weighIns} 筆，誤差可能到幾百卡，多量幾次會更準。`}
+            {errorText(cur)}
+            {`${basisText(cur)}漏記的餐會讓它偏低；改變運動習慣後約要 6–8 週才跟上。`}
           </p>
           {p.inUseTdee !== null && (
             <p className="goal-calc-fine">

@@ -447,7 +447,7 @@ test('有新數字：確認卡列出前後目標、原因與依據；不按什�
   await expect(confirm(page)).toContainText('你設定的是每週約瘦 0.50 kg')
   await expect(confirm(page)).toContainText(`依據 ${monthDay(shiftDate(TODAY, -WINDOW_DAYS))}–${monthDay(shiftDate(TODAY, -1))} 這串記錄：有記午、晚餐 ${WINDOW_DAYS} 天、體重 6 筆`)
   await expect(confirm(page)).toContainText('漏記的餐會讓這個數字偏低')
-  await expect(confirm(page), '體重少於 8 筆要加註誤差').toContainText('體重只有 6 筆，誤差可能到幾百卡')
+  await expect(confirm(page), '誤差一律照實寫').toContainText(/誤差大約 ±\d+ 卡/)
   // 移一半後約 1608，仍低於 BMR（約 1684）
   await expect(confirm(page).locator('.goal-confirm-warn')).toContainText('比基礎代謝')
 
@@ -553,14 +553,15 @@ test('剛改用：不打擾，沒有「要更新嗎」', async ({ page }) => {
   await expect(card(page).locator('.goal-pick', { hasText: '要更新嗎' })).toHaveCount(0)
 })
 
-test('沒有低於基礎代謝就沒有紅字；體重滿 8 筆就沒有誤差加註', async ({ page }) => {
+test('沒有低於基礎代謝就沒有紅字；體重滿 8 筆一樣寫誤差', async ({ page }) => {
   await openApp(page, {}, windowFix(2600, [0, 5, 10, 15, 20, 25, 30, 35]))
   await openGoal(page)
 
   // v2.143 只移一半：round((公式 ＋ 2600) ÷ 2) − 550 ≈ 1908，仍高於 BMR（原本是 2600 − 550 ＝ 2050）
   await expect(confirm(page).locator('.new')).toHaveText(`${halfStep(await formulaOf(page), 2600) - 550} 卡`)
   await expect(confirm(page).locator('.goal-confirm-warn')).toHaveCount(0)
-  await expect(confirm(page)).not.toContainText('誤差可能到幾百卡')
+  await expect(confirm(page)).toContainText(/誤差大約 ±\d+ 卡/)
+  await expect(confirm(page)).not.toContainText('幾百卡')
 })
 
 test('自訂目標模式：不問，但對帳跟著輸入框走', async ({ page }) => {
@@ -774,10 +775,17 @@ test('設定頁入口：記錄不夠時不多那一句', async ({ page }) => {
   await expect(page.locator('.entry-row', { hasText: '每日目標' }).locator('.lb-new')).toHaveCount(0)
 })
 
-test('體重有雜訊：怎麼算的裡顯示估計範圍，且包住估計值', async ({ page }) => {
+/** 「怎麼算的」裡寫的誤差卡數 */
+const errorKcal = async (page: Page) => {
+  const m = /誤差大約 ±(\d+) 卡/.exec((await page.locator('.goal-calc').textContent()) ?? '')
+  expect(m, '應顯示「誤差大約 ±N 卡」').not.toBeNull()
+  return Number(m![1])
+}
+
+test('體重有雜訊：怎麼算的裡寫的誤差比持平時大', async ({ page }) => {
   const noisy: typeof FIX = {
     ...windowFix(2000),
-    // 同樣 6 筆、同樣橫跨 35 天，但上下抖動——斜率的標準誤差不是 0，區間才有寬度
+    // 同樣 6 筆、同樣橫跨 35 天，但上下抖動——斜率的標準誤差蓋過理論值
     weight: [75.0, 75.9, 74.4, 75.7, 74.8, 75.3].map((kg, n) => ({
       weight_kg: kg,
       measured_on: shiftDate(TODAY, -1 - [0, 7, 14, 21, 28, 35][n]),
@@ -787,19 +795,17 @@ test('體重有雜訊：怎麼算的裡顯示估計範圍，且包住估計值',
   await openApp(page, {}, noisy)
   await openGoal(page)
   await page.locator('.goal-how summary').click()
-
-  const main = Number(((await estVal(page, '紀錄回推').textContent()) ?? '').replace(/[^\d]/g, ''))
-  const m = /實際大概落在 (\d+)–(\d+) 卡之間/.exec((await page.locator('.goal-calc').textContent()) ?? '')
-  expect(m, '有雜訊時應顯示「實際大概落在 low–high 卡之間」').not.toBeNull()
-  expect(Number(m![1])).toBeLessThan(main)
-  expect(Number(m![2])).toBeGreaterThan(main)
+  // 持平時只剩理論值：0.4 kg ÷ √Σ(日期−平均)² × 7700 ≈ 105（見下一條）
+  expect(await errorKcal(page)).toBeGreaterThan(110)
 })
 
-test('體重全程持平：範圍收斂成一點就不顯示那一列', async ({ page }) => {
+test('體重全程持平：誤差照寫理論值，依據寫出是哪一串記錄', async ({ page }) => {
   await openApp(page, {}, windowFix(2000))
   await openGoal(page)
   await page.locator('.goal-how summary').click()
-  await expect(page.locator('.goal-calc')).not.toContainText('實際大概落在')
+  const e = await errorKcal(page)
+  expect(e).toBeGreaterThan(0)
+  expect(e).toBeLessThanOrEqual(110)
   await expect(page.locator('.goal-how')).toContainText(`依據 ${monthDay(shiftDate(TODAY, -WINDOW_DAYS))}–${monthDay(shiftDate(TODAY, -1))} 這串記錄：有記午、晚餐 ${WINDOW_DAYS} 天、體重 6 筆`)
 })
 
