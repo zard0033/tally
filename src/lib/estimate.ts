@@ -1,6 +1,6 @@
 /* 「估一筆」的純邏輯（spec.md「A. 用一句話記一餐」2026-11-13 版；v2.167 起是記一筆搜尋結果最下面的「用 AI 估」，spec「記一筆重做」）：
    AI 估回來的品項、三個檔位、自己打的數字，一律先變成「草稿」，在「這一餐」裡跟食品庫的一起按「加入」才寫入。
-   寫入分兩步：先存 foods（AI 估的一律存、只記熱量的建立即封存，見 logMeal.savePlan），再寫 intake——intake 要 food_id。
+   寫入分兩步：AI 估的先存 foods 再寫 intake；只記熱量的、半份的不建食物，直接寫 food_id 空的 intake（段 2 乙，見 logMeal.savePlan）。
    這一層禁沾 DOM（未來要原樣帶去 React Native）。 */
 import { listedCategory, type FoodCategory } from './categories'
 import { MACRO_MAX } from './foodForm'

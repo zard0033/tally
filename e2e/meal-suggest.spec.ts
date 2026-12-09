@@ -37,7 +37,7 @@ const srcRow = (id: number, eaten_on: string, meal: string, food_id: number, qty
     carb: f.carb,
     name: null,
     created_at: `${eaten_on}T01:00:00.000Z`,
-    foods: { name: f.name, vendor: f.vendor, archived: false },
+    foods: { name: f.name, vendor: f.vendor },
   }
 }
 
@@ -1013,34 +1013,52 @@ test('sheet 寫入失敗：寫入中關不掉，失敗後 sheet、已選、錯�
   await expect(sheetOf(page)).toHaveCount(0, { timeout: 2000 })
 })
 
-test('封存食物：一鍵照搬，寫入用來源快照', async ({ page }) => {
-  // 封存的不放 fix.foods（foods 查詢只回使用中的）。品名快照跟食品庫現名不同，驗顯示與寫入都取快照
-  const archived = (id: number, meal: string, qty: number) => ({
-    id,
+test('食物刪掉後的紀錄（food_id 空）不成為照搬建議；別餐照樣有', async ({ page }) => {
+  /* 食品庫刪掉一筆食物，DB 把那些紀錄的 food_id 設成空、品名類別店家抄進紀錄本身（v2.185）。
+     照搬建議只接指得到食物的紀錄——早餐只有這種列，不出卡；點心的來源是正常列，照樣出卡。 */
+  const gone = {
+    id: 301,
     eaten_on: '2026-10-30',
-    meal,
-    food_id: 99,
-    qty,
+    meal: 'breakfast',
+    food_id: null,
+    qty: 1,
     kcal: 300,
     protein: 20,
     fat: 10,
     carb: 30,
     name: '舊款便當',
+    vendor: '大華便當專賣',
+    category: '便當',
     created_at: '2026-10-30T01:00:00.000Z',
-    foods: { name: '新款便當', vendor: '停賣店', archived: true },
-  })
-  const snapshot = { eaten_on: MON, food_id: 99, kcal: 300, protein: 20, fat: 10, carb: 30, name: '舊款便當' }
-  /* 第二個來源放點心不放午餐：早餐一鍵加入了停賣店，第三版起同一天的午餐、晚餐會把同店家的組整組拿掉（spec C 節第三版），
-     點心不套用避開重複，才驗得到 sheet 那一半。 */
-  await openAppAt(page, MON, { intakePersist: true }, fixWith([archived(301, 'breakfast', 1), archived(302, 'snack', 2)]))
+    foods: null,
+  }
+  await openAppAt(page, MON, {}, fixWith([gone, srcRow(302, '2026-10-30', 'snack', 17)]))
 
-  await expect(cardOf(page, '早餐').locator('.sg-items')).toHaveText('舊款便當')
-  await addOf(page, '早餐').click()
-  await expect(nodeOf(page, '早餐').locator('.item .nm')).toHaveText(['舊款便當'])
-  expect((await intakeWrites(page, 'POST'))[0].body).toEqual([{ ...snapshot, meal: 'breakfast', qty: 1 }])
+  await expect(cardOf(page, '點心')).toHaveCount(1)
+  await expect(cardOf(page, '早餐')).toHaveCount(0)
+})
 
-  // 有店家的列在品名下補一行店家（v2.161 T-A）
-  await expect(nodeOf(page, '早餐').locator('.item .vendor')).toHaveText(['停賣店'])
+test('刪食物後回看資料重撈：建議的來源列不再指著剛刪掉的食物（外鍵會擋「加入」）', async ({ page }) => {
+  /* 今日頁的常吃／上次建議讀快取的近 28 天紀錄，裡面的 food_id 可能就是剛在食品庫刪掉的那樣；
+     不重撈的話按「加入」會被外鍵擋，而且每次都擋到重開 App（review H1）。stub 的回看資料是固定的，
+     所以這裡鎖的是「刪除成功後有重撈」，不是重撈回來的內容。 */
+  await openAppAt(page, MON, {}, fixWith(WEEKDAY_SRC))
+  await expect(cardOf(page, '早餐')).toHaveCount(1)
+  const repeatFetches = () =>
+    page.evaluate(() => (window as unknown as StubWindow).__allFetches.filter((u) => u.includes('eaten_on=gte.')).length)
+  const before = await repeatFetches()
+
+  await page.locator('.tab[aria-label="設定"]').click()
+  await page.locator('.entry-row', { hasText: '食品庫管理' }).click()
+  await page.locator('[aria-label="編輯 無糖豆漿"]').click()
+  await page.locator('[aria-label="刪除 無糖豆漿"]').click()
+  await expect
+    .poll(
+      () => page.evaluate(() => (window as unknown as StubWindow).__writes.filter((w) => w.table === 'foods' && w.method === 'DELETE').length),
+      { message: '5 秒窗到了沒送 DELETE', timeout: 8000 },
+    )
+    .toBe(1)
+  await expect.poll(repeatFetches, { message: '刪除成功後沒有重撈回看資料' }).toBeGreaterThan(before)
 })
 
 test('從 sheet 加入今天的餐後切明天：來源是今天', async ({ page }) => {
@@ -1286,7 +1304,7 @@ const typedRow = (id: number, eaten_on: string, meal: string, f: Typed) => ({
   carb: f.carb,
   name: null,
   created_at: `${eaten_on}T01:00:00.000Z`,
-  foods: { name: f.name, vendor: f.vendor, archived: false, category: f.category },
+  foods: { name: f.name, vendor: f.vendor, category: f.category },
 })
 const dinners = (from: number, dates: string[], f: Typed) => dates.map((d, i) => typedRow(from + i, d, 'dinner', f))
 

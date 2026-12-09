@@ -174,7 +174,7 @@ test('看上週：七根實心、沒有打平框；看下週（明天是下週�
   // 點進去看的那天（11/18）當日清單要跟區間資料一致：stub 的當日清單只認 intakePersist 的假表
   const rw = (id: number, meal: string, kcal: number) => ({
     id, eaten_on: '2026-11-18', meal, food_id: 14, qty: 1, kcal, protein: 1, fat: 1, carb: 1, name: null, mods: [], vendor: null,
-    created_at: '2026-11-18T12:00:00Z', foods: { name: '地瓜', vendor: null, archived: false, category: '主食' },
+    created_at: '2026-11-18T12:00:00Z', foods: { name: '地瓜', vendor: null, category: '主食' },
   })
   await openAppAt(page, '2026-11-29', { intakePersist: true }, fixWith({
     intake: [],
@@ -233,7 +233,7 @@ test('開著不動，到 11 點自己冒出早餐的「沒吃／補記」（revi
 const persistFix = () => {
   const rw = (id: number, d: string, meal: string, kcal: number) => ({
     id, eaten_on: d, meal, food_id: 14, qty: 1, kcal, protein: 1, fat: 1, carb: 1, name: null, mods: [], vendor: null,
-    created_at: `${d}T12:00:00Z`, foods: { name: '地瓜', vendor: null, archived: false, category: '主食' },
+    created_at: `${d}T12:00:00Z`, foods: { name: '地瓜', vendor: null, category: '主食' },
   })
   return fixWith({
     intake: [],

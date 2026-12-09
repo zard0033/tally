@@ -1,16 +1,12 @@
 /* 食品庫管理頁（v2.22）。鎖的是四條真的會壞的路徑：搜尋過濾、就地編輯寫回、
-   封存的樂觀＋復原、以現有食物為範本新增。
-
-   **這裡驗不到的**：使用中／已封存兩個分頁的資料差異。e2e/stub.ts 完全不看 query
-   參數，listFoods() 與 listArchivedFoods() 的 .eq('archived', ...) 拿到同一份 fixture
-   （session-state 已驗證事實）。所以下面所有斷言都只用「使用中」分頁，分頁切換本身
-   留白——在 stub 升級之前，那條測起來只會鎖住 stub 的行為，不是產品的行為。 */
+   刪除的樂觀＋5 秒復原（v2.185 取代封存）、以現有食物為範本新增。
+   刪除真的送出後 stub 比照線上 trigger 把品名抄進紀錄（e2e/stub.ts），但 trigger 本身驗不到：fetch 全 stub。 */
 import { test, expect, type Page } from '@playwright/test'
 import { FIX, TODAY } from './fixtures'
 import { openApp, shiftIso, springSettled } from './harness'
 import type { ClassifyStub } from './stub'
 
-/* v2.147：封存與「以此為範本新增」收進點列展開的編輯區；先展開那一列（已展開就不再點——再點一次會收起） */
+/* v2.147：刪除（v2.185 前是封存）與「以此為範本新增」收進點列展開的編輯區；先展開那一列（已展開就不再點——再點一次會收起） */
 async function openRowActions(page: Page, name: string) {
   const edit = page.locator(`[aria-label="編輯 ${name}"]`)
   if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click()
@@ -38,26 +34,21 @@ const foodWrites = (page: Page) =>
 
 const rows = (page: Page) => page.locator('.lib-row')
 
-/* v2.30 語意修正的迴歸鎖：兩顆篩選鈕原本是 role="tab" ＋ aria-current（tab 角色的選中態
-   屬性應該是 aria-selected，而完整 tablist 契約這裡沒實作），改成 aria-pressed。
-   資料差異仍測不到（見檔頭），但「選中態有沒有正確播報」跟 stub 無關，測得了。 */
-test('使用中／已封存兩顆篩選鈕用 aria-pressed 表達選中態，且互斥', async ({ page }) => {
+/* v2.185 拿掉「使用中／已封存」分頁：篩選列只剩「粗估」開關。選中態照 v2.30 的規則用 aria-pressed、不掛 tab 角色；
+   讀食品庫的查詢不再帶 archived（新版不查也不篩那一欄，等舊資料搬完要刪它）。 */
+test('篩選列只剩「粗估」開關（aria-pressed、沒有 tab 角色）；讀食品庫不帶 archived', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
 
-  const active = page.locator('.tabrow .chip', { hasText: '使用中' })
-  const archived = page.locator('.tabrow .chip', { hasText: '已封存' })
-
-  await expect(active, '預設沒有停在「使用中」').toHaveAttribute('aria-pressed', 'true')
-  await expect(archived).toHaveAttribute('aria-pressed', 'false')
-
-  await archived.click()
-  await expect(archived, '點了「已封存」但選中態沒跟上').toHaveAttribute('aria-pressed', 'true')
-  await expect(active, '兩顆同時是選中態').toHaveAttribute('aria-pressed', 'false')
-
-  // 殘留的 tab 角色會讓讀屏期待方向鍵導航，而這裡沒有實作
+  await expect(page.locator('.tabrow .chip')).toHaveText(['粗估'])
+  await expect(page.locator('.tabrow .chip')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('.tabrow [role="tab"]'), '篩選鈕殘留 role="tab"').toHaveCount(0)
   await expect(page.locator('.tabrow[role="tablist"]'), '容器殘留 role="tablist"').toHaveCount(0)
+
+  const urls = await page.evaluate(() => (window as unknown as { __allFetches: string[] }).__allFetches)
+  const foodsGets = urls.filter((u) => u.includes('/rest/v1/foods?'))
+  expect(foodsGets.length, '沒有讀食品庫').toBeGreaterThan(0)
+  for (const u of foodsGets) expect(decodeURIComponent(u)).not.toContain('archived')
 })
 
 test('搜尋同時比對品名與店家，清空後全部回來', async ({ page }) => {
@@ -169,7 +160,7 @@ test('復原提示出現時隱藏 FAB：pill 放寬到整行後會蓋住它，z-
   const first = rows(page).first()
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
   await openRowActions(page, name)
-  await page.locator(`[aria-label="封存 ${name}"]`).click()
+  await page.locator(`[aria-label="刪除 ${name}"]`).click()
 
   await expect(page.locator('.undo-pill')).toBeVisible()
   await expect(page.locator('.lib-fab'), '復原提示會壓在 FAB 上，那 5 秒按新增等於誤觸復原').toHaveCount(0)
@@ -194,7 +185,7 @@ test('編輯中隱藏 FAB：展開的表單一長，fixed 定位的新增鈕會�
   await expect(page.locator('.lib-fab'), '取消編輯後 FAB 沒回來').toBeVisible()
 })
 
-test('封存：該列樂觀消失並浮出復原 pill，按復原就回到清單', async ({ page }) => {
+test('刪除：該列樂觀消失並浮出復原 pill，5 秒內按復原就回到清單、不送 DELETE', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
 
@@ -203,26 +194,22 @@ test('封存：該列樂觀消失並浮出復原 pill，按復原就回到清單
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
 
   await openRowActions(page, name)
-  await page.locator(`[aria-label="封存 ${name}"]`).click()
+  await page.locator(`[aria-label="刪除 ${name}"]`).click()
 
   await expect(rows(page)).toHaveCount(total - 1)
   const pill = page.locator('.undo-pill')
   await expect(pill).toBeVisible()
-  await expect(pill).toContainText(name)
+  await expect(pill).toContainText(`已刪除「${name}」`)
 
   await pill.click()
   await expect(rows(page), '按了復原卻沒回到清單').toHaveCount(total)
   await expect(page.locator('.undo-pill')).toHaveCount(0)
 
-  /* 封存走的是可逆的 UPDATE，所以是「立刻送出、按復原再送一次解封存」，
-     不是 intake 刪除那套「延遲 5 秒才真的送」（FoodLibrary.tsx 檔頭的裁決）。
-
-     用 expect.poll 不用一次性讀取（precommit-review 抓到）：`undoArchive()` 先同步
-     把畫面恢復，**之後**才 await 那支 PATCH——所以 undo pill 消失的當下第二筆寫入
-     可能還沒送出，直接讀會偶發只拿到一筆。同檔其他寫入斷言都是這個寫法，這條原本漏了。 */
-  await expect.poll(async () => (await foodWrites(page)).length, { message: '封存／復原沒有各送一次 PATCH' }).toBe(2)
-  const writes = await foodWrites(page)
-  expect(writes.map((w) => w.method)).toEqual(['PATCH', 'PATCH'])
+  /* 刪除不可逆，所以照今日頁刪品項那套：5 秒窗內還沒送，復原只是放回來（FoodLibrary.tsx 檔頭）。
+     要等過原本的 5 秒才驗得到「計時器真的清掉了」——提早看的話，沒清掉的計時器也還沒到點。 */
+  await page.waitForTimeout(5500)
+  expect(await foodWrites(page), '按了復原還是送出了寫入').toEqual([])
+  await expect(rows(page)).toHaveCount(total)
 })
 
 /* 迴歸鎖（2026-08-05 使用者回報「封存好像沒有提示」）。提示本來就在，是四件事疊起來
@@ -233,14 +220,14 @@ test('封存：該列樂觀消失並浮出復原 pill，按復原就回到清單
 
    **①的安全區在無頭瀏覽器下 env() 恆為 0，測不出來**——這裡誠實記帳：只鎖 ②③，
    ①靠 CSS 註解與 DESIGN.md 守著。 */
-test('封存提示：長品名不會撐破膠囊，只截品名不截「復原」，且有無障礙播報', async ({ page }) => {
+test('刪除提示：長品名不會撐破膠囊，只截品名不截「復原」，且有無障礙播報', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
 
   const first = rows(page).first()
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
   await openRowActions(page, name)
-  await page.locator(`[aria-label="封存 ${name}"]`).click()
+  await page.locator(`[aria-label="刪除 ${name}"]`).click()
 
   const pill = page.locator('.undo-pill')
   await expect(pill).toBeVisible()
@@ -248,7 +235,8 @@ test('封存提示：長品名不會撐破膠囊，只截品名不截「復原�
      這顆唯一的復原入口了（v2.28 一度寫錯，v2.29 review 抓到）。所以這裡兩件事都要驗：
      外層有播報、內層仍然是一顆沒有被覆寫 role 的 button。 */
   const wrap = page.locator('.undo-pill-wrap')
-  await expect(wrap, '封存對螢幕閱讀器沒有任何回饋').toHaveAttribute('role', 'status')
+  await expect(wrap, '刪除對螢幕閱讀器沒有任何回饋').toHaveAttribute('role', 'status')
+  await expect(pill).toHaveAttribute('aria-label', `復原剛刪除的「${name}」`)
   await expect(wrap).toHaveAttribute('aria-live', 'polite')
   expect(await pill.evaluate((el) => el.tagName), '復原不是 button 了').toBe('BUTTON')
   expect(
@@ -699,21 +687,51 @@ test('辨識失敗只留一行字，欄位不動、仍可手動完成新增', as
   await expect(sheet.locator('.scan-error')).toHaveCount(0)
 })
 
-/* 2026-11-02 整體盤點抓到。stub 分不出兩個分頁（見檔頭），但這條驗的是「復原之後回到
-   使用中看得到」，靠的是 App 的 foods，不靠已封存清單的內容。 */
-test('封存超過復原時限後，從已封存復原：回到使用中看得到', async ({ page }) => {
+/* 刪除（段 2 乙，v2.185）：5 秒到才真的送 DELETE，只送一次、指著那一筆；送了就不回來。
+   紀錄怎麼留名字是資料庫 trigger 的事（stub 比照），這裡只驗前端送了什麼。 */
+test('刪除超過 5 秒：送出一次 DELETE（指著那一筆），那一列不回來', async ({ page }) => {
+  await openApp(page)
+  await openLibrary(page)
+  const total = await rows(page).count()
+  const name = '地瓜'
+  const id = 14
+  await openRowActions(page, name)
+  await page.locator(`[aria-label="刪除 ${name}"]`).click()
+  // 窗內還沒送
+  expect(await foodWrites(page)).toEqual([])
+  await expect(page.locator('.undo-pill'), '復原提示應該在 5 秒後消失').toHaveCount(0, { timeout: 8000 })
+
+  await expect.poll(async () => (await foodWrites(page)).map((w) => [w.method, w.path])).toEqual([['DELETE', `foods?id=eq.${id}`]])
+  await expect(rows(page)).toHaveCount(total - 1)
+  await expect(page.locator(`[aria-label="編輯 ${name}"]`)).toHaveCount(0)
+})
+
+test('刪除窗內切走 App（visibilitychange）：不等 5 秒，當場送出 DELETE、提示收起', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
   const name = ((await rows(page).first().locator('.nm').textContent()) ?? '').trim()
   await openRowActions(page, name)
-  await page.locator(`[aria-label="封存 ${name}"]`).click()
+  await page.locator(`[aria-label="刪除 ${name}"]`).click()
   await expect(page.locator('.undo-pill')).toBeVisible()
-  await expect(page.locator('.undo-pill'), '復原提示應該在 5 秒後消失').toHaveCount(0, { timeout: 8000 })
 
-  await page.locator('.tabrow .chip', { hasText: '已封存' }).click()
-  await page.locator(`[aria-label="復原 ${name}"]`).click()
-  await page.locator('.tabrow .chip', { hasText: '使用中' }).click()
-  await expect(page.locator(`[aria-label="編輯 ${name}"]`), '復原的食物要回到使用中').toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  // 窗本身 5 秒會自己到期，timeout 要比它短才驗得到是切背景結清的
+  await expect.poll(async () => (await foodWrites(page)).map((w) => w.method), { timeout: 1000 }).toEqual(['DELETE'])
+  await expect(page.locator('.undo-pill')).toHaveCount(0, { timeout: 1000 })
+})
+
+test('刪除窗內離開食品庫頁：當場送出 DELETE', async ({ page }) => {
+  await openApp(page)
+  await openLibrary(page)
+  const name = ((await rows(page).first().locator('.nm').textContent()) ?? '').trim()
+  await openRowActions(page, name)
+  await page.locator(`[aria-label="刪除 ${name}"]`).click()
+  await page.locator('[data-screen="food-library"] [aria-label="返回設定"]').click()
+  await expect(page.locator('[data-screen="food-library"]')).toHaveCount(0)
+  await expect.poll(async () => (await foodWrites(page)).map((w) => w.method), { timeout: 1000 }).toEqual(['DELETE'])
 })
 
 test('編輯中的列被搜尋濾掉：新增鈕要回來，不然沒有取消鈕也沒有新增鈕', async ({ page }) => {
@@ -727,7 +745,7 @@ test('編輯中的列被搜尋濾掉：新增鈕要回來，不然沒有取消�
   await expect(page.locator('.lib-fab'), '編輯區已不在畫面上，新增鈕要回來').toBeVisible()
 })
 
-test('封存編輯中的列再復原：編輯區收起、新增鈕回來', async ({ page }) => {
+test('刪除編輯中的列再復原：編輯區收起、新增鈕回來', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
   const first = rows(page).first()
@@ -735,7 +753,7 @@ test('封存編輯中的列再復原：編輯區收起、新增鈕回來', async
   await first.locator(`[aria-label="編輯 ${name}"]`).click()
   await expect(page.locator('.lib-edit')).toHaveCount(1)
   await openRowActions(page, name)
-  await page.locator(`[aria-label="封存 ${name}"]`).click()
+  await page.locator(`[aria-label="刪除 ${name}"]`).click()
   await page.locator('.undo-pill').click()
 
   await expect(page.locator(`[aria-label="編輯 ${name}"]`)).toBeVisible()
@@ -743,82 +761,74 @@ test('封存編輯中的列再復原：編輯區收起、新增鈕回來', async
   await expect(page.locator('.lib-fab'), '新增鈕要回來').toBeVisible()
 })
 
-test('封存編輯中的列但送不出去：編輯區與草稿都留著', async ({ page }) => {
+test('刪除送不出去：那一列放回來、講原因', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
-  const first = rows(page).first()
-  const name = ((await first.locator('.nm').textContent()) ?? '').trim()
-  await first.locator(`[aria-label="編輯 ${name}"]`).click()
-  const nameInput = page.locator('.lib-edit input').first()
-  await nameInput.fill('改到一半的草稿')
+  const total = await rows(page).count()
+  const name = ((await rows(page).first().locator('.nm').textContent()) ?? '').trim()
   await page.evaluate(() => {
-    ;(window as unknown as { __failNext: { table: string; method: string } }).__failNext = { table: 'foods', method: 'PATCH' }
+    ;(window as unknown as { __failNext: { table: string; method: string } }).__failNext = { table: 'foods', method: 'DELETE' }
   })
   await openRowActions(page, name)
-  await page.locator(`[aria-label="封存 ${name}"]`).click()
+  await page.locator(`[aria-label="刪除 ${name}"]`).click()
+  await expect(rows(page)).toHaveCount(total - 1)
 
-  await expect(page.locator('.lib-edit'), '封存失敗不該丟掉編輯區').toHaveCount(1)
-  await expect(page.locator('.lib-edit input').first(), '草稿要留著').toHaveValue('改到一半的草稿')
-})
-
-test('已封存分頁編輯到一半就復原：回到使用中編輯區不復活', async ({ page }) => {
-  await openApp(page)
-  await openLibrary(page)
-  const name = ((await rows(page).first().locator('.nm').textContent()) ?? '').trim()
-  await page.locator('.tabrow .chip', { hasText: '已封存' }).click()
-  await page.locator(`[aria-label="編輯 ${name}"]`).click()
-  await expect(page.locator('.lib-edit')).toHaveCount(1)
-  await page.locator(`[aria-label="復原 ${name}"]`).click()
-  await page.locator('.tabrow .chip', { hasText: '使用中' }).click()
-
+  await expect(page.locator('.lib-del-err'), '刪除失敗沒講').toContainText(`刪不掉「${name}」`, { timeout: 8000 })
+  await expect(rows(page), '刪除失敗那一列要放回來').toHaveCount(total)
   await expect(page.locator(`[aria-label="編輯 ${name}"]`)).toBeVisible()
-  await expect(page.locator('.lib-edit'), '舊草稿不該復活').toHaveCount(0)
-  await expect(page.locator('.lib-fab'), '新增鈕要回來').toBeVisible()
 })
 
-test('封存請求還在路上時改編輯別列：成功回來不關掉別列的編輯區', async ({ page }) => {
+test('刪除後改編輯別列：5 秒後真的刪，不關掉別列的編輯區', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
   const nameOf = async (n: number) => ((await rows(page).nth(n).locator('.nm').textContent()) ?? '').trim()
   const a = await nameOf(0)
   const b = await nameOf(1)
-  await rows(page).first().locator(`[aria-label="編輯 ${a}"]`).click()
-  await page.evaluate(() => {
-    ;(window as unknown as { __writeDelayMs: number }).__writeDelayMs = 500
-  })
   await openRowActions(page, a)
-  await page.locator(`[aria-label="封存 ${a}"]`).click()
+  await page.locator(`[aria-label="刪除 ${a}"]`).click()
   await page.locator(`[aria-label="編輯 ${b}"]`).click()
   await expect(page.locator('.lib-edit')).toHaveCount(1)
   await page.locator('.lib-edit input').first().fill('別列的草稿')
 
-  await expect(page.locator('.undo-pill'), '封存成功才會出現復原提示').toBeVisible()
+  await expect.poll(async () => (await foodWrites(page)).map((w) => w.method), { timeout: 8000 }).toEqual(['DELETE'])
   await expect(page.locator('.lib-edit'), '別列的編輯區不該被關掉').toHaveCount(1)
   await expect(page.locator('.lib-edit input').first()).toHaveValue('別列的草稿')
 })
 
-/* A 的復原提示還在時封存 B 而且失敗：A 的 5 秒計時不能被 B 的失敗清掉，
-   否則提示永遠不消失、新增鈕也跟著被藏住。 */
-test('復原提示還在時封存另一筆失敗：提示照原本的 5 秒消失，新增鈕回來', async ({ page }) => {
+/* 同時只有一筆待刪（同今日頁刪品項）：A 的窗還在時刪 B，A 先真的送出，提示換成 B、復原只救 B。 */
+test('窗內再刪另一筆：前一筆當場送出 DELETE，復原只救後一筆', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
-  const nameOf = async (n: number) => ((await rows(page).nth(n).locator('.nm').textContent()) ?? '').trim()
-  const a = await nameOf(0)
-  const b = await nameOf(1)
+  const total = await rows(page).count()
+  const [a, b] = ['地瓜', '香蕉']
   await openRowActions(page, a)
-  await page.locator(`[aria-label="封存 ${a}"]`).click()
-  await expect(page.locator('.undo-pill')).toBeVisible()
-  await page.evaluate(() => {
-    ;(window as unknown as { __failNext: { table: string; method: string } }).__failNext = { table: 'foods', method: 'PATCH' }
-  })
+  await page.locator(`[aria-label="刪除 ${a}"]`).click()
   await openRowActions(page, b)
-  await page.locator(`[aria-label="封存 ${b}"]`).click()
-  await expect.poll(async () => (await foodWrites(page)).length, { message: 'B 的封存要送出（並被伺服器拒絕）' }).toBe(2)
+  await page.locator(`[aria-label="刪除 ${b}"]`).click()
 
-  await expect(page.locator('.undo-pill'), 'A 的復原提示應該在 5 秒後消失').toHaveCount(0, { timeout: 8000 })
-  // v2.147 起封存在展開區裡按：B 失敗後展開區照設計留著（草稿不丟），新增鈕在編輯中本來就藏；收起之後要回來
-  await page.locator('.lib-edit .cancel-btn').click()
-  await expect(page.locator('.lib-fab'), '提示消失、編輯收起後新增鈕要回來').toBeVisible()
+  await expect.poll(async () => (await foodWrites(page)).map((w) => w.path), { timeout: 1000 }).toEqual(['foods?id=eq.14'])
+  await expect(page.locator('.undo-pill')).toContainText(`已刪除「${b}」`)
+  await page.locator('.undo-pill').click()
+  await expect(rows(page)).toHaveCount(total - 1)
+  await expect(page.locator(`[aria-label="編輯 ${b}"]`)).toBeVisible()
+  await expect(page.locator(`[aria-label="編輯 ${a}"]`)).toHaveCount(0)
+})
+
+/* 「有 N 筆紀錄」（段 2 乙）：進這頁讀一次所有指著食物的紀錄（只撈 food_id、不分日期、不含 food_id 空的），前端照 food_id 數。 */
+test('刪除旁寫「有 N 筆紀錄」：照指著那一筆的紀錄數，沒有就寫「沒有紀錄」', async ({ page }) => {
+  const fix = { ...FIX, foodRecords: [{ food_id: 13 }, { food_id: 13 }, { food_id: 15 }, { food_id: null }, { food_id: 13 }] } as unknown as typeof FIX
+  await openApp(page, {}, fix)
+  await openLibrary(page)
+  await openRowActions(page, '乳清（1匙）')
+  await expect(page.locator('.lib-edit .lib-del-note')).toHaveText('有 3 筆紀錄')
+  await openRowActions(page, '地瓜')
+  await expect(page.locator('.lib-edit .lib-del-note')).toHaveText('沒有紀錄')
+
+  const urls = await page.evaluate(() => (window as unknown as { __allFetches: string[] }).__allFetches)
+  const q = urls.map((u) => decodeURIComponent(u)).filter((u) => u.includes('/intake?select=food_id&'))
+  expect(q, '只要讀一次').toHaveLength(2) // 第一頁＋空頁（分頁停在空頁）
+  expect(q[0]).toContain('food_id=not.is.null')
+  expect(q[0]).not.toContain('eaten_on')
 })
 
 /* 寫入失敗要說人話：網路斷線的原文（Load failed、Failed to fetch）對使用者沒有意義（lib/errors 的 friendlyError）。 */
@@ -880,7 +890,7 @@ test('類型補判：開 app 後只送未分類的、一個類型寫一次且帶
     { id: 14, name: '地瓜', vendor: null },
     { id: 18, name: '拿鐵', vendor: '全家' },
   ]])
-  // 未分類查詢不篩封存：封存的食物也要補（歷史紀錄的建議會用到）
+  // 未分類查詢不帶 archived（v2.185 起新版不查也不篩那一欄）
   const listQuery = (await page.evaluate(() => (window as unknown as ClassifyWindow).__allFetches)).find(
     (u) => u.includes('/foods?') && u.includes('category=is.null'),
   )
@@ -1040,7 +1050,7 @@ test('來源小標：兩邊都標——官方（主色打勾、無底色）／�
   await expect(page.locator('.lib-attrib')).toHaveText('官方數字部分取自衛福部食藥署食品營養成分資料庫（政府資料開放授權）')
 })
 
-test('粗估篩選：只在使用中出現；只列粗估，依近 90 天吃掉的熱量排，沒吃過的照品名排最後', async ({ page }) => {
+test('粗估篩選：只列粗估，依近 90 天吃掉的熱量排，沒吃過的照品名排最後', async ({ page }) => {
   await openApp(page, {}, SRC_FIX)
   await openLibrary(page)
   const chip = page.locator('.tabrow .chip.lib-unverified')
@@ -1060,11 +1070,9 @@ test('粗估篩選：只在使用中出現；只列粗估，依近 90 天吃掉�
   const q = urls.map((u) => decodeURIComponent(u)).find((u) => u.includes('select=food_id,kcal,qty'))
   expect(q, '沒有送出近 90 天的查詢').toBeDefined()
   expect(q).toContain(`eaten_on=gte.${shiftIso(TODAY, -90)}`)
-  // 關掉回到依店家分組；切到已封存時開關不在
+  // 關掉回到依店家分組
   await chip.click()
   await expect(page.locator('.lib-group-title').first()).not.toHaveText('粗估・近 90 天吃最多的在前')
-  await page.locator('.tabrow .chip', { hasText: '已封存' }).click()
-  await expect(chip).toHaveCount(0)
 })
 
 test('來源、別名：收起時列上寫狀態；Enter 與頓號加入、✕ 拿掉，存檔送出；記一筆搜尋別名找得到', async ({ page }) => {

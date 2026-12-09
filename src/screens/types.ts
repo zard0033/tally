@@ -53,7 +53,7 @@ export interface TodayProps {
   /** 改這一筆自己的品名／營養值（去皮、少醬那種當天調整），不動食品庫。
    *  一次一欄，失敗處理同 onUpdateIntakeQty。 */
   onUpdateIntakeDetail: (id: number, patch: IntakeDetailPatch) => Promise<void>
-  /** 食品庫裡使用中的那一筆（份量微調重算的基準）；封存或刪掉的查不到。 */
+  /** 食品庫裡的那一筆（份量微調重算的基準）；不指食物的紀錄、食物已刪的查不到。 */
   foodById: (id: number) => Food | undefined
   /** 這一天各餐的建議（該餐已有紀錄就沒有那一格）。沒資料或查詢失敗就是空物件。 */
   repeatByMeal: RepeatByMeal
@@ -106,8 +106,8 @@ export interface LogSheetProps {
   onCreateIntake: (rows: NewIntake[]) => Promise<void>
   /** 新增食物到食品庫；成功回傳新列（含 id），LogSheet 自己決定要不要把它選起來。 */
   onCreateFood: (food: NewFood) => Promise<Food>
-  /** 估好的一列先建成 foods（AI 估的一律存；只記熱量的 keep＝false 建立即封存），回傳新列給 LogSheet 記下 id 再寫 intake。 */
-  onCreateEstimateFood: (food: NewFood, keep: boolean) => Promise<Food>
+  /** AI 估好的一列先建成 foods（只記熱量的、半份的不建，段 2 乙），回傳新列給 LogSheet 記下 id 再寫 intake。 */
+  onCreateEstimateFood: (food: NewFood) => Promise<Food>
   /** 改食品庫那一筆：加入成功後把學到的叫法加成別名（spec「記一筆重做」系統學兩件事，背景、不出現在畫面上）。 */
   onUpdateFood: (id: number, patch: Partial<NewFood>) => Promise<void>
 }
@@ -118,8 +118,7 @@ export interface SettingsProps {
   latestWeight: Weight
   /** 回推估算（App 層開 App 就算，v2.143）：設定頁入口與每日目標頁讀同一份。 */
   estimate: MaintenanceEstimate
-  /** 使用中的食品庫（已排除封存），與 LogSheet 共用同一份 App state——食品庫管理頁的
-   *  「使用中」分頁直接拿這份，不必自己重撈一次。 */
+  /** 食品庫，與 LogSheet 共用同一份 App state——食品庫管理頁直接拿這份，不必自己重撈一次。 */
   foods: Food[]
   /** 儲存身體參數編輯（含自訂目標覆寫）。失敗 rejects，Settings 自己接住顯示錯誤。 */
   onSaveProfile: (patch: Partial<ProfileRow>) => Promise<void>
@@ -132,13 +131,10 @@ export interface SettingsProps {
   onSaveWeight: (weight: Omit<NewWeight, 'user_id'>) => Promise<void>
   /** 新增食物到食品庫（食品庫管理頁的 FAB／範本新增共用，跟 LogSheet 同一支）。 */
   onCreateFood: (food: NewFood) => Promise<Food>
-  /** 就地編輯食物的品名／店家／營養值，不動 archived。 */
+  /** 就地編輯食物的品名／店家／營養值。 */
   onUpdateFood: (id: number, patch: Partial<NewFood>) => Promise<void>
-  /** 封存（軟刪除）。呼叫端傳完整 Food 物件（清單上本來就握著），回傳封存後的完整列
-   *  供「復原」不必重撈就能插回畫面。 */
-  onArchiveFood: (food: Food) => Promise<Food>
-  /** 復原：把整筆連同 id 一起送回去解封存，App 的使用中清單同步插回並排序。 */
-  onUnarchiveFood: (food: Food) => Promise<void>
+  /** 真的刪掉一筆食物（食品庫頁的 5 秒復原窗過了、或切走 App 時才呼叫），成功後 App 的食品庫拿掉它。 */
+  onDeleteFood: (id: number) => Promise<void>
   /** 食品庫手動改類型（標成手動，AI 補判不再覆蓋）。 */
   onSetFoodCategory: (id: number, category: FoodCategory) => Promise<void>
   onSignOut: () => void

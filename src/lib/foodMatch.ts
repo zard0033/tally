@@ -8,7 +8,6 @@ export interface MatchFood {
   vendor: string | null
   aliases: string[]
   verified: boolean
-  archived: boolean
 }
 
 /** 比對前的正規化：全形轉半形（NFKC）、去掉所有空白、英文小寫。「十八燒 油雞腿飯」與「十八燒油雞腿飯」算同一個。 */
@@ -56,11 +55,11 @@ export function pickBest<F extends MatchFood>(cands: readonly F[], rank: Readonl
   return [...cands].sort((a, b) => r(a) - r(b) || Number(b.verified) - Number(a.verified) || a.id - b.id)[0]
 }
 
-/** 完全一樣：正規化後等於某筆使用中食物的任一個鍵。封存的不算（估一筆沒勾存進食品庫的就是封存的，本來就是一次性）。 */
+/** 完全一樣：正規化後等於某筆食物的任一個鍵。 */
 export function exactMatch<F extends MatchFood>(text: string, foods: readonly F[], rank: ReadonlyMap<number, number>): F | null {
   const k = normalizeKey(text)
   if (!k) return null
-  return pickBest(foods.filter((f) => !f.archived && keysOf(f).includes(k)), rank)
+  return pickBest(foods.filter((f) => keysOf(f).includes(k)), rank)
 }
 
 /* 互斥詞：兩邊分別含同一組的左右兩側，就一定不是同一種，連相近提示都不出。左側優先（「不加糖」含「加糖」仍算左側）。 */
@@ -124,7 +123,6 @@ export function nearMatch<F extends MatchFood>(text: string, foods: readonly F[]
   let best = 0
   let cands: F[] = []
   for (const f of foods) {
-    if (f.archived) continue
     const keys = keysOf(f)
     if (keys.includes(k)) continue
     if (conflicts(text, `${f.vendor ?? ''}${f.name}`) || f.aliases.some((a) => conflicts(text, a))) continue
@@ -140,11 +138,11 @@ export function nearMatch<F extends MatchFood>(text: string, foods: readonly F[]
   return pickBest(cands, rank)
 }
 
-/** 最近記過的順序：rows 是照「最近的在前」排好的 intake（listRecentIntake）；回 food_id → 第幾近（0 最近）。 */
-export function recencyRank(rows: readonly { food_id: number }[]): Map<number, number> {
+/** 最近記過的順序：rows 是照「最近的在前」排好的 intake（listRecentIntake）；回 food_id → 第幾近（0 最近）。不指食物的紀錄略過。 */
+export function recencyRank(rows: readonly { food_id: number | null }[]): Map<number, number> {
   const m = new Map<number, number>()
   rows.forEach((r, i) => {
-    if (!m.has(r.food_id)) m.set(r.food_id, i)
+    if (r.food_id !== null && !m.has(r.food_id)) m.set(r.food_id, i)
   })
   return m
 }
@@ -157,7 +155,7 @@ export interface DuplicateCheck<F> {
 
 /**
  * 新增（或改名）一筆食物前查重（spec AC 13）。比的是「品名＋別名」兩邊有沒有交集、店家是否相同（正規化後；兩邊都沒店家也算相同）。
- * selfId：編輯時排除自己。封存的不算。
+ * selfId：編輯時排除自己。
  */
 export function duplicateCheck<F extends MatchFood>(
   draft: { name: string; vendor: string | null; aliases?: readonly string[] },
@@ -169,7 +167,7 @@ export function duplicateCheck<F extends MatchFood>(
   let block: F | null = null
   let note: F | null = null
   for (const f of foods) {
-    if (f.archived || f.id === selfId) continue
+    if (f.id === selfId) continue
     const theirs = [f.name, ...f.aliases].map(normalizeKey)
     if (!theirs.some((n) => mine.has(n))) continue
     if (normalizeKey(f.vendor ?? '') === vendor) block ??= f

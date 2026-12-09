@@ -504,7 +504,7 @@ test('今日頁晚餐建議：在別天刪掉推過的那組紀錄、切回來�
   // 晚餐只吃過兩組：雞胸餐盒（昨天 11/25）＝最剛好；牛肉麵（11/20）蛋白質不夠、排第二。intakePersist：記一筆那份近 60 天紀錄讀得到刪除
   const dinner = (id: number, eaten_on: string, f: (typeof FOODS)[number]) => ({
     id, eaten_on, meal: 'dinner', food_id: f.id, qty: 1, kcal: f.kcal, protein: f.protein, fat: f.fat, carb: f.carb, name: null, created_at: `${eaten_on}T11:00:00.000Z`,
-    foods: { name: f.name, vendor: f.vendor, archived: false, category: f.category },
+    foods: { name: f.name, vendor: f.vendor, category: f.category },
   })
   const fix = fixWith({ intakeYday: [dinner(401, '2026-11-25', FOODS[0])], repeatWindow: [dinner(402, '2026-11-20', FOODS[3])] })
   await openAppAt(page, THU, { intakePersist: true }, fix, '19:30:00')

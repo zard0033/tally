@@ -33,7 +33,7 @@ export function storeKindOf(name: string, rows: readonly StoreRow[]): string | n
 /** 每筆食物掛的店：食物的店家、「店家 品名」別名的店家、在哪家記過（紀錄記的店家，沒記看食物的）。照摺疊去重。 */
 export function foodStores(
   foods: readonly { id: number; vendor: string | null; aliases?: readonly string[] }[],
-  records: readonly { food_id: number; vendor: string | null }[],
+  records: readonly { food_id: number | null; vendor: string | null }[],
 ): Map<number, string[]> {
   const byId = new Map(foods.map((f) => [f.id, f]))
   const out = new Map<number, string[]>()
@@ -48,7 +48,8 @@ export function foodStores(
     for (const a of vendorAliases(f)) add(f.id, a.vendor)
   }
   for (const r of records) {
-    const f = byId.get(r.food_id)
+    // 不指食物的紀錄（段 2 乙）沒有食物可掛
+    const f = r.food_id === null ? undefined : byId.get(r.food_id)
     if (f) add(f.id, r.vendor?.trim() || f.vendor)
   }
   return out
@@ -72,7 +73,7 @@ export function searchKind<F extends FindFood>(foods: readonly F[], item: string
   if (!opts.kindOnly) return searchFoods(foods, item, { names: opts.names, kindIds })
   const hits = searchFoods(foods, item, { names: opts.names })
   const seen = new Set(hits.map((h) => h.food.id))
-  const more = foods.filter((f) => kindIds.has(f.id) && !f.archived && !seen.has(f.id))
+  const more = foods.filter((f) => kindIds.has(f.id) && !seen.has(f.id))
   return [...hits, ...more.map((food): FoodHit<F> => ({ food, kind: 'pair', hits: [], via: 'store', aka: null, atStore: false }))]
 }
 

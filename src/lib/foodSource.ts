@@ -13,10 +13,17 @@ export const SOURCE_CHOICES: { key: SourceKey; label: string }[] = [
   { key: 'rough', label: '粗估' },
 ]
 
-/** 每樣食物在這段期間吃掉的熱量（快照熱量 × 份量）。 */
-export function kcalByFood(rows: readonly { food_id: number; kcal: number; qty: number }[]): Map<number, number> {
+/** 每樣食物在這段期間吃掉的熱量（快照熱量 × 份量）。不指食物的紀錄略過。 */
+export function kcalByFood(rows: readonly { food_id: number | null; kcal: number; qty: number }[]): Map<number, number> {
   const m = new Map<number, number>()
-  for (const r of rows) m.set(r.food_id, (m.get(r.food_id) ?? 0) + Number(r.kcal) * Number(r.qty))
+  for (const r of rows) if (r.food_id !== null) m.set(r.food_id, (m.get(r.food_id) ?? 0) + Number(r.kcal) * Number(r.qty))
+  return m
+}
+
+/** 每樣食物有幾筆紀錄（食品庫頁「刪除」旁的「有 N 筆紀錄」，段 2 乙）：一筆紀錄算一筆，不看份量。不指食物的紀錄略過。 */
+export function countByFood(rows: readonly { food_id: number | null }[]): Map<number, number> {
+  const m = new Map<number, number>()
+  for (const r of rows) if (r.food_id !== null) m.set(r.food_id, (m.get(r.food_id) ?? 0) + 1)
   return m
 }
 

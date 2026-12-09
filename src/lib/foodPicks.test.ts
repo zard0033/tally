@@ -4,7 +4,7 @@ import { byQuotaFit, overQuotaAmounts, quotaOverage } from './foodPicks'
 import type { Targets } from './formulas'
 
 const food = (id: number, kcal: number, protein: number, fat: number, carb: number): Food => ({
-  id, name: `f${id}`, vendor: null, kcal, protein, fat, carb, archived: false, category: null, category_manual: false,
+  id, name: `f${id}`, vendor: null, kcal, protein, fat, carb, category: null, category_manual: false,
   verified: false, aliases: [],
 })
 const A = food(1, 200, 30, 5, 0)

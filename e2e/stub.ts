@@ -215,14 +215,17 @@ export async function seedFetchStub(
           ]
         : []
       let nextIntakeId = 900
-      /* 組 foods 關聯：先查 fix.foods，查不到再查 repeatWindow 同 food_id 的列——封存食物只放在 repeatWindow，
-         因為 foods 查詢不看 filter，放進 fix.foods 就會被當成使用中的食物回給 listFoods。 */
+      /* 組 foods 關聯：先查 fix.foods，查不到再查 repeatWindow 同 food_id 的列（不在食品庫、只在回看資料裡的食物）。
+         food_id 空的紀錄（段 2 乙：只記熱量、半份、食物刪了）沒有關聯，同 PostgREST 回 null。 */
       const intakeFoodsJoin = (foodId: unknown) => {
-        // 先查 foodStore：它一開始就是 fix.foods 的副本，再加上測試中新建的（估一筆建的封存食物也要 join 得到品名）
+        if (foodId == null) return null
+        // 先查 foodStore：它一開始就是 fix.foods 的副本，再加上測試中新建的
         const food = foodStore.find((f) => f.id === foodId) ?? (fix.foods as Record<string, unknown>[]).find((f) => f.id === foodId)
-        if (food) return { name: food.name, vendor: food.vendor, archived: food.archived ?? false, category: food.category ?? null }
+        if (food) return { name: food.name, vendor: food.vendor, category: food.category ?? null }
         return fix.repeatWindow.find((r) => r.food_id === foodId)?.foods ?? null
       }
+      /* 刪掉的食物（段 2 乙）：之後的 foods GET 不再回它。 */
+      const deletedFoodIds = new Set<number>()
 
       /* foods 的寫入落地處，只給類型補判用：未分類查詢（`category=is.null`）從這裡篩，PATCH 依同樣的條件
          只動符合的列（「手動改過的不被覆蓋」靠它），POST 的新食物也放進來。一般的 foods GET 照舊回 fix.foods，
@@ -391,8 +394,24 @@ export async function seedFetchStub(
             const hit = foodFilter(qs)
             const touched = foodStore.filter(hit).map((f) => f.id)
             foodStore = foodStore.map((f) => (hit(f) ? { ...f, ...(body as Record<string, unknown>) } : f))
-            // .select('id') 要拿到真的寫到的列；就地編輯、封存沒有 select，照舊 204
+            // .select('id') 要拿到真的寫到的列；就地編輯沒有 select，照舊 204
             if (qs.has('select')) return json(touched.map((id) => ({ id })))
+            return new Response(null, { status: 204 })
+          }
+          /* 刪食物（段 2 乙，v2.185）：比照線上的 BEFORE DELETE trigger＋on delete set null——指著它的紀錄（intakePersist 的假資料表）
+             抄進品名、類型、店家（已有值的不蓋），food_id 與關聯清成 null。送出與否看 __writes。 */
+          if (table === 'foods' && method === 'DELETE') {
+            const id = Number(new URL(u).searchParams.get('id')?.replace(/^eq\./, ''))
+            const gone = foodStore.find((f) => f.id === id) ?? (fix.foods as Record<string, unknown>[]).find((f) => f.id === id)
+            deletedFoodIds.add(id)
+            foodStore = foodStore.filter((f) => f.id !== id)
+            if (gone) {
+              intakeStore = intakeStore.map((r) =>
+                r.food_id === id
+                  ? { ...r, food_id: null, foods: null, name: r.name ?? gone.name, category: r.category ?? gone.category ?? null, vendor: r.vendor ?? gone.vendor ?? null }
+                  : r,
+              )
+            }
             return new Response(null, { status: 204 })
           }
           if (table === 'intake' && intakePersist) {
@@ -462,7 +481,7 @@ export async function seedFetchStub(
         if (table === 'foods') {
           const qs = new URL(u).searchParams
           if (qs.get('category') === 'is.null') return json(foodStore.filter(foodFilter(qs)))
-          return json(fix.foods)
+          return json((fix.foods as Record<string, unknown>[]).filter((f) => !deletedFoodIds.has(f.id as number)))
         }
         if (table === 'intake') {
           /* 實測維持熱量卡的區間查詢：認的是「select 欄位剛好是 eaten_on、qty、kcal、meal 這四個」，不認欄位順序
@@ -477,6 +496,15 @@ export async function seedFetchStub(
             const offset = Number(qs.get('offset') ?? 0)
             const limit = qs.get('limit') === null ? Infinity : Number(qs.get('limit'))
             return json(((fix as { foodKcal90?: unknown[] }).foodKcal90 ?? []).slice(offset, offset + limit))
+          }
+          /* 食品庫「有 N 筆紀錄」（listIntakeFoodIds，段 2 乙）：select 剛好只有 food_id、不分日期。回 fix.foodRecords（沒有就用
+             intakePersist 的假資料表、再沒有就 fix.history），照 not.is.null 拿掉 food_id 空的，認 offset／limit（分頁停在空頁）。 */
+          if (selectCols.join(',') === 'food_id') {
+            const qs = new URL(u).searchParams
+            const offset = Number(qs.get('offset') ?? 0)
+            const limit = qs.get('limit') === null ? Infinity : Number(qs.get('limit'))
+            const src = (fix as { foodRecords?: Record<string, unknown>[] }).foodRecords ?? (intakePersist ? intakeStore : fix.history)
+            return json(src.filter((r) => r.food_id != null).map((r) => ({ food_id: r.food_id })).slice(offset, offset + limit))
           }
           if ([...selectCols].sort().join(',') === 'eaten_on,kcal,meal,qty') {
             if (w.__kcalFail) return json({ message: '模擬的讀取失敗' }, 500)

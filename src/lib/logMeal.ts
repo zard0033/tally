@@ -5,7 +5,7 @@
 import type { Food, NewFood, NewIntake } from './api'
 import { categoryOf, isMealType, type FoodCategory } from './categories'
 import { isWeekend } from './dates'
-import { draftToFood, isManualDraft, MOD_CATEGORIES, type EstimateDraft } from './estimate'
+import { draftName, draftToFood, isManualDraft, MOD_CATEGORIES, type EstimateDraft } from './estimate'
 import { pickBest } from './foodMatch'
 import { num } from './formulas'
 import { foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
@@ -202,7 +202,8 @@ export function libIntake(item: LibItem, food: MealFood, meal: MealKey, date: st
   }
 }
 
-/** 估好的一樣寫進 intake（食品庫那一筆要先存好）：數字照畫面上現在的（套過條件的）、店家照框裡的店名、條件照 savePlan 定的。 */
+/** 估好的一樣寫進 intake（食品庫那一筆要先存好）：數字照畫面上現在的（套過條件的）、店家照框裡的店名、條件照 savePlan 定的。
+ *  不建食物的（savePlan 的 once）見 onceIntake。 */
 export function draftIntake(item: DraftItem, foodId: number, meal: MealKey, date: string, mods: readonly string[] = []): NewIntake {
   const d = item.draft
   return {
@@ -220,15 +221,34 @@ export function draftIntake(item: DraftItem, foodId: number, meal: MealKey, date
   }
 }
 
-/** mods：紀錄要記的條件（照存進去或沿用的那一筆食物正規化過）。 */
+/** 不建食物的那一樣寫進 intake（段 2 乙）：food_id 空、品名與類型記在紀錄自己身上（savePlan 的 once 定的）；數字、份數、店家同 draftIntake，不記條件。 */
+export function onceIntake(item: DraftItem, plan: { name: string; category: string | null }, meal: MealKey, date: string): NewIntake {
+  const d = item.draft
+  return {
+    eaten_on: date,
+    meal,
+    food_id: null,
+    qty: item.qty,
+    kcal: d.kcal,
+    protein: d.protein,
+    fat: d.fat,
+    carb: d.carb,
+    name: plan.name,
+    ...(plan.category ? { category: plan.category } : {}),
+    ...(item.vendor ? { vendor: item.vendor } : {}),
+  }
+}
+
+/** mods：紀錄要記的條件（照存進去或沿用的那一筆食物正規化過）。once＝不建食物，紀錄自帶品名與類型（onceIntake）。 */
 export type SavePlan =
   | { kind: 'existing'; foodId: number; alias: string | null; mods: string[] }
-  | { kind: 'create'; food: NewFood; keep: boolean; mods: string[] }
+  | { kind: 'create'; food: NewFood; mods: string[] }
+  | { kind: 'once'; name: string; category: string | null }
 
 /**
  * 估好的怎麼存（spec「估好一律存進食品庫」）：
  * - AI 估的：一律存（粗估）。打的品名跟 AI 取的名字不同 → 打的記成別名；打的本來就是它名字的一段（找得到）不記。食品庫已有同名的 → 不另建，別名加到那一筆。
- * - 只記熱量的：不存（建立即封存的那一筆，紀錄要 food_id）。
+ * - 只記熱量的：不建食物（段 2 乙），紀錄自帶品名（預設名規則 draftName，不會是空的）、類型留空。
  * 第三段（AI 依類型給微調）：有反推基準的，新建的那一筆存**基準**（冬瓜檸檬存成大杯無糖）與 AI 說的類型——下次勾它照類型出微調、
  * 也不必再送 AI 分類；紀錄記現在選的條件、數字照畫面上的（draftIntake）。沒有基準的照畫面上的數字存、不記條件。
  * 同名已有：紀錄照畫面上的數字、**不記條件**——那一筆不是這次的基準，常吃、照上次、今日頁編輯都從食物的數字套條件重算，
@@ -236,14 +256,14 @@ export type SavePlan =
  */
 export function savePlan<F extends Food>(item: DraftItem, meal: MealKey, foods: readonly F[], rank: ReadonlyMap<number, number>): SavePlan {
   const d = item.draft
-  if (isManualDraft(d)) return { kind: 'create', food: draftToFood(d, meal), keep: false, mods: [] }
+  if (isManualDraft(d)) return { kind: 'once', name: draftName(d, meal), category: null }
   const name = d.name.trim() || (item.typed && stripQty(item.typed)) || draftToFood(d, meal).name
-  const same = pickBest(foods.filter((f) => !f.archived && foldKey(f.name) === foldKey(name)), rank)
+  const same = pickBest(foods.filter((f) => foldKey(f.name) === foldKey(name)), rank)
   const alias = item.typed ? newAlias({ name, aliases: same?.aliases ?? [], category: same?.category ?? d.category ?? null }, item.typed) : null
   if (same) return { kind: 'existing', foodId: same.id, alias, mods: [] }
-  /* 打的是半份（「麵線糊半碗」）：AI 給的是半份的數字，存進食品庫會被當成一份——跟只記熱量一樣建了就封存，只記這一次（v2.177）。
-     食品庫已有同名的照上一行掛到那一筆、記 AI 的數字（不動那一筆，也不會多一筆封存的） */
-  if (item.typed && hasHalfQty(item.typed)) return { kind: 'create', food: { ...draftToFood(d, meal), name: d.name.trim() || stripQty(item.typed), ...(d.category ? { category: d.category } : {}) }, keep: false, mods: [] }
+  /* 打的是半份（「麵線糊半碗」）：AI 給的是半份的數字，存進食品庫會被當成一份——跟只記熱量一樣不建食物，只記這一次（v2.177；段 2 乙起不建）。
+     類型照 AI 估回的。食品庫已有同名的照上一行掛到那一筆、記 AI 的數字（不動那一筆） */
+  if (item.typed && hasHalfQty(item.typed)) return { kind: 'once', name: d.name.trim() || stripQty(item.typed) || draftName(d, meal), category: d.category ?? null }
   const target = { name, category: d.category }
   const mods = d.base ? normalizeMods(d.mods, target) : []
   /* 基準跟要記的對不起來就退回照畫面上的數字存、不記條件：存的品名讓某個條件不適用了（改了品名、不再有「麵」），
@@ -253,7 +273,6 @@ export function savePlan<F extends Food>(item: DraftItem, meal: MealKey, foods: 
   return {
     kind: 'create',
     food: { name, vendor: null, ...n, verified: false, ...(d.category ? { category: d.category } : {}), ...(alias ? { aliases: [alias] } : {}) },
-    keep: true,
     mods: base ? mods : [],
   }
 }
@@ -295,7 +314,7 @@ export function frequentRows(records: readonly LogRecord[], meal: MealKey, foodO
   const byKey = new Map<string, { row: RecordRow; n: number }>()
   for (const r of records) {
     if (r.meal !== meal) continue
-    const f = foodOf(r.food_id)
+    const f = r.food_id === null ? undefined : foodOf(r.food_id)
     if (!f) continue
     const row = rowOf(r, f)
     const hit = byKey.get(row.key)
@@ -309,7 +328,7 @@ export function frequentRows(records: readonly LogRecord[], meal: MealKey, foodO
 export function lastRecords(records: readonly LogRecord[], foodOf: (id: number) => MealFood | undefined): Map<string, RecordRow> {
   const out = new Map<string, RecordRow>()
   for (const r of records) {
-    const f = foodOf(r.food_id)
+    const f = r.food_id === null ? undefined : foodOf(r.food_id)
     if (!f) continue
     const row = rowOf(r, f)
     if (!out.has(row.key)) out.set(row.key, row)
@@ -338,7 +357,7 @@ export function lastCombo(records: readonly LogRecord[], meal: MealKey, viewDate
   // 紀錄是新的在前；整組照當天記的順序排
   for (const r of [...records].reverse()) {
     if (r.meal !== meal || r.eaten_on !== date) continue
-    const f = foodOf(r.food_id)
+    const f = r.food_id === null ? undefined : foodOf(r.food_id)
     if (!f) continue
     const row = rowOf(r, f)
     if (!rows.has(row.key)) rows.set(row.key, row)
@@ -371,9 +390,9 @@ export function pairCandidates(
   }
   const tally = new Map<string, { row: RecordRow; n: number }>()
   for (const rs of groups.values()) {
-    if (!rs.some((r) => mealFoodIds.has(r.food_id))) continue
+    if (!rs.some((r) => r.food_id !== null && mealFoodIds.has(r.food_id))) continue
     for (const r of rs) {
-      if (mealFoodIds.has(r.food_id)) continue
+      if (r.food_id === null || mealFoodIds.has(r.food_id)) continue
       const f = foodOf(r.food_id)
       const c = f ? categoryOf(f.category) : null
       if (!f || c === null || !PAIR_CATEGORIES.includes(c)) continue
@@ -388,4 +407,12 @@ export function pairCandidates(
     .map((x) => x.row)
     .filter((r) => !opts.exclude.has(r.key) && perServing(r.food, r.mods).kcal * r.qty <= opts.room)
     .slice(0, opts.max ?? 4)
+}
+
+/** 一次寫入多列時，intake.mods 是 not null：postgrest-js 的批次 insert 會把所有列的欄位聯集當 columns，
+ *  缺的欄位送 null 而不是走預設，所以同一批裡有的列有微調、有的沒有，會整批被 23502 擋掉。
+ *  這批有混合時才把沒有的補成空陣列；沒混合就原樣，不改既有的送出內容。 */
+export function fillMods(rows: NewIntake[]): NewIntake[] {
+  if (!rows.some((r) => r.mods) || rows.every((r) => r.mods)) return rows
+  return rows.map((r) => (r.mods ? r : { ...r, mods: [] }))
 }

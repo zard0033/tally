@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { canFix, matchedAlias, resolveAfterAi, type EstimateItem, type LibCandidate } from './estimate'
 
 const food = (id: number, name: string, vendor: string | null, kcal: number, extra: Partial<LibCandidate> = {}): LibCandidate => ({
-  id, name, vendor, aliases: [], verified: false, archived: false, kcal, ...extra,
+  id, name, vendor, aliases: [], verified: false, kcal, ...extra,
 })
 const FOODS = [
   food(1, '油雞腿飯', '十八燒', 780),

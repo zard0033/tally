@@ -18,6 +18,7 @@ import type { MealKey } from './meals'
 import type { LabelReading } from './foodForm'
 import type { RepeatSourceRow } from './mealSuggest'
 import { normalizeCategory, type FoodCategory } from './categories'
+import { fillMods } from './logMeal'
 import { parseEstimateResponse, type EstimateItem } from './estimate'
 import type { MainMeal } from './weekBudget'
 import type { StoreRow } from './storeKind'
@@ -99,7 +100,6 @@ export interface Food {
   protein: number
   fat: number
   carb: number
-  archived: boolean
   /** 類型（固定清單，見 categories.ts）。null＝還沒分類；資料庫沒有約束，讀到清單外的值用 categoryOf 收斂。 */
   category: string | null
   /** 使用者在食品庫手動改過類型：AI 補判跳過它。 */
@@ -124,7 +124,8 @@ export interface NewFood {
   category?: string | null
 }
 
-const FOOD_COLS = 'id,name,vendor,kcal,protein,fat,carb,archived,category,category_manual,verified,aliases'
+/* 不讀 foods.archived（段 2 乙，v2.185）：封存拿掉了，那一欄只等舊資料搬完就刪。 */
+const FOOD_COLS = 'id,name,vendor,kcal,protein,fat,carb,category,category_manual,verified,aliases'
 
 /** 讀進來的 foods 列在這裡補齊欄位：e2e fixture 沒有這兩欄時當粗估（同 DB 預設）／沒別名。
  *  只在讀取邊界收斂一次，畫面與 lib 不必各自防 undefined。 */
@@ -138,39 +139,35 @@ export function normalizeFood(row: Food): Food {
   }
 }
 
-/** 今日頁記一筆的挑選清單只給使用中的食物——封存是「以後不再用」的宣告，
- *  不該讓它繼續冒出來讓人選到。 */
+/** 整個食品庫：食物只存還會再選的（一次性的紀錄不建食物，spec「食品庫地基重做」段 2 乙）。 */
 export async function listFoods(): Promise<Food[]> {
-  return unwrap<Food[]>(await supabase.from('foods').select(FOOD_COLS).eq('archived', false).abortSignal(dbSignal())).map(normalizeFood)
+  return unwrap<Food[]>(await supabase.from('foods').select(FOOD_COLS).abortSignal(dbSignal())).map(normalizeFood)
 }
 
-/** 食品庫管理頁「已封存」分頁專用，其餘畫面不需要看到已封存的食物。 */
-export async function listArchivedFoods(): Promise<Food[]> {
-  return unwrap<Food[]>(await supabase.from('foods').select(FOOD_COLS).eq('archived', true).abortSignal(dbSignal())).map(normalizeFood)
-}
-
-/** archived：「估一筆」沒勾「存進食品庫」的列一建立就封存——不出現在選單，食品庫「已封存」找得回，
- *  intake 照樣 join 得到品名（spec A「資料」）。其他入口都不帶，維持原本的「使用中」。 */
-export async function createFood(food: NewFood, opts: { archived?: boolean } = {}): Promise<Food> {
-  const payload = opts.archived ? { ...food, archived: true } : food
-  const rows = unwrap<Food[]>(await supabase.from('foods').insert(payload).select(FOOD_COLS).abortSignal(dbSignal()))
+export async function createFood(food: NewFood): Promise<Food> {
+  const rows = unwrap<Food[]>(await supabase.from('foods').insert(food).select(FOOD_COLS).abortSignal(dbSignal()))
   const row = rows[0]
   /* 沒拿到新列就不能往下選取。食物其實已經建立了，講清楚讓呼叫端能引導使用者重開清單找到它 */
   if (!row) throw new Error('食物已建立，但沒拿到回傳資料')
   return normalizeFood(row)
 }
 
-/** 就地編輯與封存/復原共用一支：封存只是把 archived 這一欄改掉，不是真的刪列
- *  （intake.food_id 是 restrict 外鍵，歷史紀錄要保留可查）。 */
 export async function updateFood(
   id: number,
-  patch: Partial<NewFood & Pick<Food, 'archived' | 'category' | 'category_manual'>>,
+  patch: Partial<NewFood & Pick<Food, 'category' | 'category_manual'>>,
 ): Promise<void> {
   const { error } = await supabase.from('foods').update(patch).eq('id', id).abortSignal(dbSignal())
   if (error) throw new Error(error.message)
 }
 
-/** 還沒分類、也沒被手動改過的食物，**含封存的**（歷史紀錄的建議會用到它們的類型）。 */
+/** 真的刪掉一筆食物（食品庫頁的「刪除」，5 秒復原窗過了才呼叫）。指著它的紀錄不會跟著刪：
+ *  外鍵 on delete set null，資料庫的 BEFORE DELETE trigger 先把品名、類型、店家抄進紀錄（同一個交易，schema.sql）。 */
+export async function deleteFood(id: number): Promise<void> {
+  const { error } = await supabase.from('foods').delete().eq('id', id).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+}
+
+/** 還沒分類、也沒被手動改過的食物（歷史紀錄的建議會用到它們的類型）。 */
 export async function listUncategorizedFoods(): Promise<Pick<Food, 'id' | 'name' | 'vendor'>[]> {
   return unwrap(await supabase
     .from('foods')
@@ -212,16 +209,25 @@ export interface IntakeRow {
   mods: string[]
   /** 這一餐在哪買（spec「每一餐記店家」；v2.167 起框裡打的店名照記，就算食物本身有店家）；沒記是 null。顯示與餐建議用 rowVendor（這一筆記的優先，沒有才看 foods.vendor）。 */
   vendor: string | null
-  /** 餐建議避開重複用（同一天同店家、同品項）。 */
-  food_id: number
+  /** 餐建議避開重複用（同一天同店家、同品項）。null＝這一筆不指食物（只記熱量、半份，或食物刪了；段 2 乙）：
+   *  名字與類型在紀錄自己的 name、category，foods 也是 null。 */
+  food_id: number | null
+  /** 紀錄自己的類型：food_id 空的才有（估一筆寫的、刪食物時 trigger 抄的）；有食物的照 foods.category（rowCategory）。 */
+  category: string | null
   foods: { name: string; vendor: string | null; category: string | null } | null
 }
 
-/** 讀進來的 intake 列補 mods 與 vendor：e2e fixture 沒有這兩欄當沒調、沒記店家（同 DB 預設）。 */
-const withMods = <R extends object>(r: R): R & { mods: string[]; vendor: string | null } => {
+/** 讀進來的 intake 列補 mods、vendor、category：e2e fixture 沒有這幾欄當沒調、沒記店家、沒有類型（同 DB 預設）。 */
+const withMods = <R extends object>(r: R): R & { mods: string[]; vendor: string | null; category: string | null } => {
   const m = (r as { mods?: unknown }).mods
   const v = (r as { vendor?: unknown }).vendor
-  return { ...r, mods: Array.isArray(m) ? m.filter((x): x is string => typeof x === 'string') : [], vendor: typeof v === 'string' && v.trim() ? v : null }
+  const c = (r as { category?: unknown }).category
+  return {
+    ...r,
+    mods: Array.isArray(m) ? m.filter((x): x is string => typeof x === 'string') : [],
+    vendor: typeof v === 'string' && v.trim() ? v : null,
+    category: typeof c === 'string' && c.trim() ? c : null,
+  }
 }
 
 /** 區間內每筆的 eaten_on／qty／kcal（單份快照），實測維持熱量用。只撈三欄、不 join foods。
@@ -257,14 +263,14 @@ export async function listIntakeKcal(
 
 /** 食品庫「沒查證過」排序用：from（含）之後每一列吃了哪樣、多少（spec「食品庫改版」）。
  *  分頁同 listIntakeKcal（停在空頁）。 */
-export async function listIntakeFoodKcal(from: string): Promise<{ food_id: number; kcal: number; qty: number }[]> {
+export async function listIntakeFoodKcal(from: string): Promise<{ food_id: number | null; kcal: number; qty: number }[]> {
   const PAGE = 1000
   const MAX_PAGES = 20
-  const out: { food_id: number; kcal: number; qty: number }[] = []
+  const out: { food_id: number | null; kcal: number; qty: number }[] = []
   for (let page = 0; page < MAX_PAGES; page++) {
     const rows = unwrap(await supabase
       .from('intake')
-      .select<'food_id,kcal,qty', { food_id: number; kcal: number; qty: number }>('food_id,kcal,qty')
+      .select<'food_id,kcal,qty', { food_id: number | null; kcal: number; qty: number }>('food_id,kcal,qty')
       .gte('eaten_on', from)
       .order('id', { ascending: true })
       .range(out.length, out.length + PAGE - 1)
@@ -273,6 +279,26 @@ export async function listIntakeFoodKcal(from: string): Promise<{ food_id: numbe
     out.push(...rows)
   }
   throw new Error('intake 區間查詢超過分頁上限')
+}
+
+/** 食品庫頁「刪除」旁的「有 N 筆紀錄」用（段 2 乙，v2.185）：所有指著食物的紀錄各指哪一筆，不分日期。
+ *  進食品庫頁讀一次（全部才幾百列，只撈一欄），前端照 food_id 數（foodSource.countByFood）。分頁同 listIntakeKcal（停在空頁）。 */
+export async function listIntakeFoodIds(): Promise<{ food_id: number | null }[]> {
+  const PAGE = 1000
+  const MAX_PAGES = 20
+  const out: { food_id: number | null }[] = []
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const rows = unwrap(await supabase
+      .from('intake')
+      .select<'food_id', { food_id: number | null }>('food_id')
+      .not('food_id', 'is', null)
+      .order('id', { ascending: true })
+      .range(out.length, out.length + PAGE - 1)
+      .abortSignal(dbSignal()))
+    if (rows.length === 0) return out
+    out.push(...rows)
+  }
+  throw new Error('intake 查詢超過分頁上限')
 }
 
 /** 區間內「有記錄的日子」，給週列／月曆的小點用（v2.53）。直接重用 listIntakeKcal 的分頁抓取
@@ -289,8 +315,8 @@ export async function listIntake(date: string, { retry = false }: { retry?: bool
      推不出關聯基數，型別預設當作陣列——實際回傳仍是單一物件，用明確泛型覆寫成真實形狀 */
   return unwrap(await supabase
     .from('intake')
-    .select<'id,meal,qty,kcal,protein,fat,carb,name,mods,vendor,food_id,foods(name,vendor,category)', IntakeRow>(
-      'id,meal,qty,kcal,protein,fat,carb,name,mods,vendor,food_id,foods(name,vendor,category)',
+    .select<'id,meal,qty,kcal,protein,fat,carb,name,mods,vendor,category,food_id,foods(name,vendor,category)', IntakeRow>(
+      'id,meal,qty,kcal,protein,fat,carb,name,mods,vendor,category,food_id,foods(name,vendor,category)',
     )
     .eq('eaten_on', date)
     .order('created_at', { ascending: true })
@@ -304,8 +330,8 @@ export async function listIntake(date: string, { retry = false }: { retry?: bool
 export async function listIntakeForRepeat(from: string, to: string): Promise<RepeatSourceRow[]> {
   return unwrap(await supabase
     .from('intake')
-    .select<'id,eaten_on,meal,food_id,qty,kcal,protein,fat,carb,name,mods,vendor,created_at,foods(name,vendor,archived,category)', RepeatSourceRow>(
-      'id,eaten_on,meal,food_id,qty,kcal,protein,fat,carb,name,mods,vendor,created_at,foods(name,vendor,archived,category)',
+    .select<'id,eaten_on,meal,food_id,qty,kcal,protein,fat,carb,name,mods,vendor,category,created_at,foods(name,vendor,category)', RepeatSourceRow>(
+      'id,eaten_on,meal,food_id,qty,kcal,protein,fat,carb,name,mods,vendor,category,created_at,foods(name,vendor,category)',
     )
     .gte('eaten_on', from)
     .lte('eaten_on', to)
@@ -318,7 +344,8 @@ export interface RecentIntakeRow {
   /** 記一筆的整組（上一個同類日）、「上次 幾號」、搭配卡（同一餐一起出現）要日期。 */
   eaten_on: string
   meal: MealKey
-  food_id: number
+  /** null＝不指食物的紀錄（段 2 乙）：常吃、整組、搭配卡、幫我想、搜尋都略過它。 */
+  food_id: number | null
   qty: number
   /** 份量微調：記一筆「照上次」用（同一列最近一筆按了什麼）。 */
   mods: string[]
@@ -347,14 +374,17 @@ export async function listRecentIntake(from: string, to: string, limit = 1500): 
 export interface NewIntake {
   eaten_on: string
   meal: MealKey
-  food_id: number
+  /** null＝一次性的紀錄（只記熱量、半份，段 2 乙）：不建食物，name 必填（資料庫 check：food_id 空時 name 去空白後不可為空）。 */
+  food_id: number | null
   qty: number
   kcal: number
   protein: number
   fat: number
   carb: number
-  /** 品名快照，語意同 IntakeRow.name；null＝沿用 foods 的品名。 */
+  /** 品名快照，語意同 IntakeRow.name；null＝沿用 foods 的品名。food_id 空時必填。 */
   name: string | null
+  /** 紀錄自己的類型：只有 food_id 空的才帶（AI 估回的；只記熱量的不帶）。 */
+  category?: string
   /** 份量微調代碼；不帶＝沒調（DB 預設空陣列）。 */
   mods?: string[]
   /** 這一餐在哪買；不帶＝沒記（顯示退回食物本身的店家）。v2.167 起框裡打的店名照記，就算食物本身有店家。 */
@@ -363,7 +393,7 @@ export interface NewIntake {
 
 /** 存單份營養快照（不乘 qty）：改食物庫的營養值不該改寫過去的紀錄。 */
 export async function createIntake(rows: NewIntake[]): Promise<{ id: number }[]> {
-  return unwrap(await supabase.from('intake').insert(rows).select('id').abortSignal(dbSignal()))
+  return unwrap(await supabase.from('intake').insert(fillMods(rows)).select('id').abortSignal(dbSignal()))
 }
 
 export async function deleteIntake(id: number): Promise<void> {

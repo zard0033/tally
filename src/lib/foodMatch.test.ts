@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { conflicts, duplicateCheck, exactMatch, keysOf, nearMatch, normalizeKey, pickBest, recencyRank, similarity, splitSegments, type MatchFood } from './foodMatch'
 
 const food = (id: number, name: string, vendor: string | null = null, extra: Partial<MatchFood> = {}): MatchFood => ({
-  id, name, vendor, aliases: [], verified: false, archived: false, ...extra,
+  id, name, vendor, aliases: [], verified: false, ...extra,
 })
 
 describe('foodMatch', () => {
@@ -22,8 +22,8 @@ describe('foodMatch', () => {
     expect(keysOf({ name: '茶葉蛋', vendor: null, aliases: [] })).toEqual(['茶葉蛋'])
   })
 
-  it('完全一樣：品名、店家＋品名、別名都對得上；封存的不算', () => {
-    const foods = [food(1, '油雞腿飯', '十八燒'), food(2, '薯條', '麥當勞', { aliases: ['中薯'] }), food(3, '茶葉蛋', null, { archived: true })]
+  it('完全一樣：品名、店家＋品名、別名都對得上', () => {
+    const foods = [food(1, '油雞腿飯', '十八燒'), food(2, '薯條', '麥當勞', { aliases: ['中薯'] })]
     const none = new Map<number, number>()
     expect(exactMatch('十八燒 油雞腿飯', foods, none)?.id).toBe(1)
     expect(exactMatch('油雞腿飯', foods, none)?.id).toBe(1)
@@ -46,8 +46,9 @@ describe('foodMatch', () => {
     expect(pickBest([], new Map())).toBeNull()
   })
 
-  it('最近記過的順序：照傳進來的順序，同一筆只記第一次', () => {
+  it('最近記過的順序：照傳進來的順序，同一筆只記第一次；不指食物的紀錄略過（順位照樣佔）', () => {
     expect(recencyRank([{ food_id: 5 }, { food_id: 9 }, { food_id: 5 }])).toEqual(new Map([[5, 0], [9, 1]]))
+    expect(recencyRank([{ food_id: null }, { food_id: 9 }])).toEqual(new Map([[9, 1]]))
   })
 
   it('相似度：雙字組 Dice；短的（≥3 字）整段包含在長的裡算 0.9', () => {
@@ -65,13 +66,12 @@ describe('foodMatch', () => {
     expect(conflicts('炸雞腿', '水煎包')).toBe(false)
   })
 
-  it('相近：取分數最高的一筆；完全一樣的不算、互斥詞擋掉、封存的不算、不到 0.5 不算', () => {
+  it('相近：取分數最高的一筆；完全一樣的不算、互斥詞擋掉、不到 0.5 不算', () => {
     const foods = [
       food(1, '油雞腿飯', '十八燒'),
       food(2, '全糖綠茶', '50嵐'),
       food(3, '烤雞腿', null),
       food(4, '無糖豆漿', null),
-      food(5, '十八燒雞腿飯', null, { archived: true }),
     ]
     const none = new Map<number, number>()
     expect(nearMatch('十八燒雞腿飯', foods, none)?.id).toBe(1)
@@ -89,7 +89,7 @@ describe('foodMatch', () => {
   })
 
   describe('新增時查重', () => {
-    const foods = [food(17, '茶葉蛋', '7-11'), food(39, '薯條', '麥當勞', { aliases: ['中薯'] }), food(50, '滷蛋', null), food(60, '舊的', null, { archived: true })]
+    const foods = [food(17, '茶葉蛋', '7-11'), food(39, '薯條', '麥當勞', { aliases: ['中薯'] }), food(50, '滷蛋', null)]
     it('同店家同品名擋下（含空白、全形差異）', () => {
       expect(duplicateCheck({ name: '茶葉蛋 ', vendor: '7-11' }, foods).block?.id).toBe(17)
       expect(duplicateCheck({ name: '滷蛋', vendor: null }, foods).block?.id).toBe(50)
@@ -103,9 +103,8 @@ describe('foodMatch', () => {
       expect(r.block).toBeNull()
       expect(r.note?.id).toBe(17)
     })
-    it('編輯時排除自己；封存的不算；沒撞名兩個都是 null', () => {
+    it('編輯時排除自己；沒撞名兩個都是 null', () => {
       expect(duplicateCheck({ name: '茶葉蛋', vendor: '7-11' }, foods, 17)).toEqual({ block: null, note: null })
-      expect(duplicateCheck({ name: '舊的', vendor: null }, foods)).toEqual({ block: null, note: null })
       expect(duplicateCheck({ name: '牛肉麵', vendor: null }, foods)).toEqual({ block: null, note: null })
     })
   })

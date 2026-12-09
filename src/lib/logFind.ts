@@ -184,7 +184,6 @@ export interface FindFood {
   name: string
   vendor: string | null
   aliases: readonly string[]
-  archived?: boolean
   /** 13 類（categories.categoryOf 認得的才算）：只對到兩個字的列要跟整串對到的同類才留。 */
   category?: string | null
 }
@@ -254,7 +253,7 @@ function bestText(item: string, texts: readonly string[]): { text: string; m: Te
  * - 同級時品名先於叫法、叫法先於店家；只靠店家對到的不算完全符合（打「全家」不是在找叫全家的東西）。
  * - 打了店名：只列那家的東西；那家一樣都對不到、或只對到兩個字，那家的排前面、再照一般搜尋。排序照對到的程度、再照傳進來的順序（呼叫端先排好吃得下的在前）。
  * - 最後照 dropStrayPairs 拿掉只對到兩個字、又跟整串對到的不同類的。
- * 封存的不列，除非紀錄指著它：在那家記過的照常比；只有舊紀錄品名的只比那些品名（不比它自己的品名、叫法、店家）。
+ * 不指食物的紀錄（food_id 空，段 2 乙）不進搜尋：它們沒有食物可列，舊紀錄的品名也只接在指著食物的紀錄上（recordNames）。
  */
 export function searchFoods<F extends FindFood>(foods: readonly F[], item: string, opts: FindOpts = {}): FoodHit<F>[] {
   if (!foldKey(item)) return []
@@ -262,14 +261,11 @@ export function searchFoods<F extends FindFood>(foods: readonly F[], item: strin
   const out: (FoodHit<F> & { order: number })[] = []
   foods.forEach((f, order) => {
     const old = opts.names?.get(f.id) ?? []
-    // 封存的只在紀錄指著它時列：在那家記過的照常比；其餘只比舊紀錄的品名，不比它自己的品名、叫法、店家（review）
-    const oldOnly = !!f.archived && !opts.storeIds?.has(f.id)
-    if (oldOnly && !old.length) return
     const vas = vendorAliases(f)
     const atStore = (store !== null && (foldKey(f.vendor ?? '') === store || vas.some((a) => foldKey(a.vendor) === store) || !!opts.storeIds?.has(f.id))) || !!opts.kindIds?.has(f.id)
-    const named = oldOnly ? null : matchText(item, f.name)
-    const aka = bestText(item, oldOnly ? old : [...f.aliases.filter((a) => !splitAlias(a).vendor), ...vas.map((a) => a.item), ...old])
-    const byStore = oldOnly ? null : bestOf(item, [...(f.vendor ? [f.vendor] : []), ...vas.map((a) => a.alias)])
+    const named = matchText(item, f.name)
+    const aka = bestText(item, [...f.aliases.filter((a) => !splitAlias(a).vendor), ...vas.map((a) => a.item), ...old])
+    const byStore = bestOf(item, [...(f.vendor ? [f.vendor] : []), ...vas.map((a) => a.alias)])
     // 同級時前面的贏：品名、叫法、店家
     const ways = [
       { via: 'name' as const, m: named },
@@ -278,7 +274,7 @@ export function searchFoods<F extends FindFood>(foods: readonly F[], item: strin
     ].filter((w): w is { via: 'name' | 'alias' | 'store'; m: TextMatch } => w.m !== null)
     const best = ways.reduce<(typeof ways)[number] | null>((a, w) => (!a || RANK[w.m.kind] < RANK[a.m.kind] ? w : a), null)
     if (!best) {
-      if (opts.storeOnly && atStore && !oldOnly) out.push({ food: f, kind: 'contains', hits: [], via: 'store', aka: null, atStore, order })
+      if (opts.storeOnly && atStore) out.push({ food: f, kind: 'contains', hits: [], via: 'store', aka: null, atStore, order })
       return
     }
     const kind = best.via === 'store' && best.m.kind === 'exact' ? 'contains' : best.m.kind
@@ -291,18 +287,19 @@ export function searchFoods<F extends FindFood>(foods: readonly F[], item: strin
   // 打了店名就只列那家的東西（使用者 2026-12-04）；那家一樣都對不到（第一次去、還沒記過這個）才照一般搜尋，挑一樣記成那家。
   // 那家的只對到兩個字（打「全家 雞腿便當」、全家只有烤雞腿）不算對到：那家的排前面、別家的照常列（review）
   const own = sorted.filter((h) => h.atStore)
-  // 只打店名、但那家一樣都沒對到（唯一的東西封存了、記過的食物刪了）：照一般搜尋，不要空清單（review）
+  // 只打店名、但那家一樣都沒對到（記過的食物刪了）：照一般搜尋，不要空清單（review）
   if (own.length && (opts.storeOnly || own.some((h) => h.kind !== 'pair'))) return own
   return [...own, ...dropStrayPairs(sorted.filter((h) => !h.atStore))]
 }
 
 /* ── 紀錄：在那家記過的、舊紀錄的品名 ── */
 
-/** 紀錄（listRecentIntake 的一列）。eaten_on 舊資料可能沒有（e2e 的舊 fixture），用到日期的地方要擋。 */
+/** 紀錄（listRecentIntake 的一列）。eaten_on 舊資料可能沒有（e2e 的舊 fixture），用到日期的地方要擋。
+ *  food_id 空＝不指食物（段 2 乙）：常吃、整組、搭配卡、幫我想、搜尋都略過它。 */
 export interface LogRecord {
   eaten_on?: string
   meal: string
-  food_id: number
+  food_id: number | null
   qty: number
   mods: string[]
   name: string | null
@@ -314,6 +311,7 @@ export function storeFoodIds(records: readonly LogRecord[], store: string, foodO
   const want = foldKey(store)
   const out = new Set<number>()
   for (const r of records) {
+    if (r.food_id === null) continue
     const f = foodOf(r.food_id)
     if (!f) continue
     const v = r.vendor?.trim() || f.vendor
@@ -330,6 +328,7 @@ export function recordNames(records: readonly LogRecord[], foodOf: (id: number) 
   const out = new Map<number, string[]>()
   for (const r of records) {
     const name = r.name?.trim()
+    if (r.food_id === null) continue
     const f = foodOf(r.food_id)
     if (!name || !f || foldKey(name) === foldKey(f.name)) continue
     const cur = out.get(r.food_id) ?? []
@@ -410,7 +409,7 @@ export function relationOf(typed: string, food: { name: string; vendor?: string 
   return bestOf(item, names)?.kind === 'order' ? 'alias' : 'substitute'
 }
 
-/** 要記成別名的叫法：不收的（滿 10 個、超過 40 字、含頓號逗號、已經有了、含空白）回 null，照記、不加。
+/** 要記成別名的叫法：不收的（滿 50 個、超過 40 字、含頓號逗號、已經有了、含空白）回 null，照記、不加。
  *  含空白的不學：存進去會被當成「店家 品名」別名（splitAlias），「大杯 拿鐵」的大杯就成了記過的店家（v2.179 review）；
  *  「店家 品名」別名只走食物表單自己填（aliasProblem），不經這裡。 */
 export function learnableAlias(aliases: readonly string[], item: string): string | null {

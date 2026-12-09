@@ -204,3 +204,26 @@ test('今日頁：調過的紀錄品名後接「（半飯）」；就地編輯�
   await expect(page.locator(`${ROW} .nm`)).not.toContainText('（半飯）')
   expect(await writes(page, 'foods', 'PATCH'), '食品庫被動到了').toHaveLength(0)
 })
+
+/* 段 2 乙：食物刪掉後的紀錄（food_id 空，DB 把品名、類別、店家抄進紀錄）與「只記熱量」「半份」寫的紀錄同一種長相。
+   今日頁照樣顯示、後綴看紀錄自己的品名與類別；份數照改；查不到食品庫那一筆，所以不出微調、也不重算。 */
+test('今日頁：不指食物的紀錄照樣顯示（品名、店家、「（半飯）」），改份數只送 qty、不出微調', async ({ page }) => {
+  const GONE = {
+    id: 302, meal: 'dinner', qty: 1, kcal: 500, protein: 20, fat: 15, carb: 70,
+    name: '舊款便當', vendor: '大華便當專賣', category: '便當', mods: ['rice:half'], food_id: null, foods: null,
+  }
+  await openApp(page, {}, { ...MODS_FIX, intake: [...MODS_FIX.intake, GONE] } as unknown as typeof FIX)
+  const ROW = '.item[data-row="302"]'
+  await expect(page.locator(`${ROW} .nm`)).toContainText('舊款便當（半飯）')
+  await expect(page.locator(`${ROW} .vendor`)).toHaveText('大華便當專賣')
+  await page.locator(`${ROW} .item-content`).click()
+  const ed = page.locator(`${ROW} .item-editor`)
+  await expect(ed).toBeVisible()
+  await expect(ed.locator('.pmods-sum')).toHaveCount(0)
+  await ed.locator('.qty-btn').last().click()
+  await expect(ed.locator('.qty-value')).toHaveValue('2')
+  await expect.poll(async () => (await writes(page, 'intake', 'PATCH')).length).toBe(1)
+  expect((await writes(page, 'intake', 'PATCH'))[0]).toEqual({ qty: 2 })
+  await expect(page.locator(`${ROW} .kc`)).toHaveText('1000')
+  await expect(page.locator(`${ROW} .nm`)).toContainText('舊款便當（半飯）')
+})

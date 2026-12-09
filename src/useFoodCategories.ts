@@ -10,7 +10,7 @@ export const CLASSIFY_BATCH = 15
 type FoodRef = Pick<Food, 'id' | 'name' | 'vendor'>
 
 /** 食物類型的背景補判（spec.md C 節「第三版」）。食品庫到齊（＝連得上）之後跑一次：撈 `category is null`
- *  且沒手動改過的食物（含封存的），分批送分類、寫回；失敗或離線就留 null，下次開 app 再補。
+ *  且沒手動改過的食物，分批送分類、寫回；失敗或離線就留 null，下次開 app 再補。
  *  新增的食物存完由 classifyNew 補一次——存檔本身從不等它。
  *
  *  overrides：這次 session 補上或手動改的類型。今日頁的當日清單與回看資料是之前撈的，join 出來的

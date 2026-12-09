@@ -161,10 +161,11 @@ describe('validateFoodForm', () => {
   })
 
   describe('別名', () => {
-    it('別名去空白去重；超過 10 個或單個超過 40 字擋下', () => {
+    it('別名去空白去重；超過 50 個或單個超過 40 字擋下（段 2 乙從 10 放寬）', () => {
       const v = validateFoodForm({ ...ok, aliases: [' 中薯 ', '中薯', '薯條'] })
       expect('food' in v && v.food.aliases).toEqual(['中薯', '薯條'])
-      expect(validateFoodForm({ ...ok, aliases: Array.from({ length: 11 }, (_, i) => `a${i}`) })).toEqual({ error: '別名最多 10 個' })
+      expect('food' in validateFoodForm({ ...ok, aliases: Array.from({ length: 50 }, (_, i) => `a${i}`) })).toBe(true)
+      expect(validateFoodForm({ ...ok, aliases: Array.from({ length: 51 }, (_, i) => `a${i}`) })).toEqual({ error: '別名最多 50 個' })
       expect('food' in validateFoodForm({ ...ok, aliases: ['字'.repeat(40)] })).toBe(true)
       expect(validateFoodForm({ ...ok, aliases: ['字'.repeat(41)] })).toEqual({ error: '每個別名最多 40 個字' })
     })

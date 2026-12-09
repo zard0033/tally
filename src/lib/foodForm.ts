@@ -23,12 +23,12 @@ export interface FoodForm {
 
 export const BLANK_FOOD_FORM: FoodForm = { name: '', vendor: '', kcal: '', protein: '', fat: '', carb: '', verified: true, aliases: [] }
 
-/** 別名的界：對齊 DB check（cardinality ≤ 10），單個長度是表單自己的界。 */
-export const ALIAS_MAX = 10
+/** 別名的界：對齊 DB check（cardinality ≤ 50，段 2 乙從 10 放寬；50 是假設值，只為了擋學習出錯時無限長），單個長度是表單自己的界。 */
+export const ALIAS_MAX = 50
 export const ALIAS_LEN_MAX = 40
 
 /** 輸入框打的字 → 加進別名：照頓號、逗號切開，去空白、去重（也不跟已有的重複）、丟掉空的。
- *  超過 10 個或單個超過 40 字不在這裡擋——存檔時 validateFoodForm 講原因，使用者才知道哪裡不行。 */
+ *  超過 50 個或單個超過 40 字不在這裡擋——存檔時 validateFoodForm 講原因，使用者才知道哪裡不行。 */
 export function addAliases(current: readonly string[], input: string): string[] {
   const out = [...current]
   for (const raw of input.split(/[、，,]/)) {

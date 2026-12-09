@@ -1,16 +1,14 @@
-/* 食品庫管理頁：搜尋／使用中·已封存分頁／店家分組／就地編輯／以現有食物為範本新增／
-   封存＋復原／FAB 新增。v2.147（子頁換皮 B，使用者 2026-11-20 核可）：列內三顆圖示鈕收掉——
-   **點列＝展開就地編輯**，「以此為範本新增」「封存」放進展開區的操作列；列尾放熱量（找食物時要看的數字）。
+/* 食品庫管理頁：搜尋／店家分組／就地編輯／以現有食物為範本新增／刪除＋復原／FAB 新增。
+   v2.147（子頁換皮 B，使用者 2026-11-20 核可）：列內三顆圖示鈕收掉——
+   **點列＝展開就地編輯**，「以此為範本新增」「刪除」放進展開區的操作列；列尾放熱量（找食物時要看的數字）。
    列首是類型圖示（v2.120 的類型標籤改畫成圖示），透明的原生 select 疊在上面，點了從固定清單改；改過的 AI 不再覆蓋。
 
-   封存的「樂觀＋5 秒復原」刻意不比照 App.tsx 的 intake 刪除（那邊延遲真正的 DELETE
-   5 秒才送出，因為硬刪除不可逆，要留一個「還沒真的發生」的窗口）。封存是可逆的
-   UPDATE（archived 這一欄），復原本身隨時安全，所以這裡改成「立刻送出封存，畫面樂觀
-   隱藏該列，5 秒內按復原就再送一次 UPDATE 解封存」——效果一樣是「看起來可以反悔」，
-   但不必重建 pendingDelete／計時器／pagehide flush 那整套只有「不可逆」才需要的機制。
-   ponytail: 這個決定只在「archived 語意上等於軟刪除、隨時可逆」成立時才安全，
-   換成真的 DELETE 就要照抄 App.tsx 那套。 */
-import { useEffect, useMemo, useRef, useState } from 'react'
+   刪除（段 2 乙，v2.185；取代封存）照抄 App.tsx 的 intake 刪除那套：畫面樂觀藏起那一列，真正的 DELETE 延後 5 秒才送——
+   刪除不可逆，要留一個「還沒真的發生」的窗口，復原只是把那一列放回來、不打網路。5 秒到、刪下一筆、
+   切走 App（pagehide／visibilitychange）或離開這頁時才結清。指著它的紀錄由資料庫 trigger 抄好名字，不跟著刪。
+   ponytail: 跟 App.tsx 一樣送的是普通 fetch，關分頁時可能被中止——那筆食物就沒刪成，下次進來它還在，再刪一次就好
+   （刻意選的失敗方向：反過來先刪、復原時重建，復原失敗就丟了資料，而且重建的 id 跟紀錄接不回去）。 */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RESTORE_ICON } from '@/components/archiveIcons'
 import CategoryIcon from '@/components/CategoryIcon'
 import EmptyNote from '@/components/EmptyNote'
@@ -18,35 +16,33 @@ import FoodFormFields from '@/components/FoodFormFields'
 import { Skel, SkelBlock } from '@/components/Skeleton'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
 import SubPageTop from '@/components/SubPageTop'
-import { listArchivedFoods, listIntakeFoodKcal, scanLabel, type Food, type NewFood } from '@/lib/api'
+import { listIntakeFoodIds, listIntakeFoodKcal, scanLabel, type Food, type NewFood } from '@/lib/api'
 import { MEAL_TYPE_CATEGORIES, SIDE_CATEGORIES, categoryOf, normalizeCategory, type FoodCategory } from '@/lib/categories'
 import { localDate, shiftDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { BLANK_FOOD_FORM, foodMatches, foodToForm, groupByVendor, validateFoodForm, vendorOptionsOf, type FoodForm } from '@/lib/foodForm'
-import { kcalByFood, rankUnverified, sourceTag } from '@/lib/foodSource'
+import { countByFood, kcalByFood, rankUnverified, sourceTag } from '@/lib/foodSource'
 import { duplicateCheck, foodLabel, type DuplicateCheck } from '@/lib/foodMatch'
 
 export interface FoodLibraryProps {
-  /** 使用中的食品庫（App 既有 state，已排除封存）。 */
+  /** 食品庫（App 既有 state）。 */
   foods: Food[]
   onCreateFood: (food: NewFood) => Promise<Food>
   onUpdateFood: (id: number, patch: Partial<NewFood>) => Promise<void>
-  onArchiveFood: (food: Food) => Promise<Food>
-  onUnarchiveFood: (food: Food) => Promise<void>
+  /** 真的 DELETE；成功後 App 的 foods 拿掉它。identity 要穩定（結清 effect 依賴它）。 */
+  onDeleteFood: (id: number) => Promise<void>
   onSetCategory: (id: number, category: FoodCategory) => Promise<void>
   onBack: () => void
 }
 
-type Tab = 'active' | 'archived'
+/** 刪除的復原窗（同今日頁刪品項的 UNDO_MS）。 */
+const DELETE_UNDO_MS = 5000
 
 const CHEV = <svg className="lib-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
 
 export default function FoodLibrary(props: FoodLibraryProps) {
-  const { foods, onCreateFood, onUpdateFood, onArchiveFood, onUnarchiveFood, onSetCategory, onBack } = props
+  const { foods, onCreateFood, onUpdateFood, onDeleteFood, onSetCategory, onBack } = props
 
-  const [tab, setTab] = useState<Tab>('active')
-  const [archived, setArchived] = useState<Food[] | null>(null)
-  const archivedFetchedRef = useRef(false)
   const [query, setQuery] = useState('')
   const [hiddenIds, setHiddenIds] = useState<Set<number>>(new Set())
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -69,15 +65,20 @@ export default function FoodLibrary(props: FoodLibraryProps) {
   const [catBusy, setCatBusy] = useState<{ id: number; category: FoodCategory } | null>(null)
   const [catErr, setCatErr] = useState<{ id: number; msg: string } | null>(null)
 
+  /* 刪除：pendingRef 是還沒送出的那一筆（同時只有一筆，刪下一筆先結清前一筆）；undo 是提示要不要畫。 */
   const [undo, setUndo] = useState<{ food: Food } | null>(null)
+  const pendingRef = useRef<Food | null>(null)
   const undoTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(undoTimer.current), [])
+  const [delErr, setDelErr] = useState<string | null>(null)
 
+  /* 「有 N 筆紀錄」：進這頁讀一次所有指著食物的紀錄、前端照 food_id 數（全部才幾百列）。
+     讀到之前或讀不到就不寫這行——寫 0 會讓人以為刪了沒影響。 */
+  const [records, setRecords] = useState<Map<number, number> | null>(null)
   useEffect(() => {
-    if (tab !== 'archived' || archivedFetchedRef.current) return
-    archivedFetchedRef.current = true
-    void listArchivedFoods().then(setArchived).catch(() => setArchived([]))
-  }, [tab])
+    void listIntakeFoodIds()
+      .then((rows) => setRecords(countByFood(rows)))
+      .catch((e) => console.warn('[食品庫] 紀錄筆數讀不到，刪除旁先不寫筆數', e))
+  }, [])
 
   /* 「粗估」篩選（v2.153 起；2026-11-23 起叫「粗估」，原「沒查證過」）：只在使用中分頁、只列粗估的，依近 90 天吃掉的熱量排。
      近 90 天的 intake 第一次打開才撈（約 300 列），不是每次進食品庫都撈。撈失敗就照品名排、講一句。 */
@@ -110,7 +111,7 @@ export default function FoodLibrary(props: FoodLibraryProps) {
   }
 
   async function saveEdit(id: number) {
-    const self = foods.find((x) => x.id === id) ?? archived?.find((x) => x.id === id)
+    const self = foods.find((x) => x.id === id)
     if (editBusy || (self && editDupOf(self).block)) return
     const validated = validateFoodForm(editForm)
     if ('error' in validated) return setEditErr(validated.error)
@@ -118,7 +119,6 @@ export default function FoodLibrary(props: FoodLibraryProps) {
     setEditErr(null)
     try {
       await onUpdateFood(id, validated.food)
-      setArchived((prev) => prev?.map((f) => (f.id === id ? { ...f, ...validated.food } : f)) ?? prev)
       setEditingId(null)
       setEditBusy(false)
     } catch (e) {
@@ -132,7 +132,6 @@ export default function FoodLibrary(props: FoodLibraryProps) {
     setCatErr(null)
     try {
       await onSetCategory(f.id, category)
-      setArchived((prev) => prev?.map((x) => (x.id === f.id ? { ...x, category, category_manual: true } : x)) ?? prev)
     } catch (e) {
       setCatErr({ id: f.id, msg: friendlyError(errMsg(e)) })
     } finally {
@@ -140,53 +139,72 @@ export default function FoodLibrary(props: FoodLibraryProps) {
     }
   }
 
-  async function archive(f: Food) {
-    const unhide = () =>
-      setHiddenIds((prev) => {
-        const next = new Set(prev)
-        next.delete(f.id)
-        return next
-      })
-    setHiddenIds((prev) => new Set(prev).add(f.id))
-    try {
-      const archivedFood = await onArchiveFood(f)
-      // 成功後 App 已把它濾出 foods，隱藏功成身退；留著的話之後復原回來還是看不到
-      unhide()
-      // 成功才收起：失敗時草稿要留著；不收的話復原後編輯區會帶著舊草稿復活。
-      // 要讀最新值：請求在路上時可能已經改編輯別列，不能關掉那一列
-      setEditingId((cur) => (cur === f.id ? null : cur))
-      setArchived((prev) => (prev ? [archivedFood, ...prev] : prev))
-      setUndo({ food: archivedFood })
-      // 計時器等成功才換：A 的提示還在時封存 B 失敗，A 的 5 秒要照走，不然提示永遠不消失
-      window.clearTimeout(undoTimer.current)
-      undoTimer.current = window.setTimeout(() => setUndo(null), 5000)
-    } catch {
-      unhide()
-    }
-  }
+  const unhide = useCallback((id: number) => {
+    setHiddenIds((prev) => {
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
+  }, [])
 
-  async function undoArchive() {
-    const p = undo
+  /* 結清待刪：送出真的 DELETE。成功後 App 已把它濾出 foods，隱藏功成身退（同一輪 render 一起換，不閃）；
+     失敗就放回來、講一句。只依賴穩定的東西：identity 一換，下面結清 effect 的 cleanup 就會偷跑一次結清（App.tsx 同一個坑）。 */
+  const commitDelete = useCallback(async () => {
+    const p = pendingRef.current
     if (!p) return
-    setUndo(null)
+    pendingRef.current = null
     window.clearTimeout(undoTimer.current)
-    setArchived((prev) => prev?.filter((f) => f.id !== p.food.id) ?? prev)
+    setUndo(null)
     try {
-      await onUnarchiveFood(p.food)
-    } catch {
-      setArchived((prev) => (prev ? [p.food, ...prev] : prev))
+      await onDeleteFood(p.id)
+      unhide(p.id)
+    } catch (e) {
+      /* 離開頁面或切走 App 時才送的刪除失敗，setDelErr 落在已卸載的元件上看不到；至少留一筆 log */
+      console.warn('[食品庫] 刪除失敗，食物還在', p.id, e)
+      unhide(p.id)
+      setDelErr(`刪不掉「${p.name}」：${friendlyError(errMsg(e))}`)
     }
+  }, [onDeleteFood, unhide])
+
+  function remove(f: Food) {
+    // 同一列連點直接忽略；前一筆還在窗裡就先結清它（同時只維護一筆待刪，同今日頁）
+    if (pendingRef.current?.id === f.id) return
+    if (pendingRef.current) void commitDelete()
+    pendingRef.current = f
+    setDelErr(null)
+    setHiddenIds((prev) => new Set(prev).add(f.id))
+    // 收起編輯區：復原後不帶舊草稿復活
+    setEditingId((cur) => (cur === f.id ? null : cur))
+    setUndo({ food: f })
+    window.clearTimeout(undoTimer.current)
+    undoTimer.current = window.setTimeout(() => void commitDelete(), DELETE_UNDO_MS)
   }
 
-  async function restore(f: Food) {
-    setArchived((prev) => prev?.filter((x) => x.id !== f.id) ?? prev)
-    try {
-      await onUnarchiveFood(f)
-      setEditingId((cur) => (cur === f.id ? null : cur)) // 同封存：復原後編輯區不帶舊草稿復活
-    } catch {
-      setArchived((prev) => (prev ? [f, ...prev] : prev))
-    }
+  /** 復原：還沒送出，放回來就好，不打網路。 */
+  function undoDelete() {
+    const p = pendingRef.current
+    if (!p) return
+    pendingRef.current = null
+    window.clearTimeout(undoTimer.current)
+    setUndo(null)
+    unhide(p.id)
   }
+
+  /* 切走 App（iOS Safari 不保證跑 beforeunload，pagehide 與 visibilitychange 是它比較認的兩個）或離開這頁時結清，
+     不留一筆「看起來刪了、其實沒送」的。 */
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') void commitDelete()
+    }
+    const flush = () => void commitDelete()
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onHidden)
+      flush()
+    }
+  }, [commitDelete])
 
   /* v2.29 之前食品庫的店家是純 text input，沒有自動完成——同一件事從「記一筆」進去能搜、
      從這裡進去不能，是能力差異不是風格差異，一併補上。去重排序的規則走 lib 的共用函式，
@@ -269,19 +287,12 @@ export default function FoodLibrary(props: FoodLibraryProps) {
     </SpringSheet>
   )
 
-  const sourceList = tab === 'active' ? foods : archived
-  // hiddenIds 只套用在使用中分頁——它是「封存請求送出中」的樂觀隱藏集合，
-  // 已封存分頁的清單本來就該看得到剛封存的那筆（precommit-review 抓到：共用同一份
-  // hiddenIds 會讓剛封存的食物在「已封存」分頁也消失，5 秒後永遠救不回來）。
-  const visible = sourceList
-    ?.filter((f) => tab !== 'active' || !hiddenIds.has(f.id))
-    .filter((f) => foodMatches(f, query)) ?? null
-  const unverifiedOn = unverified && tab === 'active'
+  // hiddenIds：待刪與 DELETE 送出中的樂觀隱藏集合
+  const visible = foods.filter((f) => !hiddenIds.has(f.id) && foodMatches(f, query))
+  const unverifiedOn = unverified
   const eatenMap = eaten instanceof Map ? eaten : new Map<number, number>()
   /* 粗估：不分店家，一張卡照「吃最多的在前」排——分組會把排序打散。90 天還在撈時先不出清單（骨架）。 */
-  const groups = !visible
-    ? null
-    : unverifiedOn
+  const groups = unverifiedOn
       ? eaten === null
         ? null
         : (() => {
@@ -289,7 +300,7 @@ export default function FoodLibrary(props: FoodLibraryProps) {
             return ranked.length ? [{ vendor: '粗估・近 90 天吃最多的在前', items: ranked }] : []
           })()
       : groupByVendor(visible)
-  const editorShown = visible?.some((f) => f.id === editingId) ?? false
+  const editorShown = visible.some((f) => f.id === editingId)
 
   return (
     <div className="main" data-screen="food-library" style={{ position: 'relative' }}>
@@ -302,19 +313,12 @@ export default function FoodLibrary(props: FoodLibraryProps) {
         </div>
       </div>
 
-      {/* 這兩顆比 LogSheet 的餐別 chip 更像真的分頁（確實在換清單內容），但同樣不掛
-          role="tab"：完整 tablist 要 roving tabindex ＋ 方向鍵 ＋ aria-controls 指向一個
-          role="tabpanel" 的容器，為兩顆篩選鈕做半套只會讓讀屏使用者期待方向鍵可用。
-          兩顆互斥的篩選開關用 aria-pressed 表達完整且誠實，跟 LogSheet／Today 一致。 */}
+      {/* 「粗估」是開關不是分頁（spec 決定，review B3）：aria-pressed，推到最右。v2.185 拿掉「使用中／已封存」兩個分頁後這一排只剩它 */}
       <div className="tabrow" role="group" aria-label="食品庫篩選">
-        <button className="chip" type="button" aria-pressed={tab === 'active'} onClick={() => setTab('active')}>使用中</button>
-        <button className="chip" type="button" aria-pressed={tab === 'archived'} onClick={() => setTab('archived')}>已封存</button>
-        {/* 不是第三個分頁：是使用中分頁上的開關（spec 決定，review B3），所以推到最右、只在使用中出現 */}
-        {tab === 'active' && (
-          <button className="chip lib-unverified" type="button" aria-pressed={unverified} onClick={() => setUnverified((v) => !v)}>粗估</button>
-        )}
+        <button className="chip lib-unverified" type="button" aria-pressed={unverified} onClick={() => setUnverified((v) => !v)}>粗估</button>
       </div>
       {unverifiedOn && eaten === 'error' && <p className="muted lib-unverified-note" role="status">近 90 天的紀錄沒撈到，先照品名排</p>}
+      {delErr && <p className="sheet-error lib-del-err" role="alert">{delErr}</p>}
 
       <div className="settings" style={{ paddingTop: 'var(--s-2)', paddingBottom: 96 }}>
         {groups === null ? (
@@ -333,10 +337,10 @@ export default function FoodLibrary(props: FoodLibraryProps) {
           </SkelBlock>
         ) : groups.length === 0 && !query.trim() && unverifiedOn ? (
           <p className="muted">沒有粗估的了，每一樣都是官方標示</p>
-        ) : groups.length === 0 && !query.trim() && tab === 'active' ? (
+        ) : groups.length === 0 && !query.trim() ? (
           <EmptyNote art="bowl">食品庫還是空的</EmptyNote>
         ) : groups.length === 0 ? (
-          <p className="muted">{query.trim() ? `找不到「${query.trim()}」` : '沒有封存的食物'}</p>
+          <p className="muted">找不到「{query.trim()}」</p>
         ) : (
           groups.map((g) => (
             <div className="lib-group" key={g.vendor}>
@@ -382,11 +386,6 @@ export default function FoodLibrary(props: FoodLibraryProps) {
                         <span className="lib-kcal">{Math.round(f.kcal)}<small> 卡</small></span>
                         {CHEV}
                       </button>
-                      {tab === 'archived' && (
-                        <button className="icon-btn" type="button" aria-label={`復原 ${f.name}`} onClick={() => void restore(f)}>
-                          {RESTORE_ICON}
-                        </button>
-                      )}
                     </div>
                     {editingId === f.id && (
                       <div className="lib-edit">
@@ -399,24 +398,24 @@ export default function FoodLibrary(props: FoodLibraryProps) {
                           idPrefix="le-"
                           vendorOptions={vendorOptions}
                         />
-                        {/* 列上收掉的兩個動作（v2.147）：只有使用中的食物能當範本、能封存；已封存的復原鈕留在列上 */}
-                        {tab === 'active' && (
-                          <div className="lib-edit-more">
-                            {/* 用展開區裡正在編的值當範本（按鈕就在那些欄位下面，review）；草稿不合法就用存好的 */}
-                            {/* 2026-11-23 樣張 food-edit-actions.html B：藍字改描邊膠囊，跟取消／儲存分得出輕重 */}
-                            <button className="row-pill" type="button" aria-label={`以 ${f.name} 為範本新增`} onClick={() => {
-                              const draft = validateFoodForm(editForm)
-                              openAdd('error' in draft ? f : { ...f, ...draft.food })
-                            }}>
-                              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
-                              以此為範本新增
-                            </button>
-                            <button className="row-pill" type="button" aria-label={`封存 ${f.name}`} onClick={() => void archive(f)}>
-                              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" /></svg>
-                              封存
-                            </button>
-                          </div>
-                        )}
+                        {/* 列上收掉的兩個動作（v2.147）：當範本、刪除 */}
+                        <div className="lib-edit-more">
+                          {/* 用展開區裡正在編的值當範本（按鈕就在那些欄位下面，review）；草稿不合法就用存好的 */}
+                          {/* 2026-11-23 樣張 food-edit-actions.html B：藍字改描邊膠囊，跟取消／儲存分得出輕重 */}
+                          <button className="row-pill" type="button" aria-label={`以 ${f.name} 為範本新增`} onClick={() => {
+                            const draft = validateFoodForm(editForm)
+                            openAdd('error' in draft ? f : { ...f, ...draft.food })
+                          }}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+                            以此為範本新增
+                          </button>
+                          {/* 刪除不跳確認：有 5 秒復原。旁邊寫有幾筆紀錄——刪了紀錄還在（名字抄進紀錄），但以後不會再出現在常吃、搜尋 */}
+                          <button className="row-pill" type="button" aria-label={`刪除 ${f.name}`} onClick={() => remove(f)}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" /></svg>
+                            刪除
+                          </button>
+                          {records && <span className="lib-del-note">{records.get(f.id) ? `有 ${records.get(f.id)} 筆紀錄` : '沒有紀錄'}</span>}
+                        </div>
                         {renderDup(editDupOf(f))}
                         <div className="lib-edit-actions">
                           <button className="cancel-btn" type="button" onClick={() => setEditingId(null)}>取消</button>
@@ -467,11 +466,11 @@ export default function FoodLibrary(props: FoodLibraryProps) {
           <button
             className="undo-pill"
             type="button"
-            aria-label={`復原剛封存的「${undo.food.name}」`}
-            onClick={() => void undoArchive()}
+            aria-label={`復原剛刪除的「${undo.food.name}」`}
+            onClick={undoDelete}
           >
             {RESTORE_ICON}
-            已封存「<span className="nm">{undo.food.name}</span>」・復原
+            已刪除「<span className="nm">{undo.food.name}</span>」・復原
           </button>
         </div>
       )}

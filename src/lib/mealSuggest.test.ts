@@ -16,8 +16,8 @@ import {
   type RepeatSuggestion,
 } from './mealSuggest'
 
-const WHEY = { name: '乳清（1匙）', vendor: null, archived: false, category: null }
-const SOY = { name: '無糖豆漿', vendor: '全家', archived: false, category: null }
+const WHEY = { name: '乳清（1匙）', vendor: null, category: null }
+const SOY = { name: '無糖豆漿', vendor: '全家', category: null }
 
 let nextId = 1
 function row(eaten_on: string, over: Partial<RepeatSourceRow> = {}): RepeatSourceRow {
@@ -73,8 +73,8 @@ describe('suggestRepeat 來源日（2026-11-04 是週三）', () => {
 })
 
 describe('suggestRepeat 常吃與上次（2026-11-04 週三）', () => {
-  const OATS = { food_id: 31, foods: { name: '燕麥', vendor: null, archived: false, category: null } }
-  const RICE = { food_id: 32, foods: { name: '飯糰', vendor: '7-11', archived: false, category: null } }
+  const OATS = { food_id: 31, foods: { name: '燕麥', vendor: null, category: null } }
+  const RICE = { food_id: 32, foods: { name: '飯糰', vendor: '7-11', category: null } }
 
   it('出現 ≥ 2 次的組合勝過最近一次，取那組最近一次的日期與份量', () => {
     const rows = [
@@ -121,7 +121,7 @@ describe('bestDinner', () => {
   const VIEW = '2026-11-26'
   const TARGETS = { kcal: 1850, protein: 120 }
   const f = (id: number, name: string, kcal: number, protein: number, extra: Partial<Food> = {}): Food => ({
-    id, name, vendor: null, kcal, protein, fat: 5, carb: 30, category: null, aliases: [], archived: false, category_manual: false, verified: true, ...extra,
+    id, name, vendor: null, kcal, protein, fat: 5, carb: 30, category: null, aliases: [], category_manual: false, verified: true, ...extra,
   })
   const LIB = [f(11, '雞胸餐盒', 380, 40, { vendor: '壯壯', category: '健康餐盒' }), f(25, '茶葉蛋', 70, 7), f(24, '炸排骨便當', 820, 30), f(31, '鹹酥雞', 900, 40), f(40, '拿鐵', 150, 8, { category: '飲料' })]
   const foodOf = (id: number) => LIB.find((x) => x.id === id)
@@ -129,7 +129,7 @@ describe('bestDinner', () => {
   // 由新到舊（listRecentIntake 的順序）：雞胸餐盒＋茶葉蛋 ×2 吃過兩次、炸排骨便當一次、鹹酥雞一次
   const HIST = [rec('2026-11-25', 25, { qty: 2 }), rec('2026-11-25', 11), rec('2026-11-24', 25), rec('2026-11-24', 11), rec('2026-11-22', 24), rec('2026-11-20', 31)]
   const day = (kcal: number[], protein = 10): IntakeRow[] =>
-    kcal.map((k, i) => ({ id: i + 1, meal: i === 0 ? 'breakfast' : 'lunch', qty: 1, kcal: k, protein, fat: 5, carb: 20, name: null, mods: [], vendor: null, food_id: 900 + i, foods: null }))
+    kcal.map((k, i) => ({ id: i + 1, meal: i === 0 ? 'breakfast' : 'lunch', qty: 1, kcal: k, protein, fat: 5, carb: 20, name: null, mods: [], vendor: null, category: null, food_id: 900 + i, foods: null }))
 
   it('＝幫我想最剛好的第一名：同一份紀錄、同一個門檻算出來的同一組', () => {
     const rows = day([480, 720])
@@ -233,14 +233,26 @@ describe('suggestRepeat 品項', () => {
     expect(s.kcal).toBe(280)
   })
 
-  it('封存保留；label 有值取 name、null 取 foods.name；寫入的 name 維持 null', () => {
+  it('label 有值取 name、null 取 foods.name；寫入的 name 維持 null', () => {
     const rows = [
-      row(DAY, { food_id: 1, name: '自訂品名', foods: { name: '原名', vendor: 'V', archived: true, category: null } }),
-      row(DAY, { food_id: 2, name: null, foods: { name: '原名二', vendor: null, archived: true, category: null } }),
+      row(DAY, { food_id: 1, name: '自訂品名', foods: { name: '原名', vendor: 'V', category: null } }),
+      row(DAY, { food_id: 2, name: null, foods: { name: '原名二', vendor: null, category: null } }),
     ]
     const [a, b] = suggestRepeat(rows, VIEW, 'breakfast')!.items
-    expect(a).toMatchObject({ label: '自訂品名', name: '自訂品名', vendor: 'V', archived: true, category: null })
-    expect(b).toMatchObject({ label: '原名二', name: null, vendor: null, archived: true, category: null })
+    expect(a).toMatchObject({ label: '自訂品名', name: '自訂品名', vendor: 'V', category: null })
+    expect(b).toMatchObject({ label: '原名二', name: null, vendor: null, category: null })
+  })
+
+  it('不指食物的紀錄（food_id 空，段 2 乙）不進整組：自帶品名的那一樣略過，整天都是就不算那天', () => {
+    const rows = [
+      row('2026-10-27', { kcal: 120 }),
+      row('2026-10-27', { food_id: null, foods: null, name: '早餐 約 300 卡', category: null, kcal: 300 }),
+      row(DAY, { food_id: null, foods: null, name: '麵線糊', category: '麵食', kcal: 200 }),
+    ]
+    const s = suggestRepeat(rows, VIEW, 'breakfast')!
+    expect(s.sourceDate).toBe('2026-10-27')
+    expect(s.items.map((i) => i.food_id)).toEqual([13])
+    expect(s.kcal).toBe(120)
   })
 })
 
@@ -267,7 +279,7 @@ describe('suggestLabel', () => {
 
 describe('suggestMeals', () => {
   const rows = [row('2026-11-03'), row('2026-11-03', { meal: 'dinner', kcal: 400, protein: 40, fat: 5, carb: 20 })]
-  const dayRow = (meal: IntakeRow['meal'], kcal = 120): IntakeRow => ({ id: nextId++, meal, qty: 1, kcal, protein: 24, fat: 1.5, carb: 2, name: null, mods: [], vendor: null, food_id: 13, foods: null })
+  const dayRow = (meal: IntakeRow['meal'], kcal = 120): IntakeRow => ({ id: nextId++, meal, qty: 1, kcal, protein: 24, fat: 1.5, carb: 2, name: null, mods: [], vendor: null, category: null, food_id: 13, foods: null })
 
   it('該餐已有紀錄就不給，其他餐照給', () => {
     const byMeal = suggestMeals(rows, '2026-11-04', [dayRow('breakfast')], true)
@@ -326,7 +338,7 @@ describe('第三版：避開重複', () => {
   const VIEW = '2026-11-04'
   const food = (food_id: number, name: string, vendor: string | null, category: string | null) => ({
     food_id,
-    foods: { name, vendor, archived: false, category },
+    foods: { name, vendor, category },
   })
   const ROAST_A = food(201, '叉燒飯', '燒臘店甲', '丼飯類')
   const ROAST_B = food(202, '燒臘便當', '燒臘店乙', '丼飯類')
@@ -357,6 +369,7 @@ describe('第三版：避開重複', () => {
     name: null,
     mods: [],
     vendor: null,
+    category: null,
     food_id: f.food_id,
     foods: { name: f.foods.name, vendor: f.foods.vendor, category: f.foods.category },
   })
@@ -391,6 +404,20 @@ describe('第三版：避開重複', () => {
       expect([...r.vendors]).toEqual(['日光食堂'])
       expect([...r.items]).toEqual([230])
       expect(recentMeals([], VIEW, [today('lunch', GEN)], 'dinner').vendors.size, '對照：沒記店家').toBe(0)
+    })
+
+    it('不指食物的紀錄（food_id 空，段 2 乙）：照紀錄自己的類型與店家參與，沒有 id 可比', () => {
+      const once: IntakeRow = { ...today('lunch', BEEF), food_id: null, foods: null, name: '牛肉麵', category: '麵食', vendor: '大和麵食館' }
+      const r = recentMeals([], VIEW, [once], 'dinner')
+      expect([...r.categories]).toEqual(['麵食'])
+      expect([...r.vendors]).toEqual(['大和麵食館'])
+      expect(r.items.size).toBe(0)
+      // 前一天的（回看資料）也照紀錄自己的類型
+      const prev: RepeatSourceRow = { ...ate('2026-11-03', 'dinner', [BEEF])[0], food_id: null, foods: null, name: '牛肉麵', category: '麵食' }
+      expect([...recentMeals([prev], VIEW, [], 'dinner').categories]).toEqual(['麵食'])
+      // 類型重複的那組往後排：前一天吃了麵食，候選先挑沒重複的
+      const hist = [...days(['2026-10-28', '2026-10-21'], 'dinner', [BEEF]), ...ate('2026-10-14', 'dinner', [CHICKEN])]
+      expect(label(suggestMeals(hist, VIEW, [once], false).dinner)).toBe('雞腿便當')
     })
 
     it('候選裡通用食物記的店家跟當天別餐同一家：整組拿掉；寫回照搬那一筆的店家', () => {

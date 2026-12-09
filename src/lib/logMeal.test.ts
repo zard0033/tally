@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
 import { applyFix, draftFromTier, draftsFromItems, settleKcal, withDraftMods, withKcalInput } from './estimate'
 import { hasHalfQty, parseBox, searchFoods, type LogRecord } from './logFind'
-import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, libItem, pairCandidates, pickKey, savePlan, typedMods, unsettled, wantsPair, type DraftItem, type MealItem } from './logMeal'
+import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, fillMods, libItem, onceIntake, pairCandidates, pickKey, savePlan, typedMods, unsettled, wantsPair, type DraftItem, type MealItem, type SavePlan } from './logMeal'
 import { modsInText } from './portionMods'
 
+/** 紀錄要記的條件：不建食物的（once）不記。 */
+const modsOf = (p: SavePlan): string[] => (p.kind === 'once' ? [] : p.mods)
+
 const food = (id: number, name: string, kcal: number, category: string | null, vendor: string | null = null, aliases: string[] = []): Food => ({
-  id, name, vendor, kcal, protein: kcal / 20, fat: 1, carb: 2, category, aliases, archived: false, category_manual: false, verified: true,
+  id, name, vendor, kcal, protein: kcal / 20, fat: 1, carb: 2, category, aliases, category_manual: false, verified: true,
 })
 const WINTER = food(1, '冬瓜檸檬', 170, '飲料', '清心')
 const WTEA = food(2, '冬瓜茶', 130, '飲料')
@@ -80,8 +83,8 @@ describe('勾了要記成什麼', () => {
     expect([it3.name, it3.vendor, it3.alias]).toEqual([null, '春陽', '冬瓜檸檬'])
     const row = libIntake(it3, WTEA, 'dinner', '2026-11-25')
     expect([row.name, row.vendor, row.kcal, row.food_id]).toEqual([null, '春陽', 130, 2])
-    // 叫法的規則照收：滿 10 個、含頓號的不收
-    expect(foundItem({ ...WTEA, aliases: Array.from({ length: 10 }, (_, i) => `a${i}`) }, {}, q('冬瓜檸檬')).alias).toBeNull()
+    // 叫法的規則照收：滿 50 個、含頓號的不收
+    expect(foundItem({ ...WTEA, aliases: Array.from({ length: 50 }, (_, i) => `a${i}`) }, {}, q('冬瓜檸檬')).alias).toBeNull()
     expect(foundItem(WTEA, {}, q('冬瓜、檸檬')).alias).toBeNull()
   })
   it('打的字含空白不學（review）：按掉「在 大杯 買」勾拿鐵、「全家 大杯 拿鐵」勾拿鐵——學了「大杯」會變成記過的店家', () => {
@@ -204,9 +207,9 @@ describe('寫入', () => {
 describe('估好一律存進食品庫（AC 5）', () => {
   const [ai] = draftsFromItems([{ name: '冬瓜檸檬', kcal: 210, kcal_low: 180, kcal_high: 260, protein_g: 0, fat_g: 0, carb_g: 52, assumption: null, category: null, mods: [], qty: 1 }], '冬瓜檸檬')
   const draft = (typed: string | null, d = ai): DraftItem => ({ id: 'd', kind: 'draft', draft: d, qty: 1, qtyDraft: '1', vendor: '春陽', typed, saved: null })
-  it('食品庫沒有同名：建一筆（粗估、不封存）；打的跟 AI 名字一樣不加別名', () => {
+  it('食品庫沒有同名：建一筆（粗估）；打的跟 AI 名字一樣不加別名', () => {
     const p = savePlan(draft('冬瓜檸檬'), 'dinner', [WTEA], new Map())
-    expect(p).toEqual({ kind: 'create', keep: true, food: { name: '冬瓜檸檬', vendor: null, kcal: 210, protein: 0, fat: 0, carb: 52, verified: false }, mods: [] })
+    expect(p).toEqual({ kind: 'create', food: { name: '冬瓜檸檬', vendor: null, kcal: 210, protein: 0, fat: 0, carb: 52, verified: false }, mods: [] })
   })
   it('打的是 AI 名字的一段（「冬瓜」→冬瓜檸檬）：本來就找得到，不加別名', () => {
     const p = savePlan(draft('冬瓜'), 'dinner', [WTEA], new Map())
@@ -225,23 +228,24 @@ describe('估好一律存進食品庫（AC 5）', () => {
   })
   it('打的字帶份量、或是「X的＋品名」：不收別名（v2.177，「麵線糊半碗」「克莉絲塔的蛋塔一顆」曾被原樣收進別名）', () => {
     const [noodle] = draftsFromItems([{ name: '麵線糊', kcal: 130, kcal_low: 100, kcal_high: 160, protein_g: 4, fat_g: 3, carb_g: 21, assumption: null, category: null, mods: [], qty: 1 }], '麵線糊半碗')
-    const p = savePlan(draft('麵線糊半碗', noodle), 'dinner', [], new Map())
-    expect(p.kind === 'create' && p.food.aliases).toBeUndefined()
+    // 半份不建食物，也就沒有別名可收
+    expect(savePlan(draft('麵線糊半碗', noodle), 'dinner', [], new Map())).toMatchObject({ kind: 'once' })
     const [tart] = draftsFromItems([{ name: '蛋塔', kcal: 180, kcal_low: 150, kcal_high: 210, protein_g: 3, fat_g: 10, carb_g: 20, assumption: null, category: null, mods: [], qty: 1 }], '克莉絲塔的蛋塔一顆')
     const t = savePlan(draft('克莉絲塔的蛋塔一顆', tart), 'dinner', [], new Map())
     expect(t.kind === 'create' && t.food.aliases).toBeUndefined()
   })
-  it('打的是半份（「麵線糊半碗」「麵線糊一碗半」「麵線糊一半」）：估好的建了就封存、不進食品庫，也不收別名（v2.177）', () => {
-    const [noodle] = draftsFromItems([{ name: '麵線糊', kcal: 130, kcal_low: 100, kcal_high: 160, protein_g: 4, fat_g: 3, carb_g: 21, assumption: null, category: null, mods: [], qty: 1 }], '麵線糊半碗')
+  it('打的是半份（「麵線糊半碗」「麵線糊一碗半」「麵線糊一半」）：不建食物、只記這一次（段 2 乙），類型照 AI 估回的，也不收別名（v2.177）', () => {
+    const [noodle] = draftsFromItems([{ name: '麵線糊', kcal: 130, kcal_low: 100, kcal_high: 160, protein_g: 4, fat_g: 3, carb_g: 21, assumption: null, category: '麵食', mods: [], qty: 1 }], '麵線糊半碗')
     for (const typed of ['麵線糊半碗', '麵線糊一碗半', '麵線糊一半']) {
-      const p = savePlan(draft(typed, noodle), 'dinner', [], new Map())
-      expect(p.kind === 'create' && [p.keep, p.food.name, p.food.kcal, 'aliases' in p.food], typed).toEqual([false, '麵線糊', 130, false])
+      expect(savePlan(draft(typed, noodle), 'dinner', [], new Map()), typed).toEqual({ kind: 'once', name: '麵線糊', category: '麵食' })
     }
+    // AI 沒給名字：品名用打的字拿掉份量
+    expect(savePlan(draft('麵線糊半碗', { ...noodle, name: '' }), 'dinner', [], new Map())).toMatchObject({ kind: 'once', name: '麵線糊' })
     // 食品庫已有同名（一碗 260）：掛到那一筆、記 AI 的半碗數字，不另建
     const RICE_NOODLE = food(166, '麵線糊', 260, null)
     expect(savePlan(draft('麵線糊半碗', noodle), 'dinner', [RICE_NOODLE], new Map())).toEqual({ kind: 'existing', foodId: 166, alias: null, mods: [] })
     // 一碗、半熟蛋：不算半份，照常存
-    expect(savePlan(draft('麵線糊一碗', noodle), 'dinner', [], new Map())).toMatchObject({ kind: 'create', keep: true })
+    expect(savePlan(draft('麵線糊一碗', noodle), 'dinner', [], new Map())).toMatchObject({ kind: 'create', food: { name: '麵線糊', kcal: 130 } })
     expect(hasHalfQty('半熟蛋')).toBe(false)
     // 不在結尾、數字寫法也認（review）；甜度冰塊的「半」不算
     for (const t of ['半碗麵線糊', '半個便當', '麵線糊0.5碗', '麵線糊 1/2 碗', '滷肉飯一碗半', '珍奶喝一半']) expect(hasHalfQty(t), t).toBe(true)
@@ -270,13 +274,24 @@ describe('估好一律存進食品庫（AC 5）', () => {
     const created = { ...WINTER, id: 999, vendor: null }
     expect(savePlan(draft(null), 'dinner', [WTEA, created], new Map())).toEqual({ kind: 'existing', foodId: 999, alias: null, mods: [] })
   })
-  it('只記熱量的不存（建立即封存的那一筆）', () => {
+  it('只記熱量的不建食物（段 2 乙）：品名照預設名規則、類型留空', () => {
     const p = savePlan(draft(null, draftFromTier('normal')), 'dinner', [], new Map())
-    expect(p.kind === 'create' && p.keep).toBe(false)
-    expect(p.kind === 'create' && p.food.name).toBe('晚餐（一般正餐）')
+    expect(p).toEqual({ kind: 'once', name: '晚餐（一般正餐）', category: null })
+    // 自己打了品名就用打的
+    expect(savePlan(draft(null, { ...draftFromTier('normal'), name: ' 喜酒 ' }), 'dinner', [], new Map())).toEqual({ kind: 'once', name: '喜酒', category: null })
+  })
+  it('不建食物的寫進紀錄：food_id 空、自帶品名與類型、數字照畫面上的、店家照框裡的；沒有類型就不帶這欄、不記條件', () => {
+    const [noodle] = draftsFromItems([{ name: '麵線糊', kcal: 130, kcal_low: 100, kcal_high: 160, protein_g: 4, fat_g: 3, carb_g: 21, assumption: null, category: '麵食', mods: [], qty: 1 }], '麵線糊半碗')
+    const half: DraftItem = { ...draft('麵線糊半碗', noodle), vendor: '大和麵食館', qty: 2, qtyDraft: '2' }
+    expect(onceIntake(half, { name: '麵線糊', category: '麵食' }, 'lunch', '2026-12-09')).toEqual({
+      eaten_on: '2026-12-09', meal: 'lunch', food_id: null, qty: 2, kcal: 130, protein: 4, fat: 3, carb: 21, name: '麵線糊', category: '麵食', vendor: '大和麵食館',
+    })
+    const kcalOnly: DraftItem = { ...draft(null, draftFromTier('normal')), vendor: null }
+    const row = onceIntake(kcalOnly, { name: '晚餐（一般正餐）', category: null }, 'dinner', '2026-12-09')
+    expect([row.food_id, row.name, 'category' in row, 'vendor' in row, 'mods' in row]).toEqual([null, '晚餐（一般正餐）', false, false, false])
   })
   it('別名依序加到同一筆；滿了、重複的跳過', () => {
-    const full = { ...WINTER, aliases: Array.from({ length: 9 }, (_, i) => `x${i}`) }
+    const full = { ...WINTER, aliases: Array.from({ length: 49 }, (_, i) => `x${i}`) }
     const m = aliasUpdates([{ foodId: 1, alias: '冬檸' }, { foodId: 1, alias: '冬檸' }, { foodId: 1, alias: '再一個' }], () => full)
     expect(m.get(1)).toEqual([...full.aliases, '冬檸'])
   })
@@ -290,36 +305,36 @@ describe('AI 依類型給微調：存基準、記條件（第三段）', () => {
 
   it('新建的那一筆存基準（大杯無糖）與 AI 說的類型；紀錄記現在選的條件、數字照畫面上的', () => {
     const p = savePlan(draft(slight), 'dinner', [WTEA], new Map())
-    expect(p).toEqual({ kind: 'create', keep: true, food: { name: '冬瓜檸檬', vendor: null, kcal: 150, protein: 0, fat: 0, carb: 37, verified: false, category: '飲料' }, mods: ['sweet:slight'] })
-    const row = draftIntake(draft(slight), 999, 'dinner', '2026-11-25', p.mods)
+    expect(p).toEqual({ kind: 'create', food: { name: '冬瓜檸檬', vendor: null, kcal: 150, protein: 0, fat: 0, carb: 37, verified: false, category: '飲料' }, mods: ['sweet:slight'] })
+    const row = draftIntake(draft(slight), 999, 'dinner', '2026-11-25', modsOf(p))
     expect([row.kcal, row.carb, row.mods]).toEqual([213, 52.8, ['sweet:slight']])
   })
   it('兩杯：食物存一份的基準、紀錄份數 2＋一份的快照（不乘兩次）', () => {
     const two: DraftItem = { ...draft(slight), qty: 2, qtyDraft: '2' }
     const p = savePlan(two, 'dinner', [WTEA], new Map())
     expect(p).toMatchObject({ kind: 'create', mods: ['sweet:slight'], food: { kcal: 150, carb: 37 } })
-    expect(draftIntake(two, 999, 'dinner', '2026-11-25', p.mods)).toMatchObject({ qty: 2, kcal: 213, mods: ['sweet:slight'] })
+    expect(draftIntake(two, 999, 'dinner', '2026-11-25', modsOf(p))).toMatchObject({ qty: 2, kcal: 213, mods: ['sweet:slight'] })
     expect(itemTotals(two, foodOf)?.kcal).toBe(426)
   })
   it('沒改條件：照 AI 的假設記（全糖），數字是 AI 給的', () => {
     const p = savePlan(draft(), 'dinner', [WTEA], new Map())
-    expect(p.mods).toEqual(['sweet:full'])
+    expect(modsOf(p)).toEqual(['sweet:full'])
     expect(p.kind === 'create' && p.food.kcal).toBe(150)
-    expect(draftIntake(draft(), 999, 'dinner', '2026-11-25', p.mods)).toMatchObject({ kcal: 330, mods: ['sweet:full'] })
+    expect(draftIntake(draft(), 999, 'dinner', '2026-11-25', modsOf(p))).toMatchObject({ kcal: 330, mods: ['sweet:full'] })
   })
   it('沒有基準（修正過）：照畫面上的數字存、不記條件；類型照存', () => {
     const fixed = applyFix(ai, { name: '冬瓜檸檬', kcal: 200, kcal_low: 180, kcal_high: 220, protein_g: 0, fat_g: 0, carb_g: 50, assumption: '微糖', category: null, mods: [], qty: 1 }, '微糖')
     const p = savePlan(draft(fixed), 'dinner', [WTEA], new Map())
-    expect(p).toEqual({ kind: 'create', keep: true, food: { name: '冬瓜檸檬', vendor: null, kcal: 200, protein: 0, fat: 0, carb: 50, verified: false, category: '飲料' }, mods: [] })
-    expect('mods' in draftIntake(draft(fixed), 999, 'dinner', '2026-11-25', p.mods)).toBe(false)
+    expect(p).toEqual({ kind: 'create', food: { name: '冬瓜檸檬', vendor: null, kcal: 200, protein: 0, fat: 0, carb: 50, verified: false, category: '飲料' }, mods: [] })
+    expect('mods' in draftIntake(draft(fixed), 999, 'dinner', '2026-11-25', modsOf(p))).toBe(false)
   })
   it('食品庫已有同名：不另建、紀錄照畫面上的數字、不記條件（那一筆不是這次的基準，記了重播時會重複算）', () => {
     const p = savePlan(draft(slight), 'dinner', [WINTER], new Map())
     expect(p).toEqual({ kind: 'existing', foodId: 1, alias: null, mods: [] })
-    expect(draftIntake(draft(slight), 1, 'dinner', '2026-11-25', p.mods)).toMatchObject({ kcal: 213 })
+    expect(draftIntake(draft(slight), 1, 'dinner', '2026-11-25', modsOf(p))).toMatchObject({ kcal: 213 })
     // 同一次加入剛建的那一筆（存的是基準）也一樣不記
     const created = { ...WINTER, id: 999, vendor: null, kcal: 150, carb: 37 }
-    expect(savePlan(draft(slight), 'dinner', [created], new Map()).mods).toEqual([])
+    expect(modsOf(savePlan(draft(slight), 'dinner', [created], new Map()))).toEqual([])
   })
   it('手改熱量還沒失焦（基準還沒重新反推）：基準跟畫面上的數字對不上，照畫面上的數字存、不記條件', () => {
     const typed = withKcalInput(ai, '400')
@@ -337,7 +352,7 @@ describe('AI 依類型給微調：存基準、記條件（第三段）', () => {
 })
 
 describe('常吃、整組、搭配卡', () => {
-  const rec = (eaten_on: string | undefined, meal: string, food_id: number, extra: Partial<LogRecord> = {}): LogRecord => ({ eaten_on, meal, food_id, qty: 1, mods: [], name: null, vendor: null, ...extra })
+  const rec = (eaten_on: string | undefined, meal: string, food_id: number | null, extra: Partial<LogRecord> = {}): LogRecord => ({ eaten_on, meal, food_id, qty: 1, mods: [], name: null, vendor: null, ...extra })
   // 2026-11-25 是週三；11/24 週二、11/22 週日
   const records: LogRecord[] = [
     rec('2026-11-24', 'dinner', 11),
@@ -382,5 +397,32 @@ describe('常吃、整組、搭配卡', () => {
     expect(pairCandidates(records, new Set([11]), foodOf, { exclude: new Set(), room: 100 }).map((r) => r.food.id)).toEqual([15])
     expect(pairCandidates(records, new Set([11]), foodOf, { exclude: new Set([pickKey(MILK, null, null)]), room: 500 }).map((r) => r.food.id)).toEqual([17, 6])
     expect(pairCandidates(records, new Set([11]), foodOf, { exclude: new Set(), room: 500, max: 1 })).toHaveLength(1)
+  })
+  it('不指食物的紀錄（food_id 空，段 2 乙）：不進常吃、照上次、整組、搭配卡', () => {
+    const once = (date: string, extra: Partial<LogRecord> = {}) => rec(date, 'dinner', null, { name: '晚餐 約 600 卡', ...extra })
+    const withOnce = [once('2026-11-24'), once('2026-11-24'), once('2026-11-24'), ...records]
+    expect(frequentRows(withOnce, 'dinner', foodOf).map((r) => r.food.id)).toEqual([11, 15, 17, 5])
+    expect(lastRecords(withOnce, foodOf).size).toBe(lastRecords(records, foodOf).size)
+    // 整組：那天剩一樣就不算整組（不會把一次性的那筆算成第二樣）
+    expect(lastCombo([rec('2026-11-24', 'dinner', 11), once('2026-11-24')], 'dinner', '2026-11-25', foodOf)).toBeNull()
+    expect(lastCombo(withOnce, 'dinner', '2026-11-25', foodOf)?.rows.map((r) => r.food.id)).toEqual([15, 11])
+    // 搭配卡：跟雞胸餐盒同一餐的一次性紀錄不算候選，也不讓那一餐算成「有這一餐的東西」
+    expect(pairCandidates(withOnce, new Set([11]), foodOf, { exclude: new Set(), room: 500 }).map((r) => r.food.id)).toEqual([15, 17, 6])
+    expect(pairCandidates([once('2026-11-23'), rec('2026-11-23', 'dinner', 15)], new Set([11]), foodOf, { exclude: new Set(), room: 500 })).toEqual([])
+  })
+})
+
+describe('fillMods：批次 insert 的 mods 是 not null', () => {
+  const row = (mods?: string[]) => ({ eaten_on: '2026-12-09', meal: 'lunch' as const, food_id: 1, qty: 1, kcal: 1, protein: 1, fat: 1, carb: 1, name: null, ...(mods ? { mods } : {}) })
+  it('有的列有微調、有的沒有：沒有的補成空陣列，有的不動', () => {
+    const out = fillMods([row(['sweet:half']), row()])
+    expect(out.map((r) => r.mods)).toEqual([['sweet:half'], []])
+  })
+  it('全都沒有或全都有：原樣回傳同一個陣列，不改既有的送出內容', () => {
+    const none = [row(), row()]
+    const all = [row(['cup:m']), row(['top:pearl'])]
+    expect(fillMods(none)).toBe(none)
+    expect(fillMods(all)).toBe(all)
+    expect(fillMods(none).every((r) => !('mods' in r))).toBe(true)
   })
 })

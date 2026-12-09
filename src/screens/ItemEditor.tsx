@@ -47,7 +47,7 @@ export default function ItemEditor({
   onDetail: (patch: IntakeDetailPatch) => Promise<void>
   onDelete: () => void
   err: string | null
-  /** 份量微調的基準（食品庫現在那一筆）；查不到（已封存不在清單、已刪）就不出微調。 */
+  /** 份量微調的基準（食品庫現在那一筆）；查不到（不指食物的紀錄、食物已刪）就不出微調。 */
   modBase?: { target: ModTarget; base: Macros } | null
 }) {
   const [localQty, setLocalQty] = useState(qty)

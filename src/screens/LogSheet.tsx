@@ -43,6 +43,7 @@ import {
   lastCombo,
   lastRecords,
   libIntake,
+  onceIntake,
   libItem,
   newItemId,
   pairCandidates,
@@ -395,7 +396,7 @@ export default function LogSheet(props: LogSheetProps) {
   /* ── 加入 ── */
 
   const addBlocked = unsettled(items) > 0 || fixBusy || !meal
-  /* 「加入」：食品庫的照勾的寫；估好的先存進食品庫（同名已有就不另建），再一起寫 intake。
+  /* 「加入」：食品庫的照勾的寫；AI 估好的先存進食品庫（同名已有就不另建），只記熱量的、半份的不建食物（段 2 乙），再一起寫 intake。
      中途失敗按重試：已經存好的不再存一次（DraftItem.saved），不會在食品庫留下重複的列。
      加入成功後才把叫法記成別名（背景，畫面上不出現）。 */
   async function submit() {
@@ -410,7 +411,7 @@ export default function LogSheet(props: LogSheetProps) {
       for (const it of items) {
         if (it.kind === 'lib') {
           const f = libById.get(it.foodId)
-          // 食品庫那一筆不見了（別的裝置封存、刪掉）：不能靜靜少記一樣，講出來讓人拿掉
+          // 食品庫那一筆不見了（別的裝置刪掉）：不能靜靜少記一樣，講出來讓人拿掉
           if (!f) throw new Error(`「${it.name ?? '有一樣'}」已經不在食品庫，拿掉它再加入`)
           rows.push(libIntake(it, f, meal, dayData.date))
           if (it.alias) wants.push({ foodId: it.foodId, alias: it.alias })
@@ -418,10 +419,15 @@ export default function LogSheet(props: LogSheetProps) {
           let saved = it.saved
           if (!saved) {
             const plan = savePlan(it, meal, [...foods, ...created], rank)
+            // 不建食物：紀錄自帶品名與類型，沒有東西要記著（重試時再算一次一樣）
+            if (plan.kind === 'once') {
+              rows.push(onceIntake(it, plan, meal, dayData.date))
+              continue
+            }
             if (plan.kind === 'existing') saved = { foodId: plan.foodId, alias: plan.alias, mods: plan.mods }
             else {
-              const f = await onCreateEstimateFood(plan.food, plan.keep)
-              if (plan.keep) created.push(f)
+              const f = await onCreateEstimateFood(plan.food)
+              created.push(f)
               saved = { foodId: f.id, alias: null, mods: plan.mods }
             }
             const s = saved
@@ -627,10 +633,10 @@ export default function LogSheet(props: LogSheetProps) {
     /* 找的時候不看結尾的份量字（「麵線糊半碗」找麵線糊，v2.177）；送去 AI 估的照原字。
        打的剛好是某筆食物的全名（食品庫有「白飯一碗」）就照原字找，它才會排第一（review）。
        條件字也不看（「去皮雞腿便當」找雞腿便當，勾了直接選好去皮；使用者 2026-12-04） */
-    const full = (s: string) => sortedFoods.some((f) => !f.archived && foldKey(f.name) === foldKey(s))
+    const full = (s: string) => sortedFoods.some((f) => foldKey(f.name) === foldKey(s))
     // 份量字在條件字前後都可能（「紅茶半糖兩杯」「兩杯半糖」）：條件字拿掉前後各拿一次
     // 原字就有品名含它的（食品庫有「義美無糖豆漿」，打「無糖豆漿」）照原字找：無糖是那樣東西的一部分，拿掉會讓有糖的排前面（review）
-    const named = (s: string) => sortedFoods.some((f) => !f.archived && foldKey(f.name).includes(foldKey(s)))
+    const named = (s: string) => sortedFoods.some((f) => foldKey(f.name).includes(foldKey(s)))
     const bare = stripQty(bq.item)
     const findText = full(bq.item) ? bq.item : full(bare) || named(bare) ? bare : stripQty(stripModWords(bare))
     /* 一樣東西一列（地基重做段 1，v2.179）：品名、叫法、舊紀錄的品名、店家怎麼對到都併成食物那一列；打店名時那家的東西排最前

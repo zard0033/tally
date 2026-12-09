@@ -331,7 +331,7 @@ test('食品庫頁：從搜尋記了店名的那一樣也是 ✓，不重複加�
   await expect(sheet(page).locator('.meal-sect')).toHaveCount(0)
 })
 
-test('按「用 AI 估」才送、送的是去掉店名的那段；估好那一列同一種長相、小字「AI 估 · 蛋白」；加入後食品庫多一筆（粗估、沒封存），打的跟 AI 名不同時是別名，店名只在紀錄上（AC 5）', async ({ page }) => {
+test('按「用 AI 估」才送、送的是去掉店名的那段；估好那一列同一種長相、小字「AI 估 · 蛋白」；加入後食品庫多一筆（粗估），打的跟 AI 名不同時是別名，店名只在紀錄上（AC 5）', async ({ page }) => {
   await open(page, NO_WINTER)
   await setEstimate(page, { mode: 'ok', body: est('冬瓜檸檬', 210, 1), delayMs: 400 })
   await box(page).fill('春陽 冬檸')
@@ -436,9 +436,13 @@ test('只記熱量：工具列那格原地展開三檔＋自己打，選了這�
   await expect(meal(page)).toHaveCount(2)
   await expect(meal(page).nth(1).locator('.mr-kc')).toHaveText('450')
   await addBtn(page).click()
-  // 只記熱量的不存進食品庫（建立即封存）
-  await expect.poll(async () => (await writes(page, 'foods')).length).toBe(2)
-  expect(((await writes(page, 'foods')) as Record<string, unknown>[]).every((f) => f.archived === true)).toBe(true)
+  // 只記熱量的不建食物（段 2 乙）：直接寫紀錄，food_id 空、品名照預設名規則（不可為空）、類型留空
+  await expect.poll(async () => (await intakeRows(page)).length).toBe(2)
+  const rows = await intakeRows(page)
+  expect(rows.map((r) => [r.food_id, r.kcal, 'category' in r])).toEqual([[null, 700, false], [null, 450, false]])
+  expect(rows[0].name).toBe('晚餐（一般正餐）')
+  expect(String(rows[1].name ?? '').trim(), '自己打的那一列也要有品名').not.toBe('')
+  expect(await writes(page, 'foods'), '只記熱量的不該建食物').toEqual([])
 })
 
 test('食品庫頁：照類型分組、可搜尋、＋ 勾；底部「加 N 樣，回到晚餐」回來那幾樣在這一餐；最上面新增食物打開原本的表單（AC 9）', async ({ page }) => {
@@ -552,17 +556,18 @@ test('搭配卡：這一餐有正餐類、沒有飲料時出，列一起吃過�
   await expect(card).toHaveCount(0)
 })
 
-test('打半份（「麵線糊半碗」，v2.177）：AI 估好的只記這一次，食品庫那筆建了就封存、不收別名（AI 對半份給的是半份的數字，prereg-v5 沒過）', async ({ page }) => {
+test('打半份（「麵線糊半碗」，v2.177）：AI 估好的只記這一次，不建食物（段 2 乙）——紀錄 food_id 空、自帶品名與 AI 估回的類型（AI 對半份給的是半份的數字，prereg-v5 沒過）', async ({ page }) => {
   await open(page)
-  await setEstimate(page, { mode: 'ok', body: est('麵線糊', 130, 4) })
-  await box(page).fill('麵線糊半碗')
+  const body = est('麵線糊', 130, 4)
+  await setEstimate(page, { mode: 'ok', body: { items: body.items.map((i) => ({ ...i, category: '麵食' })) } })
+  await box(page).fill('大和麵食館 麵線糊半碗')
   await aiBtn(page).click()
   await expect(meal(page).first()).toContainText('麵線糊')
   await addBtn(page).click()
-  await expect.poll(async () => (await writes(page, 'foods')).length).toBe(1)
-  const [f] = (await writes(page, 'foods')) as Record<string, unknown>[]
-  expect([f.name, f.kcal, f.archived, f.aliases ?? null]).toEqual(['麵線糊', 130, true, null])
-  await expect.poll(async () => (await intakeRows(page)).map((r) => r.kcal)).toEqual([130])
+  await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
+  const [r] = await intakeRows(page)
+  expect([r.food_id, r.name, r.category, r.kcal, r.vendor]).toEqual([null, '麵線糊', '麵食', 130, '大和麵食館'])
+  expect(await writes(page, 'foods'), '半份不該建食物').toEqual([])
 })
 
 test('打半份、食品庫已有同名（一碗 260，v2.177 review）：不換成食品庫那一碗，照 AI 的半碗數字記、掛到那一筆，食品庫不動', async ({ page }) => {

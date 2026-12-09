@@ -1,8 +1,8 @@
 /* 幫我想（spec「記一筆重做：兩個情境」情境二，第二段）：三組各一個推薦——最剛好、換換口味、開心一下。
    候選一律是自己吃過的整餐（某天這一餐的全部品項）；同一組（food_id 集合，不看份量）只留最近那次的品項與份量，數字照食品庫現在那筆重算
-   （同 v2.167 主畫面的整組：已封存的那幾樣略過）。純函式、不碰 DOM。 */
+   （同 v2.167 主畫面的整組：不指食物的紀錄略過）。純函式、不碰 DOM。 */
 import type { IntakeRow } from './api'
-import { categoryOf, isMealType } from './categories'
+import { categoryOf, isMealType, rowCategory } from './categories'
 import { foldKey, type LogRecord } from './logFind'
 import { perServing, rowOf, type MealFood, type RecordRow } from './logMeal'
 import { rowVendor } from './mealVendor'
@@ -36,7 +36,7 @@ export interface Combo {
 
 /**
  * 這一餐吃過的整餐（檢視日之前；records 由新到舊、已經只有回看窗內的）。
- * 一天一組；任一品項的食物不在食品庫（封存、刪掉）就略過那一樣，整組都沒了就不算那天。同一天記了兩次的同一樣併成一列、份量相加。新的在前。
+ * 一天一組；任一品項不指食物（food_id 空）或食物不在食品庫就略過那一樣，整組都沒了就不算那天。同一天記了兩次的同一樣併成一列、份量相加。新的在前。
  */
 export function mealCombos(records: readonly LogRecord[], meal: string, viewDate: string, foodOf: (id: number) => MealFood | undefined): Combo[] {
   const byDate = new Map<string, LogRecord[]>()
@@ -50,7 +50,7 @@ export function mealCombos(records: readonly LogRecord[], meal: string, viewDate
     const byKey = new Map<string, RecordRow>()
     // 紀錄是新的在前；一組照當天記的順序
     for (const r of [...(byDate.get(date) ?? [])].reverse()) {
-      const f = foodOf(r.food_id)
+      const f = r.food_id === null ? undefined : foodOf(r.food_id)
       if (!f) continue
       const row = rowOf(r, f)
       const hit = byKey.get(row.key)
@@ -117,9 +117,9 @@ export function sameVendorOnly(combos: readonly Combo[], have: readonly MealAnch
   )
 }
 
-/** 當天別餐（不含這一餐）每一筆的類型與店家（rowVendor：紀錄記的店家優先）。dayRows＝檢視日的紀錄。 */
+/** 當天別餐（不含這一餐）每一筆的類型與店家（rowVendor：紀錄記的店家優先）。dayRows＝檢視日的紀錄；不指食物的照紀錄自己的類型（rowCategory）。 */
 export function otherMealAnchors(dayRows: readonly IntakeRow[], meal: string): MealAnchor[] {
-  return dayRows.filter((r) => r.meal !== meal).map((r) => ({ category: r.foods?.category ?? null, vendor: rowVendor(r) }))
+  return dayRows.filter((r) => r.meal !== meal).map((r) => ({ category: rowCategory(r), vendor: rowVendor(r) }))
 }
 
 /**

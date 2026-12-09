@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 62 pages | Last updated: 2026-12-09T02:39:56.949Z
+> 63 pages | Last updated: 2026-12-09T06:15:34.916Z
 
 ## debugging
 
@@ -24,6 +24,7 @@
 - [lesson-cleanup-review 整體清理與 push 前 review 的四條通則（2026-11-02）](lesson-cleanup-review-push-review-2026-11-02.md) — # lesson-cleanup-review 整體清理與 push 前 review 的四條通則（2026-11-02）
 - [lesson-controls-and-asks 控件選型、問句與功能堆疊的四條通則（2026-11-25）](lesson-controls-and-asks-2026-11-25.md) — # lesson-controls-and-asks 控件選型、問句與功能堆疊的四條通則（2026-11-25）
 - [lesson-daily-goal 改了就存與確認才生效的五條通則（2026-11-04）](lesson-daily-goal-2026-11-04.md) — # lesson-daily-goal 改了就存與確認才生效的五條通則（2026-11-04）
+- [lesson-delete-invalidates-caches 刪資料要連持有該 id 的快取一起失效（2026-12-09）](lesson-delete-invalidates-caches-id-2026-12-09.md) — # lesson-delete-invalidates-caches 刪資料要連持有該 id 的快取一起失效（2026-12-09）
 - [lesson-exercise-images 動作示意圖的四條通則（2026-10-17）](lesson-exercise-images-2026-10-17.md) — # lesson-exercise-images 動作示意圖的四條通則（2026-10-17）
 - [lesson-field-controls 填色控件的三條通則（2026-10-16）](lesson-field-controls-2026-10-16.md) — # lesson-field-controls 填色控件的三條通則（2026-10-16）
 - [lesson-field-needs-reader 欄位與分類要先有讀取端（2026-11-23）](lesson-field-needs-reader-2026-11-23.md) — # lesson-field-needs-reader 欄位與分類要先有讀取端（2026-11-23）

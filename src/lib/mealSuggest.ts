@@ -3,7 +3,7 @@
    沒有重複過才退回上一次（last）。同類日＝平日對平日、假日對假日。純函式、不碰 DOM。規則與 AC 見 spec.md「C. 餐建議」的「第二版」。
    第三版（午餐、晚餐）：跟「檢視日已記的其他餐＋前一天」重複的組往後排，當天其他餐出現過的店家整組拿掉。 */
 import type { IntakeRow, NewIntake } from './api'
-import { categoryOf, isMealType, type FoodCategory } from './categories'
+import { categoryOf, isMealType, rowCategory, type FoodCategory } from './categories'
 import { isWeekend, shiftDate } from './dates'
 import { num, sumIntake } from './formulas'
 import { bestNeed, helpCandidates, mealCombos, otherMealAnchors, rankBest, type HelpPick } from './helpPick'
@@ -16,12 +16,12 @@ import { rowVendor } from './mealVendor'
 /** 回看天數，含第 28 天（D-28 是同一個星期幾）。 */
 export const REPEAT_LOOKBACK_DAYS = 28
 
-/** 回看查詢的一列。營養值是單份快照；foods 是 null＝食物已不存在。 */
+/** 回看查詢的一列。營養值是單份快照；foods 是 null＝不指食物（food_id 空，段 2 乙）。 */
 export interface RepeatSourceRow {
   id: number
   eaten_on: string
   meal: MealKey
-  food_id: number
+  food_id: number | null
   qty: number
   kcal: number
   protein: number
@@ -33,7 +33,9 @@ export interface RepeatSourceRow {
   /** 這一餐在哪買（只有食物本身沒店家時有值）；舊 fixture 沒有這欄當沒記。 */
   vendor?: string | null
   created_at?: string
-  foods: { name: string; vendor: string | null; archived: boolean; category: string | null } | null
+  /** 紀錄自己的類型（food_id 空的才有）；舊 fixture 沒有這欄當沒有。 */
+  category?: string | null
+  foods: { name: string; vendor: string | null; category: string | null } | null
 }
 
 export interface RepeatItem {
@@ -53,7 +55,6 @@ export interface RepeatItem {
   vendor: string | null
   /** 寫入用：來源那筆自己記的店家（intake.vendor），照搬；沒記是 null（v2.167 起食物本身有店家的紀錄也可能記了別家）。 */
   intakeVendor: string | null
-  archived: boolean
   /** null＝還沒分類，不參與類型的重複判斷。 */
   category: FoodCategory | null
 }
@@ -94,7 +95,7 @@ interface DayCombo {
   carb: number
 }
 
-/* 回看窗內、檢視日之前、該餐別的每一天各成一組（新的在前）。食物已不存在的列略過，整天都略過就不算那天。 */
+/* 回看窗內、檢視日之前、該餐別的每一天各成一組（新的在前）。不指食物的列（food_id 空）略過，整天都略過就不算那天。 */
 function combosOf(rows: RepeatSourceRow[], viewDate: string, meal: MealKey): DayCombo[] {
   const earliest = shiftDate(viewDate, -REPEAT_LOOKBACK_DAYS)
   const weekend = isWeekend(viewDate)
@@ -108,7 +109,7 @@ function combosOf(rows: RepeatSourceRow[], viewDate: string, meal: MealKey): Day
   for (const [date, dayRows] of byDate) {
     const items: RepeatItem[] = []
     for (const r of [...dayRows].sort(bySourceOrder)) {
-      if (!r.foods) continue
+      if (!r.foods || r.food_id === null) continue
       items.push({
         food_id: r.food_id,
         qty: num(r.qty),
@@ -121,7 +122,6 @@ function combosOf(rows: RepeatSourceRow[], viewDate: string, meal: MealKey): Day
         mods: r.mods ?? [],
         vendor: rowVendor(r),
         intakeVendor: r.vendor?.trim() || null,
-        archived: r.foods.archived,
         category: categoryOf(r.foods.category),
       })
     }
@@ -155,7 +155,8 @@ export const AVOID_REPEAT_MEALS: readonly MealKey[] = ['lunch', 'dinner']
 export interface RecentMeals {
   /** 檢視日其他餐＋前一天吃過的「餐點類型」（搭配類不收）。 */
   categories: Set<FoodCategory>
-  /** 同上範圍裡**有店家**（食物本身的，或通用食物這一筆記的）的 food_id：沒填店家的乳清、白飯、蛋天天吃，收進來幾乎每組都會重複。 */
+  /** 同上範圍裡**有店家**（食物本身的，或通用食物這一筆記的）的 food_id：沒填店家的乳清、白飯、蛋天天吃，收進來幾乎每組都會重複。
+   *  不指食物的紀錄（food_id 空）沒有 id 可比，只參與類型與店家。 */
   items: Set<number>
   /** 檢視日其他餐出現過的店家（只看當天）：這一餐的候選有任一品項是這些店就整組拿掉。 */
   vendors: Set<string>
@@ -171,10 +172,10 @@ export function recentMeals(rows: RepeatSourceRow[], viewDate: string, dayRows: 
   const categories = new Set<FoodCategory>()
   const items = new Set<number>()
   for (const r of recent) {
-    if (!r.foods) continue
-    const c = categoryOf(r.foods.category)
+    // 不指食物的紀錄照紀錄自己的類型與店家參與（段 2 乙）
+    const c = categoryOf(rowCategory(r))
     if (c && isMealType(c)) categories.add(c)
-    if (rowVendor(r)) items.add(r.food_id)
+    if (r.food_id !== null && rowVendor(r)) items.add(r.food_id)
   }
   const vendors = new Set(others.map(rowVendor).filter((v): v is string => v !== null))
   return { categories, items, vendors }
@@ -252,7 +253,6 @@ function bestSuggestion(p: HelpPick, meal: MealKey, room: number): RepeatSuggest
       mods: r.mods,
       vendor: r.vendor ?? r.food.vendor,
       intakeVendor: r.vendor,
-      archived: false,
       category: categoryOf(r.food.category),
     })),
     kcal: c.kcal,

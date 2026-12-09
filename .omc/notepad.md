@@ -3,8 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-現況（2026-12-09）：v2.183 回推誤差寫法、v2.184 段 2 甲（店類搜尋）已 push，CI 全量待確認。線上 stores 表已建、54 家 seed 已寫（回滾 drop table stores）。
-下一步：段 2 乙（拿掉封存＋搬紀錄，逐筆清單要使用者確認）。約 12/26 回推第一次問換不換，建議速度每月 0.5 kg。真機看「油雞腿」、打「燒臘」「手搖飲」。訓練六張表留著，openGym 用穩再問 drop。
+v2.185 段 2 乙 App 已寫好、review 過、本機 smoke＋241 條過，待 push→CI 全量。線上 schema 乙已套（2026-12-09，備份/還原/搬資料 SQL 在 .omc/research/，gitignored）。接下來：CI 綠→使用者確認手機換版→跑 stage2b-migrate.sql→核對→確認 src 無 archived→刪 foods.archived 欄→對線上實跑查詢。CI 全量待確認。食品庫數字 9 筆＋小火鍋已改。待決：記一筆／幫我想分開設計的樣張（兩組各 2-3 方向）；暫存檔清單（含 scratch/tally-oldver worktree）全完成後列給使用者確認再刪。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->

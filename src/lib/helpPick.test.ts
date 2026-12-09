@@ -28,11 +28,11 @@ import type { LogRecord } from './logFind'
 import type { WeekDay } from './weekBudget'
 
 const food = (id: number, name: string, kcal: number, protein: number): Food => ({
-  id, name, vendor: null, kcal, protein, fat: 1, carb: 2, category: '便當', aliases: [], archived: false, category_manual: false, verified: true,
+  id, name, vendor: null, kcal, protein, fat: 1, carb: 2, category: '便當', aliases: [], category_manual: false, verified: true,
 })
 const ALL = [food(1, '雞胸餐盒', 400, 40), food(2, '茶葉蛋', 70, 7), food(3, '炸雞排', 900, 30), food(4, '珍奶', 500, 3), food(5, '牛肉麵', 700, 35)]
 const foodOf = (id: number) => ALL.find((f) => f.id === id)
-const rec = (eaten_on: string, meal: string, food_id: number, qty = 1): LogRecord => ({ eaten_on, meal, food_id, qty, mods: [], name: null, vendor: null })
+const rec = (eaten_on: string, meal: string, food_id: number | null, qty = 1): LogRecord => ({ eaten_on, meal, food_id, qty, mods: [], name: null, vendor: null })
 
 /** 直接造一組（排序的測試不需要走 mealCombos）。 */
 const combo = (key: string, kcal: number, protein: number, count = 1, date = '2026-11-20'): Combo => ({ key, date, count, rows: [], kcal, protein, fat: 0, carb: 0 })
@@ -46,7 +46,9 @@ describe('吃過的整餐', () => {
     rec('2026-11-27', 'dinner', 2, 2),
     rec('2026-11-27', 'dinner', 1),
     rec('2026-11-20', 'dinner', 3),
-    rec('2026-11-20', 'dinner', 99), // 食物不在食品庫（封存）：略過那一樣
+    rec('2026-11-20', 'dinner', 99), // 食物不在食品庫（刪了）：略過那一樣
+    rec('2026-11-20', 'dinner', null), // 不指食物的紀錄（段 2 乙）：略過那一樣
+    rec('2026-11-18', 'dinner', null), // 整天都不指食物：不算那天
     rec('2026-11-30', 'dinner', 4), // 檢視日當天：不算
   ]
   it('一天這一餐一組；同一組（food_id 集合）只留最近那次的品項與份量，數幾次；新的在前；檢視日不算', () => {
@@ -165,12 +167,15 @@ describe('避開當天別餐吃過的店（使用者 2026-12-01）', () => {
   })
   it('當天別餐：不含這一餐本身，店家照紀錄記的優先', () => {
     const r = (meal: IntakeRow['meal'], vendor: string | null, foodVendor: string | null, category: string | null): IntakeRow => ({
-      id: 1, meal, qty: 1, kcal: 1, protein: 1, fat: 1, carb: 1, name: null, mods: [], vendor, food_id: 1, foods: { name: 'x', vendor: foodVendor, category },
+      id: 1, meal, qty: 1, kcal: 1, protein: 1, fat: 1, carb: 1, name: null, mods: [], vendor, category: null, food_id: 1, foods: { name: 'x', vendor: foodVendor, category },
     })
     expect(otherMealAnchors([r('lunch', null, '燒臘店', '丼飯類'), r('breakfast', '7-11', null, '早餐店'), r('dinner', null, '便當店', '便當')], 'dinner')).toEqual([
       { category: '丼飯類', vendor: '燒臘店' },
       { category: '早餐店', vendor: '7-11' },
     ])
+    // 不指食物的紀錄（food_id 空，段 2 乙）：類型照紀錄自己的
+    const once: IntakeRow = { ...r('lunch', '大華便當專賣', null, null), food_id: null, foods: null, name: '雞腿便當', category: '便當' }
+    expect(otherMealAnchors([once], 'dinner')).toEqual([{ category: '便當', vendor: '大華便當專賣' }])
   })
   it('候選的順序：拿掉這一餐有的 → 只推同一家 → 避開當天別餐的店，每一步的結果都留著', () => {
     const c = helpCandidates(cs, new Set([23]), [{ category: '飲料', vendor: null }], lunch)

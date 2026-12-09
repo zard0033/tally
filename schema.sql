@@ -10,10 +10,10 @@ create table foods (
   fat        numeric(6,2) not null,
   carb       numeric(6,2) not null,
   vendor     text,
-  -- soft delete（2026-07-31）：封存的食物不再出現在記一筆的搜尋清單，但 intake 仍 join 得到
-  -- 它的品名與店家，歷史紀錄不會爛掉。這是 food_id 用 on delete restrict 的配套解法——
-  -- 真刪不可行（會擋住或毀掉歷史），所以改成不刪。
-  -- 既有資料庫補這欄：alter table foods add column archived boolean not null default false;
+  -- archived：**待刪**。2026-07-31 起當 soft delete 用（food_id 當時是 on delete restrict，真刪會擋住歷史）；
+  -- 段 2 乙（v2.185，spec「食品庫地基重做」）拿掉封存：食物改成真刪，刪前由 trigger 把品名、類型、店家抄進紀錄（見 intake 下方）。
+  -- 新前端不查也不篩這欄；舊版還在讀，等手機換到新版、src/ 除註解外沒有 archived 引用，才
+  --   alter table foods drop column archived;
   archived   boolean not null default false,
   -- 類型（2026-11-10，spec.md C 節「第三版」）：由 read-label 的分類模式在背景補上，值只會是
   -- src/lib/categories.ts 那張固定清單裡的字。null＝還沒分類（失敗或離線就留著，下次開 app 再補）。
@@ -38,13 +38,16 @@ create table foods (
   -- 2026-11-23 晚上已全部執行完：使用者手機換到 v2.159 後，補對應那句改到 0 筆（加欄位後新建的 18 筆都是直接寫入、verified 已設好），兩欄已刪、回讀確認。
   -- 換之前、刪之前每筆的 source／serving_g 都備份在本機 D:\Temp\tally-backup（repo 是 public，不放這裡）。
   -- 別名：alter table foods add column aliases text[] not null default '{}' check (cardinality(aliases) <= 10);
+  -- 段 2 乙上限 10 → 50（50 是假設值，只為了擋學習出錯時無限長；前端 src/lib/foodForm.ts 的 ALIAS_MAX 同步）。
   verified  boolean not null default false,
-  aliases   text[] not null default '{}' check (cardinality(aliases) <= 10),
+  aliases   text[] not null default '{}' check (cardinality(aliases) <= 50),
   created_at timestamptz not null default now()
 );
 
--- ponytail: food_id 用 restrict 擋掉「刪掉還有紀錄的食物」。代價是刪 auth 帳號時
--- cascade 可能卡住；第一版沒有刪帳號流程，真要刪就先手動清 intake。
+-- food_id 可空（段 2 乙，v2.185）：只記熱量、打半份的那一樣不建食物，直接寫 food_id 空的紀錄；
+-- 食物刪掉時外鍵 on delete set null，刪之前 foods 上的 BEFORE DELETE trigger 把品名、類型、店家抄進紀錄（見表後）。
+-- food_id 空的紀錄自帶 name（去空白後不可為空）與 category；不進常吃、整組、搭配卡、幫我想、搜尋，類型與店家照舊參與餐建議的避開重複。
+-- 2026-07-31 到段 2 乙之前是 not null＋on delete restrict（食物只能封存不能刪）。
 --
 -- kcal/protein/fat/carb 是「當時那份」的營養快照（從 foods 複製過來的單份值，
 -- 非乘 qty 後的值；乘 qty 是顯示時算），用來讓熱量對帳不隨食物庫日後修改而改寫歷史。
@@ -53,7 +56,7 @@ create table intake (
   user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
   eaten_on   date not null,
   meal       text not null check (meal in ('breakfast','lunch','dinner','snack')),
-  food_id    bigint not null references foods(id) on delete restrict,
+  food_id    bigint references foods(id) on delete set null,
   qty        numeric(6,2) not null check (qty > 0),
   kcal       numeric(7,2) not null,
   protein    numeric(6,2) not null,
@@ -76,9 +79,30 @@ create table intake (
   -- 既有資料庫補這欄（2026-11-23 已執行）：alter table intake add column vendor text check (vendor is null or char_length(vendor) between 1 and 40);
   -- 回滾：alter table intake drop column vendor;
   vendor     text check (vendor is null or char_length(vendor) between 1 and 40),
-  created_at timestamptz not null default now()
+  -- 13 類快照（段 2 乙）：只有 food_id 空的紀錄用得到（AI 估回的類型；只記熱量的留 null）。指著食物的紀錄類型照讀 foods.category。
+  category   text,
+  created_at timestamptz not null default now(),
+  constraint intake_name_when_orphan
+    check (food_id is not null or char_length(btrim(coalesce(name, ''))) > 0)
 );
 create index intake_user_date_idx on intake (user_id, eaten_on);
+
+-- 刪食物前把品名、類型、店家抄進指著它的紀錄（段 2 乙）：已有值的不蓋；店家截成紀錄端 1–40 字的限制。
+-- 放在資料庫是為了跟刪除同一個交易（前端抄完再刪，中間斷線就會留下沒名字的紀錄）。
+-- security invoker：照刪的人自己的 RLS 改紀錄；search_path 清空，表名一律寫 public.。
+create function foods_copy_to_intake() returns trigger
+language plpgsql security invoker set search_path = '' as $fn$
+begin
+  update public.intake set
+    name = case when char_length(btrim(coalesce(name, ''))) = 0 then old.name else name end,
+    category = coalesce(category, old.category),
+    vendor = coalesce(vendor, nullif(left(btrim(old.vendor), 40), ''))
+  where food_id = old.id;
+  return old;
+end
+$fn$;
+create trigger foods_before_delete before delete on foods
+  for each row execute function foods_copy_to_intake();
 
 -- 體重／體脂直接存體脂計讀數，不做校正。固定偏移不改變趨勢斜率，
 -- 對目標熱量的影響約 20 kcal（<1%），小於食品標示本身容許的誤差。

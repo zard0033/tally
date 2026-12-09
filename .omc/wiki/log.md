@@ -256,3 +256,7 @@
 - **Pages:** lesson-background-learning-2026-12-09.md
 - **Summary:** Created new page "lesson-background-learning 背景推斷寫入要等輸入讀齊（2026-12-09）"
 
+## [2026-12-09T06:15:34.643Z] ingest
+- **Pages:** lesson-delete-invalidates-caches-id-2026-12-09.md
+- **Summary:** Created new page "lesson-delete-invalidates-caches 刪資料要連持有該 id 的快取一起失效（2026-12-09）"
+

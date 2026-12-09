@@ -17,11 +17,12 @@ describe('vendorAliases', () => {
 })
 
 describe('aliasProblem', () => {
-  it('可以：null；含頓號逗號、超過 40 字、已經有（不分全半形大小寫）、滿 10 個：各自的原因', () => {
+  it('可以：null；含頓號逗號、超過 40 字、已經有（不分全半形大小寫）、滿 50 個：各自的原因', () => {
     expect(aliasProblem([], '冬檸')).toBeNull()
     expect(aliasProblem([], '冬、檸')).toBe('separator')
     expect(aliasProblem([], '冬'.repeat(41))).toBe('long')
     expect(aliasProblem(['ＡＢ'], 'ab')).toBe('exists')
-    expect(aliasProblem(Array.from({ length: 10 }, (_, i) => `a${i}`), '冬檸')).toBe('full')
+    expect(aliasProblem(Array.from({ length: 50 }, (_, i) => `a${i}`), '冬檸')).toBe('full')
+    expect(aliasProblem(Array.from({ length: 49 }, (_, i) => `a${i}`), '冬檸')).toBeNull()
   })
 })

@@ -5,9 +5,9 @@ import { foundItem, typedMods } from './logMeal'
 import { foodStores, kindFoodIds, learnStoreKinds, searchKind, STORE_KINDS, storeKindOf, storeKinds, type StoreRow } from './storeKind'
 
 const f = (id: number, name: string, vendor: string | null, category: string | null, aliases: string[] = []) => ({
-  id, name, vendor, aliases, archived: false, category, kcal: 100, protein: 1, fat: 1, carb: 1, category_manual: false, verified: false,
+  id, name, vendor, aliases, category, kcal: 100, protein: 1, fat: 1, carb: 1, category_manual: false, verified: false,
 })
-const rec = (food_id: number, vendor: string | null = null) => ({ food_id, vendor })
+const rec = (food_id: number | null, vendor: string | null = null) => ({ food_id, vendor })
 
 const ROWS: StoreRow[] = [
   { name: '可不可', kind: '手搖飲' },
@@ -82,6 +82,9 @@ describe('那一類店家的食物（從食物掛的店推）', () => {
     expect(STORES_OF.get(4)).toEqual(['立京燒臘'])
     expect(foodStores([LATTE], [rec(1), rec(1, '可 不可')]).get(1)).toEqual(['可不可'])
   })
+  it('不指食物的紀錄（food_id 空，段 2 乙）不掛到任何食物', () => {
+    expect([...foodStores([{ ...LATTE, vendor: null, aliases: [] }], [rec(null, '大華便當專賣')])]).toEqual([])
+  })
   it('燒臘＝十八燒（有列）＋立京燒臘（店名含燒臘）；手搖飲只有可不可的；配菜在 7-11 記過也算 7-11 那一類', () => {
     expect([...kindFoodIds('燒臘', STORES_OF, ROWS)].sort()).toEqual([3, 4])
     expect([...kindFoodIds('手搖飲', STORES_OF, ROWS)]).toEqual([1])
@@ -103,10 +106,6 @@ describe('打店類的搜尋', () => {
     const ids = new Set([3, 4, 5])
     expect(searchKind([FRIED, ROAST, LEG], '燒臘', ids, { kindOnly: true }).map((h) => h.food.id)).toEqual([3, 5, 4])
     expect(searchKind([ROAST, FRIED, LEG], '燒臘', ids, { kindOnly: true }).map((h) => h.food.id)).toEqual([3, 4, 5])
-  })
-  it('封存的不接', () => {
-    const gone = { ...LATTE, archived: true }
-    expect(searchKind([gone], '手搖飲', new Set([1]), { kindOnly: true })).toEqual([])
   })
   it('「燒臘 雞腿」：在那一類裡找，別類的雞腿便當不出；那一類對不到就照一般搜尋', () => {
     const ids = kindFoodIds('燒臘', STORES_OF, ROWS)

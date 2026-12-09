@@ -3,7 +3,7 @@ import { aliasVendors, clampVendor, rowVendor, splitAlias } from './mealVendor'
 import { exactMatch, keysOf } from './foodMatch'
 import { foodMatches, vendorOptionsOf } from './foodForm'
 
-const TEA = { id: 139, name: '手搖飲（無糖純茶＋寒天，大杯）', vendor: null, aliases: ['麻古 紅萱波波', '青山 菜燕春青'], verified: true, archived: false }
+const TEA = { id: 139, name: '手搖飲（無糖純茶＋寒天，大杯）', vendor: null, aliases: ['麻古 紅萱波波', '青山 菜燕春青'], verified: true }
 
 describe('splitAlias', () => {
   it('第一個空白前是店家，半形全形都算', () => {

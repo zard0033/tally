@@ -44,7 +44,7 @@ function reqNum(ref: React.RefObject<HTMLInputElement | null>): number {
 export default function Settings(props: SettingsProps) {
   const {
     profile, targets, latestWeight, foods, estimate,
-    onSaveProfile, onSaveLost, onSaveWeight, onCreateFood, onUpdateFood, onArchiveFood, onUnarchiveFood, onSetFoodCategory, onSignOut,
+    onSaveProfile, onSaveLost, onSaveWeight, onCreateFood, onUpdateFood, onDeleteFood, onSetFoodCategory, onSignOut,
     onSubViewChange,
   } = props
 
@@ -213,8 +213,7 @@ export default function Settings(props: SettingsProps) {
         foods={foods}
         onCreateFood={onCreateFood}
         onUpdateFood={onUpdateFood}
-        onArchiveFood={onArchiveFood}
-        onUnarchiveFood={onUnarchiveFood}
+        onDeleteFood={onDeleteFood}
         onSetCategory={onSetFoodCategory}
         onBack={() => setView('list')}
       />

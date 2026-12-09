@@ -39,15 +39,20 @@ export function isMealType(c: string | null | undefined): boolean {
 }
 
 /** 本次 session 補判或手動改過的類型，蓋到查詢結果的 foods.category 上（查詢的 join 是補判前撈的）。 */
-export function withCategories<T extends { food_id: number; foods: { category: string | null } | null }>(
+export function withCategories<T extends { food_id: number | null; foods: { category: string | null } | null }>(
   rows: T[],
   overrides: ReadonlyMap<number, FoodCategory>,
 ): T[] {
   if (overrides.size === 0) return rows
   return rows.map((r) => {
-    const c = overrides.get(r.food_id)
+    const c = r.food_id === null ? undefined : overrides.get(r.food_id)
     return c && r.foods ? { ...r, foods: { ...r.foods, category: c } } : r
   })
+}
+
+/** 一筆紀錄的類型：有食物照食物的，沒有（food_id 空的紀錄，段 2 乙）看紀錄自己的。 */
+export function rowCategory(r: { category?: string | null; foods: { category: string | null } | null }): string | null {
+  return r.foods?.category ?? r.category ?? null
 }
 
 /** 一餐要疊幾個類型圖示：照出現順序去重、未分類也算一種（同一個中性圖示），最多 max 個。 */

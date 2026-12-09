@@ -1181,7 +1181,7 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .lib-card > .lib-row:first-child { border-top: none; }
 .lib-skel-row { min-height: 64px; padding: 0 var(--s-3); }
 .lib-skel-txt { flex: 1; display: flex; flex-direction: column; gap: var(--s-2); }
-/* 一列：類型圖示（自己是改類型的命中區）｜點了展開編輯的主鈕（品名、類型、熱量、›）｜已封存才有的復原鈕 */
+/* 一列：類型圖示（自己是改類型的命中區）｜點了展開編輯的主鈕（品名、類型、熱量、›） */
 .lib-row-main { display: flex; align-items: center; gap: var(--s-1); min-height: 64px; padding: 0 var(--s-1) 0 var(--s-3); }
 .lib-row-hit { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-1) 0 var(--s-2);
   border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
@@ -1196,9 +1196,11 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 /* 官方標示（v2.156，樣張 portion-mods.html 乙）：主色打勾＋「官方」、無底色——一整排官方的不會變成一片色塊，粗估仍是灰底，一眼分得出 */
 .src-tag.is-official { display: inline-flex; align-items: center; gap: 2px; padding: 0; background: none; color: var(--accent); font-weight: 700; }
 .src-tag.is-official svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-/* 「沒查證過」是使用中分頁上的開關，不是第三個分頁：推到這一排最右 */
+/* 「粗估」是開關，不是分頁：推到這一排最右（v2.185 拿掉使用中／已封存分頁後這一排只剩它） */
 .lib-unverified { margin-left: auto; }
 .lib-unverified-note { padding: 0 var(--s-5) var(--s-2); font-size: var(--t-sm); }
+/* 刪除送不出去（5 秒後或切走 App 時才真的刪）：那一列放回來，這一行講原因 */
+.lib-del-err { padding: 0 var(--s-5) var(--s-2); }
 /* 食藥署開放資料的出處（政府資料開放授權要求標示） */
 .lib-attrib { margin: var(--s-4) var(--s-1) 0; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
 .lib-kcal { flex-shrink: 0; font-family: var(--font-num); font-weight: 700; font-size: var(--t-base); font-variant-numeric: tabular-nums; }
@@ -1215,11 +1217,13 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .lib-cat:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 0; }
 .lib-cat-err { padding: 0 var(--s-3) var(--s-2); }
 .lib-row-main .icon-btn svg { width: 17px; height: 17px; }
-/* 展開區裡的次要動作（v2.147，原本是列上的兩顆圖示）：靠左；封存不跳確認（有 5 秒復原，同原本）。
+/* 展開區裡的次要動作（v2.147，原本是列上的兩顆圖示）：靠左；刪除不跳確認（有 5 秒復原，v2.185 取代封存）。
    2026-11-23 起是描邊膠囊（.row-pill，樣張 food-edit-actions.html B）——原本的藍字跟「更多」、取消長得一樣，分不出輕重。
    膠囊視覺 32px、::before 撐命中區到 44px，上下各留 6px 不讓命中區疊到上面的「來源、別名」列 */
 .lib-edit-more { display: flex; gap: var(--s-2); padding: 6px 0; margin-bottom: var(--s-3); }
 .lib-edit-more .row-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 刪除旁的「有 N 筆紀錄」（v2.185）：說明不是動作，灰色小字、跟膠囊垂直置中 */
+.lib-del-note { align-self: center; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
 
 /* 就地編輯展開態——同今日頁 v2.20 品項就地編輯語言：raised 底、圓角只留外緣 */
 /* 底用 --card 不用 --raised：欄位填色 --fill 對 --raised 只有 1.03:1 會隱形（與就地編輯區同一筆帳） */
@@ -1247,7 +1251,7 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .lib-fab:active { opacity: .8; }
 .lib-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* 封存的樂觀＋5 秒復原提示——跟今日頁刪除品項同一套語言（undo-bar），差別只在
+/* 刪除（v2.185 前是封存）的樂觀＋5 秒復原提示——跟今日頁刪除品項同一套語言（undo-bar），差別只在
    這裡不用固定在底部列上方（食品庫管理頁沒有底部列），置中貼頁面底部即可。 */
 /* 三個座標都是修過的，別改回去（2026-08-05 使用者回報「封存好像沒有提示」，量測後
    發現是四件事疊在一起讓這顆 pill 實際上看不到）：

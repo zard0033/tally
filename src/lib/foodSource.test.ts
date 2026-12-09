@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kcalByFood, rankUnverified, sourceTag, SOURCE_CHOICES } from './foodSource'
+import { countByFood, kcalByFood, rankUnverified, sourceTag, SOURCE_CHOICES } from './foodSource'
 
 describe('sourceTag', () => {
   it('兩邊都標：粗估／官方', () => {
@@ -21,6 +21,16 @@ describe('kcalByFood', () => {
     expect(m.get(1)).toBe(250)
     expect(m.get(2)).toBe(80)
     expect(m.has(3)).toBe(false)
+  })
+  it('不指食物的紀錄（food_id 空）略過', () => {
+    expect([...kcalByFood([{ food_id: null, kcal: 300, qty: 1 }, { food_id: 4, kcal: 50, qty: 1 }])]).toEqual([[4, 50]])
+  })
+})
+
+describe('countByFood（食品庫「有 N 筆紀錄」，段 2 乙）', () => {
+  it('一筆紀錄算一筆、不看份量；不指食物的略過', () => {
+    const m = countByFood([{ food_id: 1 }, { food_id: 1 }, { food_id: 2 }, { food_id: null }, { food_id: 1 }])
+    expect([...m]).toEqual([[1, 3], [2, 1]])
   })
 })
 

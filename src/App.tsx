@@ -137,8 +137,7 @@ export default function App() {
     setFoods,
     handleCreateFood,
     handleUpdateFood,
-    handleArchiveFood,
-    handleUnarchiveFood,
+    handleDeleteFood,
     handleSetFoodCategory,
     applyAiCategories,
   } = useFoods()
@@ -435,6 +434,16 @@ export default function App() {
     },
     [invalidateRepeatDay],
   )
+  /* 刪食物：今日頁的常吃／上次建議來自快取的近 28 天紀錄，裡面的 food_id 可能就是剛刪掉的那樣；
+     不重撈的話按「加入」會被外鍵擋、而且每次都擋到重開 App（review H1）。identity 穩定理由同上（FoodLibrary 的 pagehide effect 依賴它）。 */
+  const deleteFoodAndRefresh = useCallback(
+    async (id: number) => {
+      await handleDeleteFood(id)
+      resetRepeatHistory()
+      setRecentGen((n) => n + 1)
+    },
+    [handleDeleteFood, resetRepeatHistory],
+  )
   /* 類型的背景補判（spec C 節第三版）。食品庫到齊＝連得上，才開始補。 */
   const {
     overrides: categoryOverrides,
@@ -442,19 +451,10 @@ export default function App() {
     markManual,
     reset: resetCategories,
   } = useFoodCategories(session ? session.user.id : null, foods !== null, applyAiCategories)
+  /* 新增食物與估一筆存的共用。AI 估時已經回了類型的（第三段，存進去就帶 category）classifyNew 會跳過，不再送分類。 */
   const handleCreateFoodAndClassify = useCallback(
     async (food: NewFood) => {
       const created = await handleCreateFood(food)
-      classifyNew(created)
-      return created
-    },
-    [handleCreateFood, classifyNew],
-  )
-  /* 「估一筆」的草稿列：沒勾存進食品庫就建立即封存；同樣補判類型（封存的也補，餐建議的避開重複要看它）。
-     AI 估時已經回了類型的（第三段，存進去就帶 category）classifyNew 會跳過，不再送分類。 */
-  const handleCreateEstimateFood = useCallback(
-    async (food: NewFood, keep: boolean) => {
-      const created = await handleCreateFood(food, { archived: !keep })
       classifyNew(created)
       return created
     },
@@ -1127,8 +1127,7 @@ export default function App() {
             onCreateFood={handleCreateFoodAndClassify}
             onUpdateFood={handleUpdateFood}
             onSetFoodCategory={handleSetCategory}
-            onArchiveFood={handleArchiveFood}
-            onUnarchiveFood={handleUnarchiveFood}
+            onDeleteFood={deleteFoodAndRefresh}
             onSignOut={handleSignOut}
             onSubViewChange={setSettingsSubView}
           />
@@ -1236,7 +1235,7 @@ export default function App() {
           onClose={closeSheet}
           onCreateIntake={handleCreateIntake}
           onCreateFood={handleCreateFoodAndClassify}
-          onCreateEstimateFood={handleCreateEstimateFood}
+          onCreateEstimateFood={handleCreateFoodAndClassify}
           onUpdateFood={handleUpdateFood}
         />
       )}

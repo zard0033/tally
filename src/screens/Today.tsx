@@ -12,7 +12,7 @@ import { useCountUp } from '@/components/useCountUp'
 import { Skel, SkelBlock } from '@/components/Skeleton'
 import { useSkyEdge } from '@/components/useSkyEdge'
 import { DeleteIcon } from '@/components/DeleteIcon'
-import { iconStack, leadCategory } from '@/lib/categories'
+import { iconStack, leadCategory, rowCategory } from '@/lib/categories'
 import { isPlannable, localDate, weekdayDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { DUR, EASE, sec, SETTLE_SPRING } from '@/lib/durations'
@@ -70,9 +70,9 @@ export default function Today(props: TodayProps) {
     onSetSkip,
   } = props
 
-  /* 份量微調的基準：食品庫現在那一筆（spec「份量微調」：之後再改用現在的數字重算）。封存或刪掉的查不到就不出微調。 */
+  /* 份量微調的基準：食品庫現在那一筆（spec「份量微調」：之後再改用現在的數字重算）。不指食物的紀錄、食物刪了的查不到就不出微調。 */
   const modBaseOf = (r: IntakeRow): { target: ModTarget; base: Macros } | null => {
-    const f = foodById(r.food_id)
+    const f = r.food_id === null ? undefined : foodById(r.food_id)
     if (!f) return null
     return { target: { name: f.name, category: f.category }, base: { kcal: num(f.kcal), protein: num(f.protein), fat: num(f.fat), carb: num(f.carb) } }
   }
@@ -725,7 +725,7 @@ function MealNode({
           <>
             <button className="node-head" type="button" onClick={() => h.onOpenSheet(meal.key)}>
               <span className="node-name">{meal.label}</span>
-              <CategoryStack categories={iconStack(items.map((r) => r.foods?.category))} />
+              <CategoryStack categories={iconStack(items.map(rowCategory))} />
               <span className="node-kcal">{kcal}</span>
             </button>
             <ul className="items">
@@ -738,8 +738,10 @@ function MealNode({
                   /* intake 自己的品名快照優先於 foods 的：改過名的那筆從此與食品庫脫鉤，
                      食品庫日後改品名不回頭改寫它（與 kcal/protein/fat/carb 同一套語意）。 */
                   const baseName = r.name ?? r.foods?.name ?? '（食物已刪除）'
-                  // 份量微調接在品名後（中杯・微糖）；判斷適用與否看食品庫那一筆的品名與類型
-                  const suffix = r.foods ? suffixOf(r.mods, { name: r.foods.name, category: r.foods.category }) : ''
+                  // 份量微調接在品名後（中杯・微糖）；判斷適用與否看食品庫那一筆的品名與類型，不指食物的看紀錄自己的（段 2 乙）
+                  const suffix = r.foods
+                    ? suffixOf(r.mods, { name: r.foods.name, category: r.foods.category })
+                    : r.name ? suffixOf(r.mods, { name: r.name, category: r.category }) : ''
                   return (
                     <motion.li
                       className="item"
