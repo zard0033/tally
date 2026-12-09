@@ -22,3 +22,4 @@ v2.186 把類型 13 → 16（其他正餐改其他、滷味／鹽水雞併小吃
 
 另：清單裡已沒有斜線，`listedCategory`／`toCategory`／估一筆解析的半形斜線轉換一併拿掉。
 
+4. **`supabase db query --yes` 吃整段多語句（begin…commit）會回 `rows: []` 卻一筆都沒改**。搬資料一句一次、每句 `returning id` 數筆數，跑完再唯讀回讀（v2.186 第一次就是這樣落空，回讀才發現）。

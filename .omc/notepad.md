@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.186 類型改 16 類（餐點 11 格含「其他」、水餃鍋貼拆出、滷味鹽水雞併小吃、炸物歸速食）＋食品庫「其他」篩選：程式改完、review／smoke 跑完待 push。部署順序：push→CI 綠部署→`supabase functions deploy read-label`→跑 D:\Temp\tally-cat\migrate-v2.186.sql（20 筆 foods＋6 筆 intake，使用者已核可，備份 D:\Temp\tally-backup\categories-before-v2.186-2026-12-09.json）。下一件：決定吃什麼（方向 C、記一筆樣張 A），「其他」格要能直接改類別；store kind 對格子的對照屆時定。暫存檔清單待使用者確認再刪。
+v2.186 已部署（16893bb，CI 48296748644 八份全綠）、read-label 已重新部署、手機確認 v2.186；線上搬資料完成：foods 20＋intake 6 筆照清單，舊值「其他正餐／滷味／鹽水雞」殘留 0（備份 D:\Temp\tally-backup\categories-before-v2.186-2026-12-09.json）。下一件：決定吃什麼（方向 C、記一筆樣張 A），「其他」格要能直接改類別；store kind 對格子的對照屆時定。暫存檔清單待使用者確認再刪。真機：看新圖示（熱炒燒烤＝烤雞腿）順不順。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
