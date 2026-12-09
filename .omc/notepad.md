@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.185 段 2 乙 App 已寫好、review 過、本機 smoke＋241 條過，待 push→CI 全量。線上 schema 乙已套（2026-12-09，備份/還原/搬資料 SQL 在 .omc/research/，gitignored）。接下來：CI 綠→使用者確認手機換版→跑 stage2b-migrate.sql→核對→確認 src 無 archived→刪 foods.archived 欄→對線上實跑查詢。CI 全量待確認。食品庫數字 9 筆＋小火鍋已改。待決：記一筆／幫我想分開設計的樣張（兩組各 2-3 方向）；暫存檔清單（含 scratch/tally-oldver worktree）全完成後列給使用者確認再刪。
+v2.185 段 2 乙全部收尾（2026-12-09）：CI 全綠已部署、資料已搬、foods.archived 欄已刪、讀取查詢對線上跑過全 200。下一件：「決定吃什麼」＝方向 C（先挑類別再挑店）、入口底部兩顆、餐前變「晚餐吃什麼」淡藍底，時段窗 6:00–9:30／10:30–13:00／16:30–20:00 使用者同意。待他定類別分法（我建議沿用食物類型、麵食拆出水餃鍋貼）。樣張 _design-sample/decide-meal.html、log-find-v3.html 未 commit。暫存檔清單（含 scratch/tally-oldver worktree）全完成後列給使用者確認再刪。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
@@ -191,3 +191,6 @@ v2.185 段 2 乙 App 已寫好、review 過、本機 smoke＋241 條過，待 pu
 [追加 2026-12-07] 找動作難找（使用者選：清單太長、分不出哪個是我那台；菜單用途＝輪流、機台被佔替代、練特定部位，一週兩次）。實帳：他計畫的叫法（腿推機、胸推機、腿後彎機、羅馬椅、腿伸機、夾胸機、肩飛鳥機）跟動作庫名字多對不上。訓練中已有「替換」，所以機台被佔＝替換 picker 要好找（練過的、同部位的排前面、認得出是哪台），待出樣張。另：健身房腿推舉（45° 滑台＋水平坐姿）、坐姿划船（滑輪＋器械）各兩台，紀錄混在同一動作，重量建議會拿 A 台建議 B 台——要不要拆成兩個動作待問。
 [結案 2026-12-07] 使用者貼 openGym（github.com/DuarteSantos8/openGym，AGPL-3.0、25.8k 星，iPhone/Watch/Android，離線、繁中、輪替 A/B、每動作備用動作、雙重進階、肌群圖、多健身房與配重片刻度、寫入 Apple 健康）問「整體架構是不是都比我們的運動好」。查證：動作圖同是 Gym visual（它 NOTICE 明禁外部重用）；程式與動作說明 AGPL 不能搬；人形肌群圖來源 MuscleMap（melihcolpan，MIT，36 肌群含側肩、髖屈肌，男女正反面）可用。我建議試用兩週、Tally 訓練暫停新功能；使用者選「我說明」，等他說。暫停中：起始重量實作、找動作 C（使用者已選 C）、Q 版 v2（使用者：滑輪下拉動作錯，待修）。
 [決定 2026-12-07] 訓練改在 openGym 記，Tally 移除整個訓練模組（v2.182，使用者選「直接移除」而非凍結或改成讀 openGym 資料——後者要自架 openGym 伺服器才有 API）。上面 11-23～12-07 的訓練項（課表、找動作、Q 版、起始重量、RPE、動作庫）全部作廢，回推的「開始訓練後 28 天不用」也拿掉；舊程式在 1af7cc2。DB 六張表留著，drop 另問。openGym 匯入：Settings → Data & backup →「Import from another app」（不是 Import backup，那個只收 .json/.zip）。
+### 2026-12-09 09:11
+[決定 2026-12-09] 決定吃什麼＝方向 C：先挑類別再挑店（他的想法順序：飯／麵／水餃→哪家店）。入口＝今日頁底部兩顆（吃什麼＋記一筆），餐前時段變「X 餐吃什麼」淡藍底（只改外觀不自動跳）。B 量尺是第三層思考，之後再說。待決：餐前時段窗（假設 6:00–9:30／10:30–13:00／16:30–20:00，無依據）；他說的類別含「水餃」，現有 13 店類沒有（stores.kind 是自由字串可加）；記一筆 A/B/C 樣張（log-find-v3）還沒選。
+

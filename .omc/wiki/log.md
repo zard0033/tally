@@ -260,3 +260,7 @@
 - **Pages:** lesson-delete-invalidates-caches-id-2026-12-09.md
 - **Summary:** Created new page "lesson-delete-invalidates-caches 刪資料要連持有該 id 的快取一起失效（2026-12-09）"
 
+## [2026-12-09T09:15:39.354Z] ingest
+- **Pages:** lesson-schema-change-live-check-schema-e2e-app-select-2026-12-09.md
+- **Summary:** Created new page "lesson-schema-change-live-check 改 schema 後 e2e 驗不到，要把 app 的 select 對線上實跑（2026-12-09）"
+

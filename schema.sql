@@ -10,11 +10,8 @@ create table foods (
   fat        numeric(6,2) not null,
   carb       numeric(6,2) not null,
   vendor     text,
-  -- archived：**待刪**。2026-07-31 起當 soft delete 用（food_id 當時是 on delete restrict，真刪會擋住歷史）；
-  -- 段 2 乙（v2.185，spec「食品庫地基重做」）拿掉封存：食物改成真刪，刪前由 trigger 把品名、類型、店家抄進紀錄（見 intake 下方）。
-  -- 新前端不查也不篩這欄；舊版還在讀，等手機換到新版、src/ 除註解外沒有 archived 引用，才
-  --   alter table foods drop column archived;
-  archived   boolean not null default false,
+  -- 沒有封存欄：段 2 乙（v2.185，spec「食品庫地基重做」）起食物是真刪，刪前由 trigger 把品名、類型、店家抄進紀錄（見 intake 下方）。
+  -- 舊的 archived 欄已在 2026-12-09 刪除（當時 0 筆封存）；要還原只能 add column archived boolean not null default false，資料全是 false。
   -- 類型（2026-11-10，spec.md C 節「第三版」）：由 read-label 的分類模式在背景補上，值只會是
   -- src/lib/categories.ts 那張固定清單裡的字。null＝還沒分類（失敗或離線就留著，下次開 app 再補）。
   -- 不加 check 約束：清單之後可能增減，前端讀到清單外的值一律當「其他正餐」。

@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 63 pages | Last updated: 2026-12-09T06:15:34.916Z
+> 64 pages | Last updated: 2026-12-09T09:15:39.606Z
 
 ## debugging
 
@@ -46,6 +46,7 @@
 - [lesson-rethink-from-user 從使用者怎麼想重做四個畫面的五條通則（2026-11-24）](lesson-rethink-from-user-2026-11-24.md) — # lesson-rethink-from-user 從使用者怎麼想重做四個畫面的五條通則（2026-11-24，v2.162–v2.165）
 - [lesson-rpe-and-ddl RPE 與 DDL 的三條通則（2026-10-21）](lesson-rpe-and-ddl-rpe-ddl-2026-10-21.md) — # lesson-rpe-and-ddl RPE 與 DDL 的三條通則（2026-10-21）
 - [lesson-rpe-expansion RPE 擴大用途與 push 前 review 的五條通則（2026-10-28）](lesson-rpe-expansion-rpe-push-review-2026-10-28.md) — # lesson-rpe-expansion RPE 擴大用途與 push 前 review 的五條通則（2026-10-28）
+- [lesson-schema-change-live-check 改 schema 後 e2e 驗不到，要把 app 的 select 對線上實跑（2026-12-09）](lesson-schema-change-live-check-schema-e2e-app-select-2026-12-09.md) — # lesson-schema-change-live-check 改 schema 後 e2e 驗不到，要把 app 的 select 對線上實跑（20...
 - [lesson-spring-sheet 自製 spring sheet 的三條通則（2026-10-16）](lesson-spring-sheet-spring-sheet-2026-10-16.md) — # lesson-spring-sheet 自製 spring sheet 的三條通則（2026-10-16）
 - [lesson-state-text-to-visual 狀態文字換成插圖／骨架的兩條通則（2026-11-14）](lesson-state-text-to-visual-2026-11-14.md) — # lesson-state-text-to-visual 狀態文字換成插圖／骨架的兩條通則（2026-11-14）
 - [lesson-sync-sheet-review 同步 sheet 的三條通則（2026-10-15）](lesson-sync-sheet-review-sheet-2026-10-15.md) — # lesson-sync-sheet-review 同步 sheet 的三條通則（2026-10-15）

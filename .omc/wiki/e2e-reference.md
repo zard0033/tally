@@ -218,3 +218,4 @@ schemaVersion: 1
 2026-12-09 v2.183＋v2.184 CI（`2754a46`，run 48215995613）：**8 份 472 過、0 flaky、burn-in 過、已部署**。
 
 2026-12-09 v2.185 段 2 乙 App（本機，push 前）：`--list` 476 條 22 檔。vitest 34 檔 913、build、lint 過。`e2e:affected` 判 FULL（stub.ts、App.tsx、api.ts）→ smoke 33 過，加跑 food-library／log-sheet／meal-suggest／portion-mods／help-pick／week-card／estimate／meal-vendor／inline-edit 共 241 過。新增 e2e：刪食物後回看資料重撈（mutation 驗過）、刪除 5 秒復原／超時送／切走／離開頁／連刪／送失敗、food_id 空的紀錄今日頁顯示、只記熱量與半份不建食物。
+2026-12-09 v2.185 CI（abd21b7，run 48243269414）：pw、build、burn-in、e2e 8 份全 success，deploy success；flaky 數沒查。
