@@ -375,3 +375,7 @@ export async function recordText(page: Page, selector: string, key: string): Pro
   )
   return () => page.evaluate((key) => (window as unknown as Record<string, string[]>)[key], key)
 }
+
+/** 份數（v2.190）：常用值點膠囊；0.7 這類、或要打字與按 − ＋ 的先開「其他」。 */
+export const pickQty = (scope: Locator, label: string) => scope.locator('.qty-chips').getByRole('button', { name: label, exact: true }).click()
+export const openStepper = (scope: Locator) => pickQty(scope, '其他')

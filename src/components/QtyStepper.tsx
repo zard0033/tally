@@ -10,6 +10,7 @@ export default function QtyStepper({
   onInput,
   onBlur,
   disabled = false,
+  step = 1,
 }: {
   qty: number
   draft: string
@@ -20,13 +21,15 @@ export default function QtyStepper({
   onBlur: (raw: string) => void
   /** 整組鎖住（記一筆已經存好食品庫、等重試的那一列）：兩顆鈕停用、數字唯讀 */
   disabled?: boolean
+  /** − ＋ 一下多少（減到不能再減的地方跟著它） */
+  step?: number
 }) {
   return (
     <div className="qty-stepper">
       <button
         className="qty-btn"
         type="button"
-        disabled={disabled || qty <= 1}
+        disabled={disabled || qty <= step}
         aria-label={name ? `減少 ${name} 的份量` : '減少份量'}
         onClick={() => onStep(-1)}
       >

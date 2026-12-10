@@ -221,3 +221,5 @@ schemaVersion: 1
 2026-12-09 v2.185 段 2 乙 App（本機，push 前）：`--list` 476 條 22 檔。vitest 34 檔 913、build、lint 過。`e2e:affected` 判 FULL（stub.ts、App.tsx、api.ts）→ smoke 33 過，加跑 food-library／log-sheet／meal-suggest／portion-mods／help-pick／week-card／estimate／meal-vendor／inline-edit 共 241 過。新增 e2e：刪食物後回看資料重撈（mutation 驗過）、刪除 5 秒復原／超時送／切走／離開頁／連刪／送失敗、food_id 空的紀錄今日頁顯示、只記熱量與半份不建食物。
 2026-12-09 v2.185 CI（abd21b7，run 48243269414）：pw、build、burn-in、e2e 8 份全 success，deploy success；flaky 數沒查。
 2026-12-09 v2.187 決定吃什麼（56d9be5，run 48317566039）：pw、build、burn-in、e2e 8 份全 success，deploy success；1 flaky＝shard 2 `food-library:306`「sheet 的底緣吃 --kb」差 1px，重試過（記進偶發紅表）。本機 push 前：vitest 914、smoke 33、decide-meal＋interaction＋log-sheet＋meal-suggest＋food-library 228 過＋1 條焦點斷言紅、修後 decide-meal 15 過。
+
+2026-12-10 v2.189 吃什麼搜尋＋v2.190 份數膠囊（本機，push 前）：`--list` 482 條 23 檔。vitest 37 檔 930、build、lint 過。`e2e:affected` 判 FULL（app.css）→ smoke 34 過；份數控件換掉紅 28 條（測試改走膠囊或「其他」，步進器步幅 1→0.1），改完相關 11 檔 179 過 1 紅（填色那條，補開「其他」後過），review 修完 decide-meal／inline-edit／portion-mods／log-sheet 94＋smoke 34 過。

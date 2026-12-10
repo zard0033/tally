@@ -6,12 +6,13 @@ import CategoryIcon from '@/components/CategoryIcon'
 import CategoryPick from '@/components/CategoryPick'
 import { SheetGrabZone } from '@/components/SpringSheet'
 import { FALLBACK_CATEGORY, MEAL_TYPE_CATEGORIES, categoryOf, type FoodCategory } from '@/lib/categories'
-import { comboKind, kindTiles, leadFood, shopGroups, type DecideRow } from '@/lib/decideMeal'
+import { comboKind, kindTiles, leadFood, shopGroups, type DecideRow, type ShopGroup } from '@/lib/decideMeal'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { comboLabel, type Combo } from '@/lib/helpPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
 
-export type DecidePage = { step: 'kinds' } | { step: 'list'; kind: FoodCategory | null }
+/** q＝搜尋框裡的字；find＝拿來找的字（注音組字中不跟著變）。 */
+export type DecidePage = { step: 'kinds'; q?: string; find?: string } | { step: 'list'; kind: FoodCategory | null }
 
 /** 一類吃過、卻一組都推不出來的原因：格子上的小字，點進去空狀態的標題與一句說明。 */
 export interface OffWhy {
@@ -42,6 +43,8 @@ interface Props {
   loadText: string | null
   page: DecidePage
   onPage: (p: DecidePage) => void
+  /** 搜尋框有字時的結果（searchCombos）；框空著是 null。 */
+  results: { eaten: readonly Combo[]; rest: readonly Combo[] } | null
   /** 一類吃過、卻一組都推不出來的原因；推得出來或那一類根本沒吃過是 null。 */
   offWhy: (kind: FoodCategory) => OffWhy | null
   onPick: (c: Combo) => void
@@ -61,8 +64,10 @@ const PLUS = (
 )
 
 export default function DecideMeal(props: Props) {
-  const { close, meal, meals, onMeal, room, proteinLeft, proteinNeed, past, usable, viewDate, loadText, page, onPage, offWhy, onPick, onLog, onBack, onSetCategory } = props
+  const { close, meal, meals, onMeal, room, proteinLeft, proteinNeed, past, usable, viewDate, loadText, page, onPage, results, offWhy, onPick, onLog, onBack, onSetCategory } = props
   const ml = mealLabel(meal)
+  const composingRef = useRef(false)
+  const searchRef = useRef<HTMLInputElement | null>(null)
   /** 「其他」那一格改類型：存檔中先畫成選的那個；失敗那一列底下一行字。 */
   const [catBusy, setCatBusy] = useState<{ id: number; category: FoodCategory } | null>(null)
   const [catErr, setCatErr] = useState<{ id: number; msg: string } | null>(null)
@@ -121,7 +126,81 @@ export default function DecideMeal(props: Props) {
     </button>
   )
 
+  const kind = page.step === 'list' ? page.kind : null
+  const groups = loadText ? [] : shopGroups(usable, kind, room, proteinNeed, viewDate)
+  const other = kind === FALLBACK_CATEGORY
+  const row = (x: DecideRow) => {
+    const c = x.combo
+    const label = comboLabel(c)
+    const kc = Math.round(c.kcal)
+    const p = Math.round(c.protein)
+    const lead = leadFood(c)
+    const cat = catBusy?.id === lead.id ? catBusy.category : categoryOf(lead.category)
+    return (
+      <li key={c.key} className={other ? 'dm-item' : undefined} data-food={other ? lead.id : undefined}>
+        {/* 「其他」那一格：每列的類型圖示可以改（同食品庫那支），改的是代表那一樣；改完那組離開「其他」 */}
+        {other && <CategoryPick category={cat} name={lead.name} disabled={catBusy?.id === lead.id} onPick={(v) => void setCategory(lead.id, v)} />}
+        <button
+          className="dm-row"
+          type="button"
+          aria-label={`${label}，${kc} 卡，${x.over > 0 ? `超 ${x.over} 卡` : `吃完剩 ${x.rem} 卡`}，蛋白質 ${p} 克，選這個`}
+          onClick={() => onPick(c)}
+        >
+          <span className="dm-tx">
+            <span className="dm-nm">{label}</span>
+            {/* 搜尋到沒吃過的（count 0）不寫：分段標題已經說了 */}
+            {c.count > 0 && (
+              <span className="dm-vd">
+                吃過 {c.count} 次 · {x.daysAgo} 天前
+              </span>
+            )}
+            <span className="dm-ln">
+              {x.short === 0 ? <span className="ok">蛋白 {p} g 夠</span> : <span>蛋白 {p} g，差 {x.short} g</span>}
+              {x.over > 0 ? (
+                <span className="ov">超 {x.over} 卡</span>
+              ) : (
+                <span>
+                  吃完剩 <b>{x.rem}</b> 卡
+                </span>
+              )}
+            </span>
+          </span>
+          <span className="dm-kc">
+            <b>{kc}</b>卡
+          </span>
+          {PLUS}
+        </button>
+        {catErr?.id === lead.id && (
+          <p className="lib-cat-err sheet-error" role="alert">
+            類型沒有存到：{catErr.msg}
+          </p>
+        )}
+      </li>
+    )
+  }
+
+  const shopBlock = (g: ShopGroup, withKind: boolean) => {
+    const name = g.shop ?? '沒寫店家'
+    const first = comboKind(g.rows[0].combo)
+    return (
+      <section className="dm-shop" aria-label={name} key={name}>
+        <div className="dm-shop-h">
+          <CategoryIcon category={first} size={24} decorative />
+          <b>{name}</b>
+          <small>
+            {withKind ? `${first} · ` : ''}
+            {g.rows.length} 種
+          </small>
+        </div>
+        <ul className="dm-list">{g.rows.map(row)}</ul>
+      </section>
+    )
+  }
+  const found = (cs: readonly Combo[]) => shopGroups(cs, null, room, proteinNeed, viewDate).map((g) => shopBlock(g, true))
+
   if (page.step === 'kinds') {
+    const q = page.q ?? ''
+    const setQ = (v: string) => onPage({ step: 'kinds', q: v, find: composingRef.current ? page.find : v })
     const tiles = loadText ? [] : kindTiles(past, usable, viewDate)
     const seen = new Set(tiles.map((t) => t.kind))
     const rest = MEAL_TYPE_CATEGORIES.filter((k) => !seen.has(k))
@@ -148,12 +227,63 @@ export default function DecideMeal(props: Props) {
           </div>
           {close}
         </SheetGrabZone>
+        {!loadText && (
+          <div className="search-wrap dm-search">
+            <div className="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="6" />
+                <path d="M20 20l-4-4" />
+              </svg>
+              <input
+                ref={searchRef}
+                type="text"
+                placeholder="找吃過的：打店名或品名"
+                aria-label="找想吃的"
+                enterKeyHint="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onCompositionStart={() => (composingRef.current = true)}
+                onCompositionEnd={(e) => {
+                  composingRef.current = false
+                  setQ(e.currentTarget.value)
+                }}
+                // 組字中被換頁拆掉可能收不到 compositionend：離開框就歸零，不然之後打字永遠不找
+                onBlur={() => (composingRef.current = false)}
+              />
+              {q && (
+                <button className="search-clear" type="button" aria-label="清掉搜尋的字" onClick={() => {
+                  composingRef.current = false
+                  onPage({ step: 'kinds' })
+                  searchRef.current?.focus({ preventScroll: true })
+                }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 7l10 10M17 7L7 17" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <p className="dm-line">
           {roomText} · 蛋白質差 <b className="num">{Math.max(0, proteinLeft)}</b> g
         </p>
         <div className="food-scroll" key="decide-kinds">
           {loadText ? (
             <p className="find-empty">{loadText}</p>
+          ) : results ? (
+            results.eaten.length + results.rest.length === 0 ? (
+              <p className="find-empty">沒有「{page.find?.trim()}」</p>
+            ) : (
+              <>
+                {found(results.eaten)}
+                {results.rest.length > 0 && (
+                  <section aria-label="食品庫裡其他的">
+                    <h3 className="sect-lb">食品庫裡其他的</h3>
+                    {found(results.rest)}
+                  </section>
+                )}
+              </>
+            )
           ) : tiles.length === 0 ? (
             emptyBox(`${ml}還沒有吃過的整餐`, '先去記幾餐，之後這裡就有得挑。', logBtn)
           ) : (
@@ -185,7 +315,7 @@ export default function DecideMeal(props: Props) {
             </>
           )}
         </div>
-        {!loadText && usable.length > 0 && (
+        {!loadText && !results && usable.length > 0 && (
           <div className="dm-foot">
             <button className="pick-bar-btn" type="button" onClick={() => onPage({ step: 'list', kind: null })}>
               不挑，看全部 {usable.length} 個
@@ -196,76 +326,9 @@ export default function DecideMeal(props: Props) {
     )
   }
 
-  const kind = page.kind
-  const groups = loadText ? [] : shopGroups(usable, kind, room, proteinNeed, viewDate)
-  const other = kind === FALLBACK_CATEGORY
-  const row = (x: DecideRow) => {
-    const c = x.combo
-    const label = comboLabel(c)
-    const kc = Math.round(c.kcal)
-    const p = Math.round(c.protein)
-    const lead = leadFood(c)
-    const cat = catBusy?.id === lead.id ? catBusy.category : categoryOf(lead.category)
-    return (
-      <li key={c.key} className={other ? 'dm-item' : undefined} data-food={other ? lead.id : undefined}>
-        {/* 「其他」那一格：每列的類型圖示可以改（同食品庫那支），改的是代表那一樣；改完那組離開「其他」 */}
-        {other && <CategoryPick category={cat} name={lead.name} disabled={catBusy?.id === lead.id} onPick={(v) => void setCategory(lead.id, v)} />}
-        <button
-          className="dm-row"
-          type="button"
-          aria-label={`${label}，${kc} 卡，${x.over > 0 ? `超 ${x.over} 卡` : `吃完剩 ${x.rem} 卡`}，蛋白質 ${p} 克，選這個`}
-          onClick={() => onPick(c)}
-        >
-          <span className="dm-tx">
-            <span className="dm-nm">{label}</span>
-            <span className="dm-vd">
-              吃過 {c.count} 次 · {x.daysAgo} 天前
-            </span>
-            <span className="dm-ln">
-              {x.short === 0 ? <span className="ok">蛋白 {p} g 夠</span> : <span>蛋白 {p} g，差 {x.short} g</span>}
-              {x.over > 0 ? (
-                <span className="ov">超 {x.over} 卡</span>
-              ) : (
-                <span>
-                  吃完剩 <b>{x.rem}</b> 卡
-                </span>
-              )}
-            </span>
-          </span>
-          <span className="dm-kc">
-            <b>{kc}</b>卡
-          </span>
-          {PLUS}
-        </button>
-        {catErr?.id === lead.id && (
-          <p className="lib-cat-err sheet-error" role="alert">
-            類型沒有存到：{catErr.msg}
-          </p>
-        )}
-      </li>
-    )
-  }
-
   let body: ReactNode
   if (loadText) body = <p className="find-empty">{loadText}</p>
-  else if (groups.length > 0)
-    body = groups.map((g) => {
-      const name = g.shop ?? '沒寫店家'
-      const first = comboKind(g.rows[0].combo)
-      return (
-        <section className="dm-shop" aria-label={name} key={name}>
-          <div className="dm-shop-h">
-            <CategoryIcon category={first} size={24} decorative />
-            <b>{name}</b>
-            <small>
-              {kind === null ? `${first} · ` : ''}
-              {g.rows.length} 種
-            </small>
-          </div>
-          <ul className="dm-list">{g.rows.map(row)}</ul>
-        </section>
-      )
-    })
+  else if (groups.length > 0) body = groups.map((g) => shopBlock(g, kind === null))
   else if (kind === null) body = emptyBox(`${ml}還沒有吃過的整餐`, '先去記幾餐，之後這裡就有得挑。', logBtn)
   else {
     const why = offWhy(kind)

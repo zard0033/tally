@@ -17,9 +17,7 @@
    詳細對照與裁決記在委派回報，不重複寫在這裡）。 */
 import { test, expect, type Page } from '@playwright/test'
 import { mkdir, rm } from 'node:fs/promises'
-import {
-  check, closeFirstRow, deleteViaTap, grabPoint, leg, must, mustText, numFrom, openApp, prevDay, resultNames, slowDrag,
-} from './harness'
+import { check, closeFirstRow, deleteViaTap, grabPoint, leg, must, mustText, numFrom, openApp, prevDay, resultNames, slowDrag, openStepper } from './harness'
 
 const SHOTS_DIR = 'e2e/shots'
 
@@ -173,22 +171,22 @@ test('Tally UI 回歸', async ({ page }) => {
     check((await page.locator('.meal-rows > li').count()) === 1, '選的那一樣沒出現在「這一餐」')
   })
 
-  await step('加減鈕 — 減到 1 停用、確認列跟著動', async () => {
+  await step('份數「其他」— 減到 0.1 停用、框跟著動', async () => {
     // v2.167：份量在「這一餐」那一列點開裡
     await page.locator('.meal-rows .mr-head').first().click()
-    // 份量步進器在「1 份」那顆字裡（記一筆展開改一句話，樣張 ai-row.html 乙）
+    // 份數在「1 份」那顆字裡（記一筆展開改一句話，樣張 ai-row.html 乙）；框與 − ＋ 收在「其他」（v2.190）
     await page.locator('.meal-rows .mt-tok[aria-label^="份量："]').first().click()
+    await openStepper(page.locator('.meal-rows'))
     const minus = page.locator('.qty-btn').nth(0)
     const plus = page.locator('.qty-btn').nth(1)
-    check(await minus.isDisabled(), '份量 1 時減號應停用（不留「按了沒事」的死路）')
+    const input = page.locator('.qty-value')
+    await input.fill('0.1')
+    await input.blur()
+    check(await minus.isDisabled(), '份量 0.1 時減號應停用（不留「按了沒事」的死路）')
     await plus.click()
     await page.waitForTimeout(120)
-    check(!(await minus.isDisabled()), '份量加到 2 後減號仍停用')
-    const input = page.locator('.qty-value')
-    check((await input.inputValue()) === '2', `份量：預期 2，實際 ${await input.inputValue()}`)
-    await minus.click()
-    await page.waitForTimeout(120)
-    check(await minus.isDisabled(), '減回 1 後減號沒有重新停用')
+    check(!(await minus.isDisabled()), '份量加到 0.2 後減號仍停用')
+    check((await input.inputValue()) === '0.2', `份量：預期 0.2，實際 ${await input.inputValue()}`)
   })
 
   await step('填份量後直接按加入 — 失焦重繪咬 click 的坑', async () => {
@@ -235,8 +233,8 @@ test('Tally UI 回歸', async ({ page }) => {
     await settle(page, 300)
     check((await a.evaluate((el) => el.classList.contains('is-edit'))), '點第一列後沒有 .is-edit，編輯區沒展開')
     check(
-      (await a.locator('.item-editor .qty-stepper').count()) === 1,
-      '編輯區展開了卻沒有份量 stepper',
+      (await a.locator('.item-editor .qty-chips').count()) === 1,
+      '編輯區展開了卻沒有份數膠囊',
     )
     // 餐別收在「改餐別、營養」裡（v2.162），預設收著
     check((await a.locator('.item-editor .seg button').count()) === 0, '餐別分段控制器應該預設收在「改餐別、營養」裡')

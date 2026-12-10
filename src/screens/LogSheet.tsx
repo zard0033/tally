@@ -3,7 +3,7 @@
    框空著＝{餐別}常吃（第一列整組「上次{餐別}」）；框裡有字＝搜尋結果（一張清單，最下面永遠有「用 AI 估」）→ 底部確認列。
    另兩個 view：食品庫頁（LogLibrary）、新增食物表單。整張只有兩種列：這一餐的列（MealSection）與找東西的列（FindRow）。
    計算全在 src/lib（logFind、logMeal、estimate、portionMods），這裡只接線。 */
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type CompositionEvent } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type CompositionEvent } from 'react'
 import FoodFormFields from '@/components/FoodFormFields'
 import ModTokens from '@/components/ModTokens'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
@@ -62,7 +62,7 @@ import {
   type RecordRow,
 } from '@/lib/logMeal'
 import type { FoodCategory } from '@/lib/categories'
-import { comboKind, eatenAtMeal } from '@/lib/decideMeal'
+import { allMealCombos, comboKind, eatenAtMeal, searchCombos } from '@/lib/decideMeal'
 import { bestNeed, daysBetween, helpCandidates, mealCombos, otherMealAnchors, type Combo, type MealAnchor } from '@/lib/helpPick'
 import { effectivePick, LAST_COMBO, OFTEN_COMBO, oftenCombo, preselect, vendorKeys } from '@/lib/logPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
@@ -266,22 +266,18 @@ export default function LogSheet(props: LogSheetProps) {
   }
 
   /* 份數：這一餐的列與頂端卡共用 */
-  const qtyStepped = <T extends { qty: number; qtyDraft: string }>(i: T, dir: 1 | -1): T => {
-    const qty = normalizeQty(i.qty + dir)
-    return { ...i, qty, qtyDraft: String(qty) }
-  }
   /* 打字途中不正規化（"1." 被改成 1 游標會跳走），能解析成正數就先更新小計；正規化留到 blur */
   const qtyTyped = <T extends { qty: number; qtyDraft: string }>(i: T, raw: string): T => {
     const n = parseTypedQty(raw)
     return n === null ? { ...i, qtyDraft: raw } : { ...i, qty: n, qtyDraft: raw }
   }
-  const qtySettled = <T extends { qty: number; qtyDraft: string }>(i: T, raw: string): T => {
+  /* 點膠囊、− ＋、離開欄位：都是定案的值 */
+  const qtySettled = <T extends { qty: number; qtyDraft: string }>(i: T, raw: string | number): T => {
     const qty = normalizeQty(raw)
     return { ...i, qty, qtyDraft: String(qty) }
   }
-  const stepQty = (id: string, dir: 1 | -1) => patchItem(id, (i) => (i.kind === 'est' ? i : qtyStepped(i, dir)))
   const typeQty = (id: string, raw: string) => patchItem(id, (i) => (i.kind === 'est' ? i : qtyTyped(i, raw)))
-  const settleQty = (id: string, raw: string) => patchItem(id, (i) => (i.kind === 'est' ? i : qtySettled(i, raw)))
+  const settleQty = (id: string, raw: string | number) => patchItem(id, (i) => (i.kind === 'est' ? i : qtySettled(i, raw)))
   function setMods(id: string, mods: string[]) {
     patchItem(id, (i) => {
       if (i.kind !== 'lib') return i
@@ -628,8 +624,8 @@ export default function LogSheet(props: LogSheetProps) {
   const bq = useMemo(() => parseBox(deferredQuery, stores, notStore, kinds), [deferredQuery, stores, notStore, kinds])
   /** 舊紀錄自己的品名（以前代替記的「油雞腿飯」）：搜尋時當那筆食物的叫法（v2.179） */
   const oldNames = useMemo(() => recordNames(hist, (id) => libById.get(id)), [hist, libById])
-  const found = useMemo(() => {
-    if (!bq) return null
+  /** 框的解讀 → 對到的食物（記一筆的框與吃什麼的搜尋框同一套） */
+  const hitsFor = useCallback((bq: BoxQuery) => {
     /* 找的時候不看結尾的份量字（「麵線糊半碗」找麵線糊，v2.177）；送去 AI 估的照原字。
        打的剛好是某筆食物的全名（食品庫有「白飯一碗」）就照原字找，它才會排第一（review）。
        條件字也不看（「去皮雞腿便當」找雞腿便當，勾了直接選好去皮；使用者 2026-12-04） */
@@ -643,11 +639,13 @@ export default function LogSheet(props: LogSheetProps) {
        （屬於那家、有那家的「店家 品名」別名、在那家記過的） */
     const storeIds = bq.store ? storeFoodIds(hist, bq.store, (id) => libById.get(id)) : undefined
     /* 打店類：照字找＋那一類店家的食物（只打店類），或在那一類裡找（「燒臘 雞腿」）；店類不是店，不記店家、不出「在 X 買」 */
-    const hits =
-      bq.kind && storeRows
-        ? searchKind(sortedFoods, findText, kindFoodIds(bq.kind, storesOf, storeRows), { names: oldNames, kindOnly: !!bq.kindOnly })
-        : searchFoods(sortedFoods, findText, { names: oldNames, store: bq.store, storeIds, storeOnly: bq.storeOnly })
-    return hits.map((h) => {
+    return bq.kind && storeRows
+      ? searchKind(sortedFoods, findText, kindFoodIds(bq.kind, storesOf, storeRows), { names: oldNames, kindOnly: !!bq.kindOnly })
+      : searchFoods(sortedFoods, findText, { names: oldNames, store: bq.store, storeIds, storeOnly: bq.storeOnly })
+  }, [hist, libById, sortedFoods, oldNames, storeRows, storesOf])
+  const found = useMemo(() => {
+    if (!bq) return null
+    return hitsFor(bq).map((h) => {
       // 勾了要記成什麼（叫法、店家、打的條件字）每一列算一次；也照上次的微調（v2.156「照上次」）：這一樣（含框裡的店家）最近一次的，沒有就看食物本身那一樣的。
       // 打了條件字的那一組照打的（同組只留後面的），打了「無糖」「大杯」的那一組不照上次，其餘照上次
       const it = foundItem(h.food, h, bq)
@@ -658,7 +656,7 @@ export default function LogSheet(props: LogSheetProps) {
       // 條件不再寫成列上小字（v2.188：列只放品名＋店家或熱量），選上頂端卡後看微調那一句
       return { h, item: { ...it, mods } }
     })
-  }, [bq, hist, libById, sortedFoods, last, oldNames, storeRows, storesOf])
+  }, [bq, hitsFor, last])
 
   /* 最剛好的兩個門檻：跟今日頁晚餐建議同一支（helpPick.bestNeed），兩邊的第一名才會是同一組 */
   const need = bestNeed(targets, eaten, cartTotals, weightKg)
@@ -686,6 +684,12 @@ export default function LogSheet(props: LogSheetProps) {
     const at = eatenAtMeal(pastCombos.filter((c) => comboKind(c) === kind), dayData.rows ?? [], meal)
     return at ? { tile: '今天吃過', title: `${kind}今天${mealLabel(at as MealKey)}吃過了`, desc: `那家先不推，${label}換別的。` } : null
   }
+  /* 吃什麼的搜尋：不分餐別的整餐＋食品庫裡其他對到的 */
+  // 只在吃什麼那一頁算：回記一筆後框裡的字留著（換一個要回結果），別讓記一筆每打一字都重搜
+  const decideFind = view === 'decide' && decidePage.step === 'kinds' ? (decidePage.find ?? '') : ''
+  const allCombos = useMemo(() => allMealCombos(hist, dayData.date, (id) => libById.get(id)), [hist, libById, dayData.date])
+  const decideQuery = parseBox(decideFind, stores, null, kinds)
+  const decideResults = decideQuery ? searchCombos(allCombos, hitsFor(decideQuery).map((h) => h.food), inMealFoods) : null
   const decideMeals = MEALS.filter((m) => !loggedMeals.has(m.key) || m.key === meal).map((m) => m.key)
   /** 記一筆頂端「從吃什麼挑的」：挑來的那幾列還有一列在這一餐才出。 */
   const fromDecide = decidePick.some((id) => items.some((i) => i.id === id))
@@ -817,7 +821,7 @@ export default function LogSheet(props: LogSheetProps) {
           disabled={busy}
           qtyDisabled={busy}
           onMods={(m) => editSel((i) => ({ ...i, mods: normalizeMods(m, selCand.food) }))}
-          onQtyStep={(dir) => editSel((i) => qtyStepped(i, dir))}
+          onQtySet={(n) => editSel((i) => qtySettled(i, n))}
           onQtyInput={(raw) => editSel((i) => qtyTyped(i, raw))}
           onQtyBlur={(raw) => editSel((i) => qtySettled(i, raw))}
         />
@@ -1154,7 +1158,7 @@ export default function LogSheet(props: LogSheetProps) {
               locked={busy}
               fixes={fixes}
               fixBusy={fixBusy}
-              onQtyStep={stepQty}
+              onQtySet={settleQty}
               onQtyInput={typeQty}
               onQtyBlur={settleQty}
               onMods={setMods}
@@ -1237,7 +1241,7 @@ export default function LogSheet(props: LogSheetProps) {
           meals={decideMeals}
           onMeal={(m) => {
             setMeal(m)
-            setDecidePage({ step: 'kinds' })
+            setDecidePage((p) => (p.step === 'kinds' ? p : { step: 'kinds' }))
           }}
           room={room}
           proteinLeft={Math.round(targets.protein - eaten.protein - cartTotals.protein)}
@@ -1248,6 +1252,7 @@ export default function LogSheet(props: LogSheetProps) {
           loadText={decideLoad}
           page={decidePage}
           onPage={setDecidePage}
+          results={decideResults}
           offWhy={offWhy}
           onPick={pickCombo}
           onLog={decideToLog}

@@ -4,7 +4,8 @@
    AI 的列：現在選的跟 AI 假設的一樣的那顆字帶小太陽點（「AI 估計」，圖例在呼叫端的底部那一行）。
    今日頁就地編輯照舊用 PortionMods，不用這個。狀態（選了什麼）留在呼叫端；這裡只記哪一排開著。 */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import QtyStepper from '@/components/QtyStepper'
+import QtyPicker from '@/components/QtyPicker'
+import { qtyChoices } from '@/lib/quantity'
 import { aiMarked, GROUP_DEFAULT, GROUP_LABEL, modTokens, optionsOf, pickInGroup, toggleMod, type ModTarget } from '@/lib/portionMods'
 
 interface ModTokensProps {
@@ -23,7 +24,7 @@ interface ModTokensProps {
   disabled: boolean
   qtyDisabled: boolean
   onMods: (mods: string[]) => void
-  onQtyStep: (dir: 1 | -1) => void
+  onQtySet: (qty: number) => void
   onQtyInput: (raw: string) => void
   onQtyBlur: (raw: string) => void
 }
@@ -35,14 +36,15 @@ export default function ModTokens(p: ModTokensProps) {
   const tokRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const panelRef = useRef<HTMLDivElement | null>(null)
   const tokens = p.showMods ? modTokens(p.mods, p.target) : []
+  const { unit } = qtyChoices(p.target.name)
   const panelId = (key: string) => `mt-${p.rowId}-${key}`
 
-  /* 打開一排時焦點移到那一排：選中的那格（沒有就第一格）；份數那排是數字框（減號在 1 份時停用）。
+  /* 打開一排時焦點移到那一排：選中的那格（沒有就第一格）；份數那排也是膠囊，不落在數字框（會跳鍵盤）。
      不然鍵盤與讀屏要一路 tab 過句子剩下的字才到得了選項 */
   useEffect(() => {
     if (open === null) return
     const panel = panelRef.current
-    const target = open === QTY ? panel?.querySelector('input') : (panel?.querySelector('[aria-pressed="true"]') ?? panel?.querySelector('button'))
+    const target = panel?.querySelector('[aria-pressed="true"]') ?? panel?.querySelector('button')
     if (target instanceof HTMLElement) target.focus({ preventScroll: true })
   }, [open])
 
@@ -105,7 +107,7 @@ export default function ModTokens(p: ModTokensProps) {
           return tok(t.group, t.label, aria, { ghost: t.ghost, dot, disabled: p.disabled })
         })}
         {/* 份數那顆跟步進器同一個停用條件（寫入中、已存好食品庫）：修正中照樣能改份數 */}
-        {tok(QTY, `${p.qty} 份`, `份量：${p.qty} 份`, { disabled: p.qtyDisabled })}
+        {tok(QTY, `${p.qty} ${unit}`, `份量：${p.qty} ${unit}`, { disabled: p.qtyDisabled })}
       </div>
       {openTok && (
         <div className="mt-opts" ref={panelRef} id={panelId(openTok.group)} role="group" aria-label={GROUP_LABEL[openTok.group]} onKeyDown={(e) => onEsc(e, openTok.group)}>
@@ -144,14 +146,16 @@ export default function ModTokens(p: ModTokensProps) {
       )}
       {open === QTY && (
         <div className="mt-opts" ref={panelRef} id={panelId(QTY)} role="group" aria-label="份量" onKeyDown={(e) => onEsc(e, QTY)}>
-          <QtyStepper
+          <QtyPicker
             qty={p.qty}
             draft={p.qtyDraft}
+            food={p.target.name}
             name={p.name}
             disabled={p.qtyDisabled}
-            onStep={(dir) => !p.qtyDisabled && p.onQtyStep(dir)}
+            onSet={(n) => !p.qtyDisabled && p.onQtySet(n)}
             onInput={(raw) => !p.qtyDisabled && p.onQtyInput(raw)}
             onBlur={(raw) => !p.qtyDisabled && p.onQtyBlur(raw)}
+            onPicked={() => close(QTY)}
           />
         </div>
       )}

@@ -2,7 +2,7 @@
    時間釘在 2026-11-25（週三）：整組「上一個同類日」要找得到 11/24（週二）那一組。
    read-label 由 stub 的 __estimate 控制（預設 null＝502）；寫入看 __writes。各條都自己開 app、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, cardName, commitBtn, openAppAt, pickFood, pickHit, pickRow, resultNames } from './harness'
+import { addFood, cardName, commitBtn, openAppAt, pickFood, pickHit, pickRow, resultNames, openStepper, pickQty } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -429,9 +429,9 @@ test('這一餐每一列點了原地展開，一次只開一列；最下面「�
   await expect(b.locator('.mr-body')).toBeVisible()
   await expect(a.locator('.mr-body')).toHaveCount(0)
   await expect(sheet(page).locator('.mr-body')).toHaveCount(1)
-  // 份量改 2（「1 份」那顆字點開是步進器）：列上熱量跟著變
+  // 份量改 2（「1 份」那顆字點開是份數膠囊）：列上熱量跟著變
   await tok(b, '份量').click()
-  await b.getByRole('button', { name: '增加 雞胸餐盒 的份量' }).click()
+  await pickQty(b, '2')
   await expect(b.locator('.mr-kc')).toHaveText('760')
   await expect(tok(b, '份量')).toHaveText('2 份')
   // 食品庫的列：「拿掉」直接在底部那一行（沒有 ⋯）
@@ -828,9 +828,10 @@ test('「兩杯冬瓜檸檬」：AI 回一份的數字＋份數 2 → 列上 ×2
   // 份數不是 1 不給「不對？跟 AI 說」（修正提示詞是照一份測的）；改回 1 份就有
   await expect(row.getByRole('button', { name: '不對？跟 AI 說' })).toHaveCount(0)
   await tok(row, '份量').click()
-  await row.getByRole('button', { name: '減少 冬瓜檸檬 的份量' }).click()
+  await pickQty(row, '1')
   await expect(row.getByRole('button', { name: '不對？跟 AI 說' })).toBeVisible()
-  await row.getByRole('button', { name: '增加 冬瓜檸檬 的份量' }).click()
+  await tok(row, '份量').click()
+  await pickQty(row, '2')
   await expect(row.locator('.mr-qty')).toHaveText('×2')
   await pickSweet(row, '微糖')
   await expect(row.getByLabel('一份幾卡', { exact: true })).toHaveValue('213')
@@ -883,7 +884,7 @@ test('AI 的列按「改用」換成相近的食品庫那一筆：份數與現�
   expect(await writes(page, 'foods')).toEqual([])
 })
 
-test('展開後一句話（樣張乙）：點一顆字下面出那一組、一次只開一排、再點收起；單選選了就收起、焦點回那顆字；配料可複選不收；Esc 只收那一排；「1 份」開步進器；「⋯」裡是一份幾卡、假設、拿掉', async ({ page }) => {
+test('展開後一句話（樣張乙）：點一顆字下面出那一組、一次只開一排、再點收起；單選選了就收起、焦點回那顆字；配料可複選不收；Esc 只收那一排；「1 份」開份數膠囊；「⋯」裡是一份幾卡、假設、拿掉', async ({ page }) => {
   await open(page, NO_WINTER)
   await setEstimate(page, { mode: 'ok', body: lemonEst() })
   await box(page).fill('冬瓜檸檬')
@@ -921,9 +922,10 @@ test('展開後一句話（樣張乙）：點一顆字下面出那一組、一�
   await expect(opts).toHaveCount(0)
   await expect(sheet(page)).toBeVisible()
   await expect(tok(row, '配料')).toBeFocused()
-  // 「1 份」開步進器
+  // 「1 份」開份數膠囊，點了就收
   await tok(row, '份量').click()
-  await row.getByRole('button', { name: '增加 冬瓜檸檬 的份量' }).click()
+  await pickQty(row, '2')
+  await expect(opts).toHaveCount(0)
   await expect(tok(row, '份量')).toHaveText('2 份')
   await expect(row.locator('.mr-qty')).toHaveText('×2')
   // 「⋯」：一份幾卡、AI 的假設、拿掉；再按收起
@@ -963,9 +965,9 @@ test('一句話的鍵盤與讀屏：打開一排焦點移到選中的那格；Es
   const pill = tok(row, '配料').locator('.mt-pill')
   expect(await pill.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopStyle])).toEqual(['rgb(35, 74, 117)', 'solid'])
   await tok(row, '配料').click()
-  // 份數那排：焦點到數字框
+  // 份數那排：焦點到選中的那顆膠囊（不落在數字框，才不會跳鍵盤）
   await tok(row, '份量').click()
-  await expect(row.locator('.mt-opts input')).toBeFocused()
+  await expect(row.locator('.mt-opts .qty-chip[aria-pressed="true"]')).toBeFocused()
   await tok(row, '份量').click()
   // ⋯：Esc 在鈕上、在一份幾卡框裡都只收那一塊，焦點回 ⋯
   const m = more(row)
@@ -997,11 +999,12 @@ test('iOS 收起時框還有焦點：先失焦再收——一份幾卡改了、�
   await pickSweet(row, '全糖')
   await expect(row.locator('.mr-kc')).toHaveText('543')
   await tok(row, '份量').click()
+  await openStepper(row)
   await row.locator('.mt-opts input').fill('2.')
   await tok(row, '份量').evaluate((el) => (el as HTMLElement).click())
   await expect(row.locator('.mt-opts')).toHaveCount(0)
   await tok(row, '份量').click()
-  await expect(row.locator('.mt-opts input')).toHaveValue('2')
+  await expect(row.locator('.mt-opts .qty-chip[aria-pressed="true"]')).toHaveText('2')
 })
 
 test('修正框接在底部那一行下面；修正中份數那顆照樣能按（跟步進器同一個停用條件），微調的字停用；改過條件範圍拿掉、改回 AI 的又寫', async ({ page }) => {

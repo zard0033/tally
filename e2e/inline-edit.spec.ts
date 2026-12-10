@@ -8,7 +8,7 @@
    守門擋下」。它鎖的是 App.tsx 的 patchIntakeRow，而那道防線這輪還從單一 mutation
    擴成份量與餐別共用，所以改成兩條路徑各驗一次。 */
 import { test, expect, type Page } from '@playwright/test'
-import { commitBtn, nextDay, openApp, openEditMore, pickFood, prevDay } from './harness'
+import { commitBtn, nextDay, openApp, openEditMore, pickFood, prevDay, openStepper, pickQty } from './harness'
 
 /** fixture：id 102 是午餐「雞胸餐盒」，qty=1，kcal=420（單份快照） */
 const ROW = '.item[data-row="102"]'
@@ -35,8 +35,8 @@ test('點按品項就地展開編輯區，改份量後時間軸與小計立刻�
   await expect(page.locator(`${ROW} .item-content`)).toHaveAttribute('aria-expanded', 'true')
 
   // qty 1 → 2：按一次增加鈕，不需要「存入」——就地編輯沒有送出鈕
-  await page.locator(`${ROW} .qty-btn`).last().click()
-  await expect(page.locator(`${ROW} .qty-value`)).toHaveValue('2')
+  await pickQty(page.locator(ROW), '2')
+  await expect(page.locator(`${ROW} .qty-chip[aria-pressed="true"]`)).toHaveText('2')
 
   await expect
     .poll(async () => (await patches(page)).length, { message: '沒有送出 intake 的 PATCH' })
@@ -129,7 +129,7 @@ test('鍵盤路徑：Enter 展開後直接按 Escape 就能收合，不必先 Ta
 test('份量標記不在會截斷的 .nm 裡，長品名也吃不掉它', async ({ page }) => {
   await openApp(page)
   await expand(page)
-  await page.locator(`${ROW} .qty-btn`).last().click()
+  await pickQty(page.locator(ROW), '2')
   await expect(page.locator(`${ROW} .qty`)).toHaveText('×2')
 
   const geo = await page.evaluate(() => {
@@ -155,6 +155,7 @@ test('蛋白質超過目標不轉破表，脂肪碳水的判定不受影響', as
   await openApp(page)
   await expand(page)
   // fixture 蛋白質 69/126；把午餐那筆拉到 2.5 份 → 45×2.5+24 = 136.5 > 126
+  await openStepper(page.locator(ROW))
   await page.locator(`${ROW} .qty-value`).fill('2.5')
   await page.locator(`${ROW} .qty-value`).blur()
   await expect(page.locator(`${ROW} .qty`)).toHaveText('×2.5')
@@ -184,7 +185,7 @@ test('改份量失敗顯示錯誤；收合再展開同一列，舊的失敗訊�
       method: 'PATCH',
     }
   })
-  await page.locator(`${ROW} .qty-btn`).last().click()
+  await pickQty(page.locator(ROW), '2')
 
   const err = page.locator(`${ROW} .ed-error`)
   await expect(err, '寫入失敗卻沒有就地顯示訊息').toBeVisible()
@@ -256,6 +257,7 @@ test('換日期時編輯區隨那一列一起卸載，且不留下任何 PATCH',
 test('份量欄點進去沒改就離開：不送 PATCH', async ({ page }) => {
   await openApp(page)
   await expand(page)
+  await openStepper(page.locator(ROW))
   const input = page.locator(`${ROW} .qty-value`)
   await input.focus()
   await input.blur()
@@ -270,6 +272,7 @@ test('份量欄打字後送出失敗：回到改之前的值，不留剛打的�
   await page.evaluate(() => {
     ;(window as unknown as { __failNext: { table: string; method: string } }).__failNext = { table: 'intake', method: 'PATCH' }
   })
+  await openStepper(page.locator(ROW))
   const input = page.locator(`${ROW} .qty-value`)
   await input.fill('3')
   await input.blur()
@@ -301,6 +304,7 @@ const slowWrites = (page: Page, ms: number) =>
 test('連按：按 + 再按 − 時前一筆還沒回來，兩筆都要送，最後一筆是改回來的值', async ({ page }) => {
   await openApp(page)
   await expand(page)
+  await openStepper(page.locator(ROW))
   await slowWrites(page, 400)
   await pressStepsFast(page, 'plus', 'minus')
   await expect.poll(async () => (await patches(page)).length, { message: '兩筆都要送出' }).toBe(2)
@@ -312,6 +316,7 @@ test('連按：按 + 再按 − 時前一筆還沒回來，兩筆都要送，最
 test('連按：前一筆失敗、後一筆成功，畫面停在成功的值', async ({ page }) => {
   await openApp(page)
   await expand(page)
+  await openStepper(page.locator(ROW))
   await slowWrites(page, 300)
   await page.evaluate(() => {
     ;(window as unknown as { __failNext: { table: string; method: string } }).__failNext = { table: 'intake', method: 'PATCH' }
@@ -319,12 +324,13 @@ test('連按：前一筆失敗、後一筆成功，畫面停在成功的值', as
   await pressStepsFast(page, 'plus', 'plus')
   await expect.poll(async () => (await patches(page)).length).toBe(2)
   await page.waitForTimeout(1000) // 兩筆都落定
-  await expect(page.locator(`${ROW} .qty-value`), '第二筆成功，伺服器上是 3').toHaveValue('3')
+  await expect(page.locator(`${ROW} .qty-value`), '第二筆成功，伺服器上是 1.2（步進器一下 0.1）').toHaveValue('1.2')
 })
 
 test('連按：兩筆都失敗，畫面回到原本的值，之後再按同一個值還是會送', async ({ page }) => {
   await openApp(page)
   await expand(page)
+  await openStepper(page.locator(ROW))
   await slowWrites(page, 200)
   await page.evaluate(() => {
     ;(window as unknown as { __rejectWrite: Record<string, number> | null }).__rejectWrite = { intake: 500 }
@@ -352,7 +358,7 @@ test('就地編輯斷網失敗：訊息是白話，不是 TypeError 原文', asy
   await openApp(page)
   await expand(page)
   await setDown(page, true)
-  await page.locator(`${ROW} .qty-btn`).last().click()
+  await pickQty(page.locator(ROW), '2')
   const err = page.locator(`${ROW} .ed-error`)
   await expect(err).toBeVisible()
   await expect(err).toContainText('連不上網路')
@@ -366,7 +372,7 @@ test('就地編輯伺服器回業務訊息：維持原文', async ({ page }) => 
   await page.evaluate(() => {
     ;(window as unknown as { __failNext: { table: string; method: string } }).__failNext = { table: 'intake', method: 'PATCH' }
   })
-  await page.locator(`${ROW} .qty-btn`).last().click()
+  await pickQty(page.locator(ROW), '2')
   await expect(page.locator(`${ROW} .ed-error`)).toContainText('模擬的寫入失敗')
 })
 

@@ -2,7 +2,7 @@
    不依賴 fixture 剛好帶超標資料——這樣才驗得到「份量疊加後才超標」這個判定路徑，
    不是只驗「這筆本身就超標」。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, cardName, openApp, pickRow, resultNames } from './harness'
+import { addFood, cardName, openApp, pickRow, resultNames, openStepper, pickQty } from './harness'
 import { FIX, TODAY, USER_ID } from './fixtures'
 import { seedFetchStub } from './stub'
 
@@ -23,8 +23,9 @@ test('逐筆超標預警與底部確認列——熱量脂肪推過線後，delta
   await page.locator('.meal-rows .mr-head').first().click()
   // 份量步進器在「1 份」那顆字裡（記一筆展開改一句話，樣張 ai-row.html 乙）
   await page.locator('.meal-rows .mt-tok[aria-label^="份量："]').first().click()
-  const plus = page.locator('.qty-btn[aria-label*="增加"]').first()
-  for (let i = 0; i < 4; i++) await plus.click()
+  await openStepper(page.locator('.meal-rows'))
+  await page.locator('.meal-rows .qty-value').fill('5')
+  await page.locator('.meal-rows .qty-value').blur()
   await page.waitForTimeout(150)
 
   // 底部確認列：超標時「剩」讓位，delta 掛在小計數字右邊，且不再顯示「剩」
@@ -178,7 +179,7 @@ test('確認列每格接「+這次」：蛋白/脂/碳各是勾選品項的加�
   // 豆漿加一份：三格都重算
   await mealRow('無糖豆漿').locator('.mr-head').click()
   await mealRow('無糖豆漿').locator('.mt-tok[aria-label^="份量："]').click()
-  await mealRow('無糖豆漿').locator('.qty-btn[aria-label*="增加"]').click()
+  await pickQty(mealRow('無糖豆漿'), '2')
   await page.waitForTimeout(150)
   expect(await adds()).toEqual(await expected())
   await expect(page.locator('.macro-line')).toHaveAttribute('aria-label', /這次加 .* 克/)

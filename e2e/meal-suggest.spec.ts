@@ -2,7 +2,7 @@
    所以開場一律用 openAppAt 釘住「今天」。預期值手算。 */
 import { test, expect, type Page } from '@playwright/test'
 import { FIX } from './fixtures'
-import { addFood, deleteViaTap, gotoDate, openAppAt } from './harness'
+import { addFood, deleteViaTap, gotoDate, openAppAt, pickQty } from './harness'
 
 /* ── 餐建議 R ── */
 
@@ -655,8 +655,8 @@ test('重撈的 GET 停在路上時改份量：落地後新份量不被蓋回，
   await addWithRefreshHeld(page, '早餐', MON)
 
   await nodeOf(page, '午餐').locator('.item-content').click()
-  await nodeOf(page, '午餐').locator('.qty-btn').last().click()
-  await expect(nodeOf(page, '午餐').locator('.qty-value')).toHaveValue('2')
+  await pickQty(nodeOf(page, '午餐'), '2')
+  await expect(nodeOf(page, '午餐').locator('.qty-chip[aria-pressed="true"]')).toHaveText('2')
   await expect.poll(async () => (await intakeWrites(page, 'PATCH')).length).toBe(1)
   await page.waitForTimeout(100) // PATCH 的回應回到 App 還隔幾個 task
   await expect(page.locator('.gauge-side .cur'), '就地編輯馬上算進總量').toHaveText(String(130 * 2))
@@ -681,7 +681,7 @@ test('清空畫面的 loadDay 在路上時 PATCH 成功：重抓補上畫面，�
   // 趁 POST 還在路上按下改份量，PATCH 比 POST 晚落地
   await setWriteDelay(page, 5000)
   await nodeOf(page, '午餐').locator('.item-content').click()
-  await nodeOf(page, '午餐').locator('.qty-btn').last().click()
+  await pickQty(nodeOf(page, '午餐'), '2')
   await waitWriteSent(page, 'PATCH')
   await setWriteDelay(page, 0)
 

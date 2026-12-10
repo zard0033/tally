@@ -3,9 +3,10 @@
    一組的「類型」＝代表那一樣（leadCategory：有餐點類取第一個餐點類，沒有才取搭配類）；都還沒分類的算「其他」。純函式、不碰 DOM。 */
 import type { IntakeRow } from './api'
 import { categoryOf, FALLBACK_CATEGORY, FOOD_CATEGORIES, isMealType, leadCategory, rowCategory, type FoodCategory } from './categories'
-import { daysBetween, rankBest, type Combo } from './helpPick'
-import { foldKey } from './logFind'
-import type { MealFood } from './logMeal'
+import { daysBetween, mealCombos, rankBest, withoutFoods, type Combo } from './helpPick'
+import { foldKey, type LogRecord } from './logFind'
+import { perServing, rowOf, type MealFood } from './logMeal'
+import { MEALS } from './meals'
 import { rowVendor } from './mealVendor'
 
 /** 一組的類型（第一頁的格子、第二頁的篩選都看它）。 */
@@ -91,6 +92,35 @@ export function shopGroups(usable: readonly Combo[], kind: FoodCategory | null, 
     groups.set(key, g)
   }
   return [...groups.values()]
+}
+
+/** 搜尋用的整餐池：不分餐別（近 60 天、檢視日之前）。同一組在兩個餐別都吃過算一組：次數相加、品項照最近那次。 */
+export function allMealCombos(records: readonly LogRecord[], viewDate: string, foodOf: (id: number) => MealFood | undefined): Combo[] {
+  const out = new Map<string, Combo>()
+  for (const c of MEALS.flatMap((m) => mealCombos(records, m.key, viewDate, foodOf))) {
+    const hit = out.get(c.key)
+    if (!hit) out.set(c.key, c)
+    else out.set(c.key, { ...(c.date > hit.date ? c : hit), count: hit.count + c.count })
+  }
+  return [...out.values()]
+}
+
+/**
+ * 吃什麼的搜尋結果（hits＝框裡的字對到的食物，照對到的好壞排）：eaten＝含任一個對到食物的整餐；
+ * rest＝對到、卻不在任何一組裡的食物，各自一組（count 0、date 空字串）。
+ * 這一餐已經有的（inMeal）不列；不避開別餐吃過的店——是自己指名要找的。
+ */
+export function searchCombos(all: readonly Combo[], hits: readonly MealFood[], inMeal: ReadonlySet<number>): { eaten: Combo[]; rest: Combo[] } {
+  const ids = new Set(hits.map((f) => f.id))
+  const eaten = withoutFoods(all, inMeal).filter((c) => c.rows.some((r) => ids.has(r.food.id)))
+  const covered = new Set(eaten.flatMap((c) => c.rows.map((r) => r.food.id)))
+  const rest = hits
+    .filter((f) => !covered.has(f.id) && !inMeal.has(f.id))
+    .map((f): Combo => {
+      const row = rowOf({ meal: '', food_id: f.id, qty: 1, mods: [], name: null, vendor: null }, f)
+      return { key: String(f.id), date: '', count: 0, rows: [row], ...perServing(f, []) }
+    })
+  return { eaten, rest }
 }
 
 /**

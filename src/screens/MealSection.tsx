@@ -38,7 +38,7 @@ interface Props {
   fixes: Record<string, FixState>
   /** 有一列正在修正：其他列的修正停用（一次只修一列）。 */
   fixBusy: boolean
-  onQtyStep: (id: string, dir: 1 | -1) => void
+  onQtySet: (id: string, qty: number) => void
   onQtyInput: (id: string, raw: string) => void
   onQtyBlur: (id: string, raw: string) => void
   onMods: (id: string, mods: string[]) => void
@@ -243,7 +243,7 @@ export default function MealSection(p: Props) {
               disabled={p.locked}
               qtyDisabled={p.locked}
               onMods={(m) => p.onMods(item.id, m)}
-              onQtyStep={(dir) => p.onQtyStep(item.id, dir)}
+              onQtySet={(n) => p.onQtySet(item.id, n)}
               onQtyInput={(raw) => p.onQtyInput(item.id, raw)}
               onQtyBlur={(raw) => p.onQtyBlur(item.id, raw)}
             />
@@ -349,7 +349,7 @@ export default function MealSection(p: Props) {
               disabled={p.locked || made || fixing}
               qtyDisabled={p.locked || made}
               onMods={(m) => p.onDraftMods(item.id, m)}
-              onQtyStep={(dir) => p.onQtyStep(item.id, dir)}
+              onQtySet={(n) => p.onQtySet(item.id, n)}
               onQtyInput={(raw) => p.onQtyInput(item.id, raw)}
               onQtyBlur={(raw) => p.onQtyBlur(item.id, raw)}
             />

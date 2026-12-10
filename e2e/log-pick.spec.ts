@@ -1,7 +1,7 @@
 /* 記一筆「先選好一個」（spec「記一筆：先選好一個」，樣張 log-find-v3 A）：頂端卡預選、點列換上卡、再加一樣、已加不能點、整組、常吃組合、還有 N 筆、卡上微調。
    時間釘在 2026-11-25（週三）晚上：照上次晚餐找 11/24（週二）那一組。寫入看 __writes。各條都自己開 app、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, cardName, commitBtn, openAppAt, pickFood, pickRow, resultNames } from './harness'
+import { addFood, cardName, commitBtn, openAppAt, pickFood, pickRow, resultNames, pickQty } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -292,7 +292,7 @@ test('預選的那樣在卡上改過份數，之後已加多了東西（只記�
   await open(page, PAIR_FIX)
   await expect(card(page).locator('.pc-why b')).toHaveText('晚餐最常吃')
   await card(page).locator('.mt-tok[data-group="qty"]').click()
-  await card(page).getByRole('button', { name: '增加 雞胸餐盒 的份量' }).click()
+  await pickQty(card(page), '2')
   await expect(card(page).locator('.mt-tok[data-group="qty"]')).toHaveText('2 份')
   await sheet(page).locator('.log-tool', { hasText: '只記熱量' }).click()
   await sheet(page).locator('.kcal-panel .est-tier', { hasText: '吃得簡單' }).click()

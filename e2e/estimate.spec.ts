@@ -2,7 +2,7 @@
    這裡守估的過程與「不對？跟 AI 說」的細節：一句回好幾樣、減少動態、Esc、修正失敗、修正中加入停用、AI 回的品名對到食品庫。
    read-label 由 stub 的 __estimate／__estimateFix 控制（預設 null＝502）；寫入看 __writes。各條都自己 openApp、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { openApp } from './harness'
+import { openApp, pickQty } from './harness'
 
 test.describe.configure({ mode: 'parallel' })
 
@@ -101,7 +101,7 @@ test('改一份幾卡：三大照比例縮放，寫入照改過的；份量 2 �
   await first.getByLabel('一份幾卡', { exact: true }).fill('240')
   await first.getByLabel('一份幾卡', { exact: true }).blur()
   await first.locator('.mt-tok[aria-label^="份量："]').click()
-  await first.getByRole('button', { name: '增加 臭豆腐 的份量' }).click()
+  await pickQty(first, '2')
   await expect(first.locator('.mr-kc')).toHaveText('480')
   await addBtn(page).click()
   await expect.poll(async () => ((await writes(page, 'intake')) as Record<string, unknown>[][]).flat().length).toBe(2)

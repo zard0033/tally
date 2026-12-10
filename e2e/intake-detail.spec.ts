@@ -9,7 +9,7 @@
    驗不到真正的 DB 持久化——「切走再切回」那條驗的是 App.tsx `patchIntakeRow` 有沒有
    一併更新 cacheRef（走快取路徑時該顯示改過的值）。DB 那半靠 PATCH body 的斷言＋真機。 */
 import { test, expect, type Page } from '@playwright/test'
-import { nextDay, openApp, openEditMore, prevDay } from './harness'
+import { nextDay, openApp, openEditMore, prevDay, pickQty, openStepper } from './harness'
 
 /** fixture：id 102 是午餐「雞胸餐盒」，qty=1，kcal=420、protein=45、fat=12、carb=30 */
 const ROW = '.item[data-row="102"]'
@@ -65,7 +65,7 @@ test('編輯區改的是單份值，列上顯示的是 ×qty 總值；小數捨�
   await openApp(page)
   await expand(page)
 
-  await page.locator(`${ROW} .qty-btn`).last().click() // qty 1 → 2
+  await pickQty(page.locator(ROW), '2') // qty 1 → 2
   await expect(page.locator(`${ROW} .kc`)).toHaveText('840')
 
   // 編輯區填的是「一份」的熱量，列上要顯示 300×2
@@ -172,6 +172,7 @@ test('編輯區四排控件同一個填色，欄位底線是 --rule-field，編�
   const styleOf = (sel: string, prop: 'backgroundColor' | 'backgroundImage') =>
     page.locator(`${ROW} ${sel}`).first().evaluate((el, p) => getComputedStyle(el)[p as 'backgroundColor'], prop)
 
+  await openStepper(page.locator(ROW)) // 步進器收在份數的「其他」（v2.190）
   const FILL = 'rgb(227, 231, 230)' // --fill #E3E7E6（v2.122）
   const [editor, stepper, seg, kcalField, macroField] = await Promise.all([
     styleOf('.item-editor', 'backgroundColor'),

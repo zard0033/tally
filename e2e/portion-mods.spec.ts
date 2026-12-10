@@ -2,7 +2,7 @@
    規則與數字由 src/lib/portionMods.test.ts 釘；這裡驗畫面接線：摘要行、展開控件、照上次、寫進 intake 的快照與 mods、
    今日頁就地編輯重算、食品庫不被動到。各條都自己 openApp、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, cardName, commitBtn, openApp, openEditMore, pickHit } from './harness'
+import { addFood, cardName, commitBtn, openApp, openEditMore, pickHit, pickQty } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -186,7 +186,7 @@ test('記一筆：沒有適用微調的食物（蛋白質補充）點開只有�
   const row = await addAndOpen(page, '乳清（1匙）')
   await expect(row.locator('.mt-tok .mt-pill')).toHaveText(['1 份'])
   await tok(row, '份量').click()
-  await expect(row.locator('.qty-stepper')).toHaveCount(1)
+  await expect(row.locator('.qty-chips')).toHaveCount(1)
   await expect(row.getByRole('button', { name: '拿掉乳清（1匙）' })).toBeVisible()
 })
 
@@ -225,8 +225,8 @@ test('今日頁：不指食物的紀錄照樣顯示（品名、店家、「（�
   const ed = page.locator(`${ROW} .item-editor`)
   await expect(ed).toBeVisible()
   await expect(ed.locator('.pmods-sum')).toHaveCount(0)
-  await ed.locator('.qty-btn').last().click()
-  await expect(ed.locator('.qty-value')).toHaveValue('2')
+  await pickQty(ed, '2')
+  await expect(ed.locator('.qty-chip[aria-pressed="true"]')).toHaveText('2')
   await expect.poll(async () => (await writes(page, 'intake', 'PATCH')).length).toBe(1)
   expect((await writes(page, 'intake', 'PATCH'))[0]).toEqual({ qty: 2 })
   await expect(page.locator(`${ROW} .kc`)).toHaveText('1000')

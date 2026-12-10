@@ -1,7 +1,7 @@
 /* 決定吃什麼（spec「決定吃什麼」）：格子、一組的類型與店家、依店家分組。 */
 import { describe, expect, it } from 'vitest'
 import type { Food, IntakeRow } from './api'
-import { comboKind, comboShop, eatenAtMeal, kindTiles, leadFood, shopGroups } from './decideMeal'
+import { allMealCombos, comboKind, comboShop, eatenAtMeal, kindTiles, leadFood, searchCombos, shopGroups } from './decideMeal'
 import { mealCombos, type Combo } from './helpPick'
 import type { LogRecord } from './logFind'
 
@@ -128,5 +128,29 @@ describe('一類今天別餐吃過了：是哪一餐', () => {
     expect(eatenAtMeal(cs, [row('dinner', '阿福', '便當')], 'dinner')).toBeNull()
     expect(eatenAtMeal(cs, [row('lunch', '阿福', '飲料')], 'dinner')).toBeNull()
     expect(eatenAtMeal(cs, [row('lunch', '八方', '水餃鍋貼')], 'dinner')).toBeNull()
+  })
+})
+
+describe('搜尋：不分餐別的整餐池、對到的分成吃過與沒吃過', () => {
+  const at = (eaten_on: string, meal: string, food_id: number): LogRecord => ({ ...rec(eaten_on, food_id), meal })
+  const all = allMealCombos(
+    [at('2026-12-08', 'dinner', 10), at('2026-12-07', 'lunch', 10), at('2026-12-06', 'lunch', 3), at('2026-12-06', 'lunch', 2)],
+    VIEW,
+    foodOf,
+  )
+  it('別的餐吃過的也在；同一組兩個餐別算一組、次數相加、日期取最近', () => {
+    expect(all.map((c) => c.key).sort()).toEqual(['10', '2,3'])
+    expect(all.find((c) => c.key === '10')).toMatchObject({ count: 2, date: '2026-12-08' })
+  })
+  it('含對到食物的整餐算吃過；對到卻沒吃過的各自一組（count 0、數字照食品庫）', () => {
+    const { eaten, rest } = searchCombos(all, [ALL[1], ALL[4]], new Set())
+    expect(eaten.map((c) => c.key)).toEqual(['2,3'])
+    expect(rest).toHaveLength(1)
+    expect(rest[0]).toMatchObject({ key: '5', count: 0, date: '', kcal: 500, protein: 20 })
+  })
+  it('這一餐已經有的食物不列', () => {
+    const { eaten, rest } = searchCombos(all, [ALL[9], ALL[4]], new Set([10, 5]))
+    expect(eaten).toEqual([])
+    expect(rest).toEqual([])
   })
 })

@@ -1680,6 +1680,8 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .dm-meals .chip:first-child { margin-left: auto; }
 .dm-meals::-webkit-scrollbar { display: none; }
 .dm-meals .chip { padding: 0 var(--s-3); }
+/* 搜尋框（同記一筆那顆）：在標題列下、格子上面 */
+.dm-search { padding-bottom: var(--s-2); }
 .dm-line { margin: 0; padding: var(--s-1) var(--s-5) var(--s-2); font-size: var(--t-sm); color: var(--ink); flex-shrink: 0; }
 .dm-line b { font-family: var(--font-num); font-weight: 800; }
 .dm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); padding: 0 var(--s-5); }
@@ -1770,6 +1772,18 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .pmods-chip:active { opacity: .6; }
 .pmods-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pmods-calc { margin: var(--s-2) 0 0; font-size: var(--t-xs); letter-spacing: var(--track-xs); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+/* 份數膠囊（樣張 pick-qty.html 甲）：一排平分寬度，「其他」打開的步進器撐滿同一寬 */
+.qty-pick { display: flex; flex-direction: column; gap: var(--s-2); flex: 1; min-width: 0; }
+.qty-chips { display: flex; gap: var(--s-1); }
+.qty-chip { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: none; border-radius: var(--r-pill); background: var(--fill); color: var(--ink);
+  font-family: var(--font-num); font-size: var(--t-base); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.qty-chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.qty-chip:active { opacity: .6; }
+.qty-chip:disabled { cursor: default; opacity: .5; }
+.qty-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qty-pick .qty-stepper { justify-content: space-between; }
+.qty-pick .qty-btn { width: 72px; }
+.qty-pick .qty-value { width: 72px; font-size: var(--t-lg); font-weight: 800; }
 .qty-stepper { display: flex; align-items: center; gap: 0; flex-shrink: 0; padding: 2px;
   background: var(--fill); border-radius: var(--r-pill); }
 /* 填色膠囊＋兩顆浮起的圓鈕（--shadow-1），沒有分隔線（全站基礎 spec 規則 1）。

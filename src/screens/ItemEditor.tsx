@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { IntakeDetailPatch, IntakeRow } from '@/lib/api'
 import { DeleteIcon } from '@/components/DeleteIcon'
 import PortionMods from '@/components/PortionMods'
-import QtyStepper from '@/components/QtyStepper'
+import QtyPicker from '@/components/QtyPicker'
 import SegmentedControl from '@/components/SegmentedControl'
 import { num } from '@/lib/formulas'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
@@ -240,10 +240,12 @@ export default function ItemEditor({
       onSubmit={(e) => e.preventDefault()}
     >
       <div className="ed-line">
-        <QtyStepper
+        <QtyPicker
           qty={localQty}
           draft={draft}
-          onStep={(dir) => void commitQty(normalizeQty(localQty + dir))}
+          // 份或顆看食品庫的品名（同記一筆）：紀錄自己的叫法（「鍋貼」）沒有（顆）
+          food={modBase?.target.name ?? name}
+          onSet={(n) => void commitQty(n)}
           onInput={handleInput}
           onBlur={(raw) => void commitQty(normalizeQty(raw))}
         />
