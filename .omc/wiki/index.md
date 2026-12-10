@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 54 pages | Last updated: 2026-12-10T14:54:26.473Z
+> 55 pages | Last updated: 2026-12-10T15:41:17.753Z
 
 ## debugging
 
@@ -42,6 +42,7 @@
 - [lesson-module-removal 整個模組移除與換測試對象的五條通則（2026-12-07）](lesson-module-removal-2026-12-07.md) — # lesson-module-removal 整個模組移除與換測試對象的五條通則（2026-12-07）
 - [lesson-overlay-and-mutation 疊層元件與 mutation 的兩條通則（2026-10-14）](lesson-overlay-and-mutation-mutation-2026-10-14.md) — # lesson-overlay-and-mutation 疊層元件與 mutation 的兩條通則（2026-10-14）
 - [lesson-pin-scroll 膠囊列補捲動的四條通則（2026-11-23）](lesson-pin-scroll-2026-11-23.md) — # lesson-pin-scroll 膠囊列補捲動的四條通則（2026-11-23）
+- [lesson-portion-control 換掉常用控件的兩條通則（2026-12-10）](lesson-portion-control-2026-12-10.md) — # lesson-portion-control 換掉常用控件的兩條通則（2026-12-10）
 - [lesson-presence-animation 退場動畫與 mutation 的四條通則（2026-10-27）](lesson-presence-animation-mutation-2026-10-27.md) — # lesson-presence-animation 退場動畫與 mutation 的四條通則（2026-10-27）
 - [lesson-recharts-small-multiples recharts 3 多排小圖對齊的四條通則（2026-11-20）](lesson-recharts-small-multiples-recharts-3-2026-11-20.md) — # lesson-recharts-small-multiples recharts 3 多排小圖對齊的四條通則（2026-11-20）
 - [lesson-recharts-trend-chart recharts 趨勢圖的三條通則（2026-10-20）](lesson-recharts-trend-chart-recharts-2026-10-20.md) — # lesson-recharts-trend-chart recharts 趨勢圖的三條通則（2026-10-20）

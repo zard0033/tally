@@ -276,3 +276,7 @@
 - **Pages:** lesson-log-pick-2026-12-09.md
 - **Summary:** Created new page "lesson-log-pick 預選式清單的三條通則（2026-12-09）"
 
+## [2026-12-10T15:41:17.595Z] ingest
+- **Pages:** lesson-portion-control-2026-12-10.md
+- **Summary:** Created new page "lesson-portion-control 換掉常用控件的兩條通則（2026-12-10）"
+
