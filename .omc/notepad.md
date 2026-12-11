@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.191 挑料（spec「挑料」已核可、乙＝89 改 0）：實作＋兩輪 review 修完，push 後 **CI 全量待確認**。部署後：使用者確認手機 v2.191 → 我改 89 為 0、新增鹽水雞／麻辣燙（MANUAL [待做 2026-12-11]），之間記滷味別挑料。等使用者：段 3 樣張 `_design-sample/library-v3.html`（甲〔推薦〕／乙／丙）；~/.claude/scratch/tfnd 清理（留 20_2.csv）。真機待看：料格 21 樣好不好點、搜尋打字時 sheet 高度、份數膠囊、v2.187／188 舊項。
+v2.191 挑料（spec「挑料」已核可、乙＝89 改 0）：b0dae98 CI 全量 501 綠、已部署（run 48721990944）。部署後：使用者確認手機 v2.191 → 我改 89 為 0、新增鹽水雞／麻辣燙（MANUAL [待做 2026-12-11]），之間記滷味別挑料。等使用者：段 3 樣張 `_design-sample/library-v3.html`（甲〔推薦〕／乙／丙）；~/.claude/scratch/tfnd 清理（留 20_2.csv）。真機待看：料格 21 樣好不好點、搜尋打字時 sheet 高度、份數膠囊、v2.187／188 舊項。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
