@@ -223,3 +223,5 @@ schemaVersion: 1
 2026-12-09 v2.187 決定吃什麼（56d9be5，run 48317566039）：pw、build、burn-in、e2e 8 份全 success，deploy success；1 flaky＝shard 2 `food-library:306`「sheet 的底緣吃 --kb」差 1px，重試過（記進偶發紅表）。本機 push 前：vitest 914、smoke 33、decide-meal＋interaction＋log-sheet＋meal-suggest＋food-library 228 過＋1 條焦點斷言紅、修後 decide-meal 15 過。
 
 2026-12-10 v2.189 吃什麼搜尋＋v2.190 份數膠囊（本機，push 前）：`--list` 482 條 23 檔。vitest 37 檔 930、build、lint 過。`e2e:affected` 判 FULL（app.css）→ smoke 34 過；份數控件換掉紅 28 條（測試改走膠囊或「其他」，步進器步幅 1→0.1），改完相關 11 檔 179 過 1 紅（填色那條，補開「其他」後過），review 修完 decide-meal／inline-edit／portion-mods／log-sheet 94＋smoke 34 過。
+
+2026-12-10 v2.189／190 CI（6270150，run 48583599009）：e2e 8 份裡 shard 7 紅 1 條（重試也紅、真紅），deploy skipped，線上停在 v2.188。`meal-vendor:199` 還在斷言今日頁點開「只有份量框」1 個 input；v2.190 份數改膠囊後 1 份不出數字框＝0 個。本機 push 前的 smoke／affected 沒選到 meal-vendor（smoke 不含這條）。2026-12-11 改成斷言 `.qty-chips` 在、input 0 個，單檔 7 條綠。

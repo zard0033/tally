@@ -196,7 +196,9 @@ test('今日頁：舊紀錄自己的品名照樣顯示＋店家；點開只露�
   await expect(more).toHaveAttribute('aria-expanded', 'false')
   await expect(more).toContainText('晚餐 · 885 卡')
   await expect(ed.locator('.seg button', { hasText: '早餐' })).toHaveCount(0)
-  await expect(ed.locator('input')).toHaveCount(1) // 只有份量框
+  // v2.190 份數改成一排膠囊（1 份在膠囊上，不出數字框）：收著時一個輸入欄都沒有
+  await expect(ed.locator('.qty-chips')).toBeVisible()
+  await expect(ed.locator('input')).toHaveCount(0)
   await expect(ed.getByRole('combobox', { name: '店家' })).toHaveCount(0)
   await more.click()
   await expect(more).toHaveAttribute('aria-expanded', 'true')
