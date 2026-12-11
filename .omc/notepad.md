@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.191 挑料已上線、資料已改。v2.192 段 3a（店家目錄、一家店整理／挑、一張卡、改店併店＋舊名字、自訂代碼照留）：review 兩輪 APPROVE，DDL（stores.aliases＋rename_store，本機 .omc/plans/stage3a-ddl.sql）authenticated 試跑過；**push 後 CI 全量待確認**，DDL 要在 push 前跑。下一步 3b 自己加選項（推前要確認手機至少 v2.192）。plan 在本機 .omc/plans/stage3-library-b.md。等使用者：~/.claude/scratch/tfnd 清理（留 20_2.csv）。真機待看：料格 21 樣好不好點、搜尋打字時 sheet 高度、份數膠囊、v2.187／188 舊項。
+v2.191 挑料已上線、資料已改。v2.192 段 3a（店家目錄、一家店整理／挑、一張卡、改店併店＋舊名字、自訂代碼照留）：review 兩輪 APPROVE，DDL（stores.aliases＋rename_store，本機 .omc/plans/stage3a-ddl.sql）authenticated 試跑過；DDL 已上線（試跑後同日跑、回讀過權限），bc30f88 CI 全量 528 綠、已部署。下一步 3b 自己加選項（推前要確認手機至少 v2.192）。plan 在本機 .omc/plans/stage3-library-b.md。等使用者：~/.claude/scratch/tfnd 清理（留 20_2.csv）。真機待看：料格 21 樣好不好點、搜尋打字時 sheet 高度、份數膠囊、v2.187／188 舊項。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
