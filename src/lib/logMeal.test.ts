@@ -491,3 +491,25 @@ describe('挑料：舊紀錄照當時存的數字（spec「挑料」舊紀錄那
     expect(libIntake(it, LUWEI, 'dinner', '2026-12-11')).toMatchObject({ kcal: 486, protein: 25.2, fat: 26.5, carb: 36.8, mods: ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'] })
   })
 })
+
+/* 段 3a：帶認不得的自訂代碼（x:<n>、pick:u<n>:<1-9>）的那一樣用紀錄自己的單份值，代碼原樣寫回。 */
+describe('認不得的自訂代碼（段 3a）', () => {
+  const BENTO = food(41, '排骨便當（滷）', 858, '便當')
+  const SNAP = { kcal: 700, protein: 30, fat: 24, carb: 80 }
+
+  it('libItem 只在有認不得的代碼時留快照；perServing 用快照、不套內建微調', () => {
+    const odd = libItem(BENTO, { mods: ['rice:half', 'x:999'], snap: SNAP })
+    expect(odd.snap).toEqual(SNAP)
+    expect(perServing(BENTO, odd.mods, odd.snap)).toEqual(SNAP)
+    expect(libItem(BENTO, { mods: ['rice:half'], snap: SNAP }).snap, '都認得就照食品庫現在的數字算').toBeUndefined()
+    expect(perServing(BENTO, ['rice:half'], SNAP)).not.toEqual(SNAP)
+  })
+
+  it('照份數乘、寫進紀錄的是快照與原樣代碼；不會被當成挑料要挑', () => {
+    const item = libItem(BENTO, { qty: 2, mods: ['x:999'], snap: SNAP })
+    expect(itemTotals(item, () => BENTO)).toEqual({ kcal: 1400, protein: 60, fat: 48, carb: 160 })
+    expect(libIntake(item, BENTO, 'dinner', '2026-12-11')).toMatchObject({ qty: 2, kcal: 700, mods: ['x:999'] })
+    const luwei = food(89, '滷味', 0, '小吃')
+    expect(needsPick(luwei, ['pick:u2:1'])).toBe(false)
+  })
+})

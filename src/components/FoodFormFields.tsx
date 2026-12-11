@@ -75,10 +75,12 @@ export interface FoodFormFieldsProps {
    * 秒數，讓被關住的那段時間看得出它還活著。
    */
   onBusyChange?: (busy: boolean) => void
+  /** 「來源、別名」一打開就展開（食品庫的卡，段 3a：往下捲就是全部）。新增照舊收起。 */
+  moreOpenInitially?: boolean
 }
 
 export default function FoodFormFields(props: FoodFormFieldsProps) {
-  const { form, onChange, idPrefix, vendorOptions, portalContainer, vendorAutoFocus, onScan } = props
+  const { form, onChange, idPrefix, vendorOptions, portalContainer, vendorAutoFocus, onScan, moreOpenInitially = false } = props
   const vendorInputRef = useRef<HTMLInputElement | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -91,7 +93,7 @@ export default function FoodFormFields(props: FoodFormFieldsProps) {
      但回答了使用者真正在問的問題：**它還活著嗎**（辨識期間表單是鎖住的，這點更重要）。 */
   const [scanSec, setScanSec] = useState(0)
   /* 「來源、別名」（spec「食品庫改版」）預設收起：新增食物照舊三行就能送出，不變長。 */
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(moreOpenInitially)
   /** 別名輸入框裡還沒加進去的字。 */
   const [aliasDraft, setAliasDraft] = useState('')
   /** 注音選字中：Enter 是選字、不是加入（同估一筆描述框）。 */

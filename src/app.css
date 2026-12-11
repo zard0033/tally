@@ -78,6 +78,8 @@
   --track-display: -.03em; --track-hero: -.022em; --track-md: -.008em; --track-lg: -.005em; --track-base: 0; --track-xs: .015em;
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px;
   --r-btn: 16px; --r-tab: 12px; --r-pill: 999px;
+  /* 小方塊與小標籤（v2.192）：店家圖示方塊、店類標籤、卡上的店名鈕；更小的方塊照比例縮 */
+  --r-sm: 8px;
   --ease: cubic-bezier(.4, 0, .2, 1);
   /* 四級時長階梯（DESIGN.md v2.0）。--dur 與 --dur-base 原本同值並存、新舊規則各用各的，
      已全站統一成 --dur-base，舊名不再定義，免得日後改一邊漏另一邊。
@@ -94,6 +96,8 @@
   /* 欄位聚焦的主藍光暈（3px） */
   --accent-ring: rgba(46, 94, 147, .18);
   --bar-h: calc(72px + env(safe-area-inset-bottom, 0px));
+  /* 食品庫右下的新增 FAB：大小與它佔掉的底部高度（離底 --s-5＋--s-4）。捲動區照 --bar-h 的做法留這麼多＋一點呼吸 */
+  --fab-size: 56px; --fab-h: calc(var(--fab-size) + var(--s-5) + var(--s-4));
   /* 霧化邊緣（scroll-edge）只蓋底部列後面那一段（v2.124）：原本 168px，是底部列的兩倍多、淡到底是實心紙色，
      真機上整個畫面下面三分之一都霧掉（使用者 2026-11-11）。浮起交給膠囊與 CTA 自己的 --shadow-2，霧化只負責
      別讓字跟按鈕疊在一起。模糊量樣張實測含蓄，真機看了可調到 12–14px */
@@ -1221,7 +1225,6 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .lib-kcal small { font-family: var(--font-body); font-weight: 400; font-size: var(--t-xs); color: var(--ink-muted); }
 .lib-chev { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
   transition: transform var(--dur-base) var(--ease); }
-.lib-row[data-open] .lib-chev { transform: rotate(90deg); }
 /* 類型圖示＝改類型的命中區（v2.120 的標籤，v2.147 改成列首 40px 圖示）：透明的原生 select 疊在上面撐滿 44px（同 .goal-pick） */
 .lib-cat { position: relative; display: inline-flex; flex-shrink: 0; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: 50%; }
 /* 未分類：圖示外加一圈控件邊界，跟已分類分得開（未分類的圖示本身是淡的） */
@@ -1239,11 +1242,135 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 /* 刪除旁的「有 N 筆紀錄」（v2.185）：說明不是動作，灰色小字、跟膠囊垂直置中 */
 .lib-del-note { align-self: center; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
 
-/* 就地編輯展開態——同今日頁 v2.20 品項就地編輯語言：raised 底、圓角只留外緣 */
-/* 底用 --card 不用 --raised：欄位填色 --fill 對 --raised 只有 1.03:1 會隱形（與就地編輯區同一筆帳） */
-.lib-edit { padding: var(--s-3); background: var(--card); }
-.lib-edit .field-float { margin-bottom: var(--s-3); }
-.lib-edit .field-row { display: flex; gap: var(--s-2); }
+/* ── 店家目錄、一家店、改店、一張卡（段 3a，v2.192；樣張 _design-sample/library-v3.html 乙）──
+   目錄一家一列（店面方塊圖示、店名、常吃那樣、幾樣、›）；段頭是店類。一家店的店頭寫店類、幾樣、記過幾次與「改店」；
+   改店在店頭下面原地展開（店名＋店類 chip＋改了會怎樣）。全部只用既有 token。 */
+.sd-tile { --s: 40px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--s); height: var(--s);
+  border-radius: var(--r-sm); background: var(--raised); color: var(--ink-muted); }
+.sd-tile svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sd-tile.is-sm { --s: 28px; border-radius: calc(var(--r-sm) * .75); }
+.sd-tile.is-xs { --s: 20px; border-radius: calc(var(--r-sm) * .625); }
+.sd-tile.is-xs svg { width: 70%; height: 70%; stroke-width: 1.8; }
+.sd-dir > li + li { border-top: 1px solid var(--rule-subtle); }
+.sd-srow { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 60px; padding: 0 var(--s-3); border: none; background: none;
+  font: inherit; color: var(--ink); text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sd-srow:active { opacity: .6; }
+.sd-srow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tab); }
+.sd-srow .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sd-srow .tx b { font-size: var(--t-base); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-srow .tx span { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-srow .n { flex-shrink: 0; font-size: var(--t-xs); color: var(--ink-muted); }
+.sd-srow .n b { font-family: var(--font-num); font-weight: 700; font-size: var(--t-sm); color: var(--ink); }
+.sd-chev { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sd-sec { margin: 0; }
+/* 店類段頭：上面離前一張卡 --s-5、下面離自己那張卡 --s-2，看得出是下面那張的標題。
+   選擇器帶 .settings h2：目錄在 .settings 裡，.settings h2（含 :first-child 把上距歸零那條）會蓋掉段頭的字級與上距 */
+.sd-shead, .settings h2.sd-shead { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-5) var(--s-1) var(--s-2); font-size: var(--t-xs); font-weight: 700; color: var(--ink); letter-spacing: var(--track-xs); }
+.sd-shead small { font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); }
+.sd-shead > svg { width: 12px; height: 12px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* 搜尋結果的段頭：可以點進那家（整條是鈕，命中區 44px） */
+.sd-shead-hit { width: calc(100% - var(--s-2)); min-height: 44px; margin-top: var(--s-2); margin-bottom: 0; padding: 0; border: none; background: none;
+  font-family: inherit; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sd-shead-hit .sd-chev { margin-left: auto; }
+.sd-shead-hit:active { opacity: .6; }
+.sd-shead-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tab); }
+.lib-group:first-child > .sd-shead-hit { margin-top: 0; }
+/* 一家店的店頭 */
+.sd-mhead { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 0 var(--s-5) var(--s-1); flex-shrink: 0; }
+.sd-mhead small { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.sd-kind { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 var(--s-2) 0 6px; border-radius: var(--r-sm); background: var(--raised);
+  color: var(--ink); font-size: var(--t-sm); font-weight: 700; white-space: nowrap; }
+.sd-kind svg { width: 14px; height: 14px; fill: none; stroke: var(--ink-muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sd-txt-btn { margin-left: auto; flex-shrink: 0; min-height: 44px; padding: 0 var(--s-2); border: none; background: none; font-family: inherit; font-size: var(--t-sm);
+  font-weight: 700; color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sd-txt-btn:active { opacity: .6; }
+.sd-txt-btn:disabled { color: var(--ink-faint); cursor: default; }
+.sd-txt-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tab); }
+/* 舊名字「也叫 7-11 ×」：× 是拿掉（命中區撐到 44px） */
+.sd-also { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0 var(--s-5) var(--s-2); list-style: none; flex-shrink: 0; }
+.sd-also li { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 0 0 var(--s-3); border-radius: var(--r-pill); background: var(--raised);
+  font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.sd-also button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; background: none;
+  color: var(--ink-muted); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sd-also button::before { content: ""; position: absolute; inset: -6px -4px; }
+.sd-also button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sd-also button:disabled { opacity: .4; cursor: default; }
+.sd-also button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-pill); }
+/* 改店：店頭下面原地展開（同就地編輯的 card 底，欄位填色 --fill 才看得見） */
+.sd-sedit { margin: 0 var(--s-5) var(--s-2); padding: var(--s-3); border-radius: var(--r-tab); background: var(--card); box-shadow: var(--shadow-1); flex-shrink: 0;
+  max-height: 60vh; overflow-y: auto; }
+.sd-sedit .field-float { margin-bottom: var(--s-2); }
+.sd-lbl { margin: var(--s-3) 0 var(--s-2); font-size: var(--t-xs); font-weight: 700; color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.sd-lbl span { font-weight: 400; }
+.sd-kinds { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.sd-kinds .chip { min-height: 40px; padding: 0 var(--s-3); }
+.sd-hint { margin: var(--s-3) 0 0; font-size: var(--t-sm); line-height: 1.55; color: var(--ink-muted); }
+.sd-hint b { color: var(--ink); font-weight: 700; }
+/* 併店：「拆不回來」要被看見——淡底框起來，字照常（不是錯誤，不用破表色） */
+.sd-merge { padding: var(--s-2) var(--s-3); border-radius: var(--r-tab); background: var(--accent-soft); color: var(--ink); }
+.sd-block { margin: var(--s-2) 0 0; font-size: var(--t-sm); line-height: 1.5; color: var(--over); font-weight: 700; }
+.sd-sedit .lib-edit-actions { margin-top: var(--s-3); }
+.sd-err { padding: 0 var(--s-5) var(--s-2); }
+/* 改好了但重讀失敗：灰字一句（同「粗估」撈不到的那句 .lib-unverified-note） */
+.sd-note { padding: 0 var(--s-5) var(--s-2); font-size: var(--t-sm); }
+.sd-mlist { padding-top: var(--s-1); padding-bottom: calc(var(--fab-h) + var(--s-4)); }
+.sd-mlist .lib-group:first-child .lib-group-title { margin-top: var(--s-1); }
+.sd-only-records { margin: var(--s-2) var(--s-1); font-size: var(--t-sm); }
+.sd-addrow { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 48px; margin-top: var(--s-3); padding: 0 var(--s-4); border-radius: var(--r-tab);
+  border: 1.5px dashed var(--rule-field); background: none; color: var(--accent); font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer;
+  -webkit-appearance: none; appearance: none; }
+.sd-addrow svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.sd-addrow:active { opacity: .6; }
+.sd-addrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sd-remove { display: block; min-height: 44px; margin: var(--s-3) auto 0; padding: 0 var(--s-4); border: none; background: none; color: var(--over);
+  font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sd-remove:disabled { color: var(--ink-faint); cursor: default; }
+/* 「挑」：同吃什麼一家的那一塊 */
+.sd-choose { margin: 0 var(--s-5) var(--s-4); border-radius: var(--r-btn); background: var(--paper); }
+/* 一張卡：店家那一行（點了回那家）、類型（點了出 16 格） */
+.fc-lbl { margin: var(--s-4) 0 var(--s-2); font-size: var(--t-xs); font-weight: 700; color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.fc-shop { padding: var(--s-2) var(--s-3); border-radius: var(--r-tab); box-shadow: inset 0 0 0 1.5px var(--rule-subtle); }
+.fc-shop-now { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 44px; padding: 0; border: none; background: none;
+  font: inherit; color: var(--ink); text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.fc-shop-now .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fc-shop-now .tx b { font-size: var(--t-base); font-weight: 700; }
+.fc-shop-now .tx span { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.fc-shop-now:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tab); }
+.fc-go { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fc-shop-loose { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: 44px; font-size: var(--t-sm); }
+.fc-st { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--s-2); border: none; border-radius: var(--r-sm);
+  background: var(--raised); color: var(--ink); font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.fc-st::before { content: ""; position: absolute; inset: -4px -2px; }
+.fc-st small { font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); }
+.fc-st:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fc-note { margin: var(--s-1) 0 0; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); line-height: 1.5; }
+.fc-type { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: var(--s-2) var(--s-3); border: none; border-radius: var(--r-tab);
+  background: var(--raised); color: var(--ink); font-family: inherit; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.fc-type b { font-size: var(--t-base); font-weight: 700; }
+.fc-type .h { flex: 1; text-align: right; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
+.fc-type:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fc-tgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-1); margin-top: var(--s-2); }
+.fc-tc { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 76px; padding: var(--s-2) 0; border: none; border-radius: var(--r-tab);
+  background: none; color: var(--ink); font-family: inherit; font-size: var(--t-xs); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.fc-tc[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; color: var(--accent-dark); }
+.fc-tc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fc-more { margin-top: var(--s-4); flex-wrap: wrap; }
+.fc-bar .lib-edit-actions { padding-top: 0; }
+/* 吃什麼：只打店名時最上面那一列、搜尋結果可以點的店名段頭（段 3a） */
+.dm-all { display: flex; align-items: center; gap: var(--s-2); width: calc(100% - 2 * var(--s-5)); min-height: 48px; margin: 0 var(--s-5) var(--s-3); padding: 0 var(--s-3) 0 var(--s-4);
+  border: none; border-radius: var(--r-tab); background: var(--accent-soft); color: var(--ink); font-family: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer;
+  -webkit-appearance: none; appearance: none; }
+.dm-all span { flex: 1; min-width: 0; }
+.dm-all b { font-weight: 700; }
+.dm-all .num { font-family: var(--font-num); }
+.dm-all:active { opacity: .6; }
+.dm-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dm-shop-go { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dm-shop-hit { width: 100%; border: none; background: none; color: var(--ink); font-family: inherit; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.dm-shop-hit small { margin-left: auto; }
+.dm-shop-hit:active { opacity: .6; }
+.dm-shop-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tab); }
+
 .lib-edit-actions { display: flex; gap: var(--s-2); padding-top: var(--s-1); }
 /* `flex: 1 1 auto; width: auto` 這組是必要的覆寫，不是保險：全域的 .pick-bar-btn 是
    `width: 100%` ＋ `flex-shrink: 0`（給底部確認列用，那裡橫向獨佔一整列、不該縮）。
@@ -1258,9 +1385,11 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .lib-edit-actions .cancel-btn:active { opacity: .6; }
 
 .lib-fab { position: fixed; right: var(--s-5); bottom: calc(var(--s-5) + var(--s-4)); z-index: 5;
-  width: 56px; height: 56px; border-radius: var(--r-pill); border: none; cursor: pointer;
+  width: var(--fab-size); height: var(--fab-size); border-radius: var(--r-pill); border: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-2); }
+/* 目錄（有 FAB 的那一頁）捲到底，最後一行（食藥署出處）不被 FAB 蓋住：同 .has-floating-bar .timeline 留底部列高＋呼吸 */
+.settings.lib-fab-room { padding-bottom: calc(var(--fab-h) + var(--s-4)); scroll-padding-bottom: calc(var(--fab-h) + var(--s-4)); }
 .lib-fab svg { width: 22px; height: 22px; stroke-width: 2.2; }
 .lib-fab:active { opacity: .8; }
 .lib-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1838,6 +1967,8 @@ h3.sect-lb { margin: 0; font-weight: 700; }
   font-size: var(--t-xs); font-weight: 600; vertical-align: 1px; }
 
 .est-why { font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.45; }
+/* 打的條件字沒套（段 3a：上次有自訂選項，照上次原樣記）：一行灰小字，同 .est-why */
+.mods-skipped { margin: 0; font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.45; letter-spacing: var(--track-xs); }
 .est-why .rng { color: var(--ink); font-weight: 600; margin-right: var(--s-2); }
 
 /* 列內動作：描邊小膠囊（v2.154，使用者 2026-11-22 選，樣張 estimate-library.html）。視覺 32px 高，::before 把命中區撐到 44px。

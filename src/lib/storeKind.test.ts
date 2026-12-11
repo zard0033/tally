@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { aiText, parseBox, searchFoods } from './logFind'
 import { foundItem, typedMods } from './logMeal'
-import { foodStores, kindFoodIds, learnStoreKinds, searchKind, STORE_KINDS, storeKindOf, storeKinds, type StoreRow } from './storeKind'
+import { canonFood, canonRecords, canonStoreRows, foodStores, kindFoodIds, learnStoreKinds, searchKind, STORE_KINDS, storeCanon, storeKindOf, storeKinds, type StoreRow } from './storeKind'
 
 const f = (id: number, name: string, vendor: string | null, category: string | null, aliases: string[] = []) => ({
   id, name, vendor, aliases, category, kcal: 100, protein: 1, fat: 1, carb: 1, category_manual: false, verified: false,
@@ -151,5 +151,68 @@ describe('學店類（加入成功後）', () => {
     expect(learnStoreKinds([{ vendor: null, food: LEG }], STORES_OF, ROWS)).toEqual([])
     const own = foodStores([LEG], [rec(3, '阿華')])
     expect(learnStoreKinds([{ vendor: '阿 華', food: LEG }], own, ROWS)).toEqual([{ name: '阿 華', kind: '燒臘' }])
+  })
+})
+
+/* 段 3a：stores.aliases（舊名字）。改店名、併店之後舊名字留在新那家；打舊名字、舊資料寫舊名字的都算那家。 */
+describe('舊名字換正式店名（段 3a）', () => {
+  const OLD: StoreRow[] = [
+    { name: '7-ELEVEN', kind: '便利商店', aliases: ['7-11', 'seven'] },
+    { name: '7-11', kind: '便利商店' }, // 舊版 App 背景學店類插回來的同名列：舊名字贏過它
+    { name: 'Seven', kind: '速食', aliases: ['小七'] },
+    { name: '全家', kind: '便利商店' },
+  ]
+
+  it('storeCanon：舊名字（照摺疊比：711、７－１１ 都算）換成正式店名；舊名字贏過同名的列；不認得的去前後空白照原樣', () => {
+    const canon = storeCanon(OLD)
+    expect(canon('7-11')).toBe('7-ELEVEN')
+    expect(canon('711')).toBe('7-ELEVEN')
+    expect(canon('７－１１')).toBe('7-ELEVEN')
+    expect(canon('SEVEN')).toBe('7-ELEVEN')
+    expect(canon(' 全家 ')).toBe('全家')
+    expect(canon('萊爾富 ')).toBe('萊爾富')
+  })
+
+  it('canonStoreRows：店名是別家舊名字的列併進舊名字的主人（店類用主人的，它自己的舊名字也歸主人）', () => {
+    const rows = canonStoreRows(OLD)
+    expect(rows.map((r) => r.name)).toEqual(['7-ELEVEN', '全家'])
+    expect(rows[0].kind).toBe('便利商店')
+    expect(rows[0].aliases).toEqual(['7-11', 'seven', '小七'])
+  })
+
+  it('拿掉舊名字之後不再換', () => {
+    const canon = storeCanon([{ name: '7-ELEVEN', kind: '便利商店', aliases: [] }])
+    expect(canon('7-11')).toBe('7-11')
+  })
+
+  it('canonFood：店家與「店家 品名」叫法的店家段換正式店名，改寫後同名的去重；沒變回原物件', () => {
+    const canon = storeCanon(OLD)
+    const food = f(9, '茶葉蛋', '7-11', '配菜', ['7-11 滷蛋', '7-ELEVEN 滷蛋', '茶蛋'])
+    expect(canonFood(food, canon)).toMatchObject({ vendor: '7-ELEVEN', aliases: ['7-ELEVEN 滷蛋', '茶蛋'] })
+    const same = f(10, '拿鐵', '全家', '飲料', ['全家 咖啡'])
+    expect(canonFood(same, canon)).toBe(same)
+  })
+
+  it('記一筆的搜尋認得舊名字：打「7-11 茶葉蛋」記在 7-ELEVEN', () => {
+    const canon = storeCanon(OLD)
+    const known = [...OLD.map((r) => r.name), ...OLD.flatMap((r) => r.aliases ?? [])]
+    expect(parseBox('7-11 茶葉蛋', known, null, [], canon)).toEqual({ store: '7-ELEVEN', item: '茶葉蛋', storeOnly: false })
+    expect(parseBox('711', known, null, [], canon)).toEqual({ store: '7-ELEVEN', item: '711', storeOnly: true })
+  })
+})
+
+describe('canonRecords（晚餐建議、照上次記的回看紀錄）', () => {
+  it('紀錄自己記的店家與帶出來的食物店家都換成正式店名；沒記的照留', () => {
+    const canon = storeCanon([{ name: '7-ELEVEN', kind: '便利商店', aliases: ['7-11'] }])
+    const rows = [
+      { id: 1, vendor: '7-11', foods: { name: '茶葉蛋', vendor: null } },
+      { id: 2, vendor: null, foods: { name: '大亨堡', vendor: '7-11' } },
+      { id: 3, vendor: null, foods: null },
+    ]
+    expect(canonRecords(rows, canon)).toEqual([
+      { id: 1, vendor: '7-ELEVEN', foods: { name: '茶葉蛋', vendor: null } },
+      { id: 2, vendor: null, foods: { name: '大亨堡', vendor: '7-ELEVEN' } },
+      { id: 3, vendor: null, foods: null },
+    ])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BLANK_FOOD_FORM, MACRO_MAX, NO_VENDOR, addAliases, byFoodName, foodMatches, foodToForm, groupByVendor, readingToForm, validateFoodForm, type LabelReading } from './foodForm'
+import { BLANK_FOOD_FORM, MACRO_MAX, addAliases, byFoodName, foodToForm, readingToForm, validateFoodForm, type LabelReading } from './foodForm'
 
 /** 校準階段那張伯朗奶茶隨身包的真實讀數（spec.md「接縫」節）。 */
 const BROWN: LabelReading = {
@@ -52,27 +52,6 @@ describe('readingToForm', () => {
   })
 })
 
-describe('foodMatches', () => {
-  const f = { name: '雞胸餐盒', vendor: 'Ａ店' }
-  it('空字串與空白全部命中', () => {
-    expect(foodMatches(f, '')).toBe(true)
-    expect(foodMatches(f, '   ')).toBe(true)
-  })
-  it('比對品名與店家，不分大小寫', () => {
-    expect(foodMatches(f, '餐盒')).toBe(true)
-    expect(foodMatches({ name: 'Latte', vendor: 'Cafe' }, 'cAFe')).toBe(true)
-    expect(foodMatches(f, '牛排')).toBe(false)
-  })
-  it('沒有店家時只比品名', () => {
-    expect(foodMatches({ name: '雞胸餐盒', vendor: null }, 'a店')).toBe(false)
-  })
-  it('也比對別名：「中薯」找得到「麥當勞薯條（中）」；沒帶別名（舊呼叫端）照舊', () => {
-    expect(foodMatches({ name: '麥當勞薯條（中）', vendor: '麥當勞', aliases: ['中薯', 'Fries'] }, '中薯')).toBe(true)
-    expect(foodMatches({ name: '麥當勞薯條（中）', vendor: '麥當勞', aliases: ['中薯', 'Fries'] }, 'fries')).toBe(true)
-    expect(foodMatches({ name: '麥當勞薯條（中）', vendor: '麥當勞', aliases: [] }, '中薯')).toBe(false)
-  })
-})
-
 describe('addAliases', () => {
   it('照頓號、逗號切開，去空白、去重、丟掉空的，不跟已有的重複', () => {
     expect(addAliases(['中薯'], ' 薯條、中薯，,Fries ')).toEqual(['中薯', '薯條', 'Fries'])
@@ -102,26 +81,6 @@ describe('byFoodName', () => {
   })
 })
 
-describe('groupByVendor', () => {
-  const f = (name: string, vendor: string | null) => ({ name, vendor })
-  it('NO_VENDOR 就是畫面上的「通用（不分店家）」', () => {
-    expect(NO_VENDOR).toBe('通用（不分店家）')
-  })
-  it('店家照筆畫序（八方 2 畫在三商 3 畫前，與碼位序相反）、未標店家固定最後，組內依品名', () => {
-    const groups = groupByVendor([f('e', '三商'), f('b', null), f('d', '八方'), f('a', null), f('c', '三商')])
-    expect(groups.map((g) => g.vendor)).toEqual(['八方', '三商', NO_VENDOR])
-    expect(groups.map((g) => g.items.map((x) => x.name))).toEqual([['d'], ['c', 'e'], ['a', 'b']])
-  })
-  it('只有未標店家 → 一組；空清單 → 沒有組', () => {
-    expect(groupByVendor([f('a', null)])).toEqual([{ vendor: NO_VENDOR, items: [f('a', null)] }])
-    expect(groupByVendor([])).toEqual([])
-  })
-  it('不改動傳進來的陣列', () => {
-    const list = [f('b', null), f('a', null)]
-    groupByVendor(list)
-    expect(list.map((x) => x.name)).toEqual(['b', 'a'])
-  })
-})
 
 describe('validateFoodForm', () => {
   const ok = { ...BLANK_FOOD_FORM, name: '雞胸', kcal: '120', protein: '25' }

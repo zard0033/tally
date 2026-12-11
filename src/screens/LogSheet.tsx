@@ -32,7 +32,7 @@ import { BLANK_FOOD_FORM, byFoodName, validateFoodForm, vendorOptionsOf, type Fo
 import { duplicateCheck, foodLabel, recencyRank } from '@/lib/foodMatch'
 import { byQuotaFit, overQuotaAmounts } from '@/lib/foodPicks'
 import { formatOverAria, formatOverDelta, macroExceeds, num, pickBarRight, roundTo1, rowOverage, sumIntake, type IntakeTotals } from '@/lib/formulas'
-import { aiText, foldKey, hasHalfQty, knownStores, parseBox, recordNames, searchFoods, storeFoodIds, stripQty, type BoxQuery } from '@/lib/logFind'
+import { aiText, foldKey, hasHalfQty, knownStores, parseBox, recordNames, type BoxQuery } from '@/lib/logFind'
 import {
   adoptMods,
   aiLibItem,
@@ -53,6 +53,7 @@ import {
   perServing,
   pickKey,
   savePlan,
+  skippedNote,
   typedMods,
   unsettled,
   wantsPair,
@@ -65,16 +66,18 @@ import {
 } from '@/lib/logMeal'
 import type { FoodCategory } from '@/lib/categories'
 import { allMealCombos, comboKind, eatenAtMeal, searchCombos } from '@/lib/decideMeal'
+import { storeChoices, storeEntries } from '@/lib/storeDirectory'
 import { bestNeed, daysBetween, helpCandidates, mealCombos, otherMealAnchors, type Combo, type MealAnchor } from '@/lib/helpPick'
 import { effectivePick, LAST_COMBO, OFTEN_COMBO, oftenCombo, preselect, vendorKeys } from '@/lib/logPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
-import { isPickBase, normalizeMods, pickInGroup, stripModWords } from '@/lib/portionMods'
+import { hasUnknownMods, isPickBase, modLabel, normalizeMods, pickInGroup, sameKnownMods } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
-import { foodStores, kindFoodIds, learnStoreKinds, searchKind, storeKinds, type StoreRow } from '@/lib/storeKind'
+import { boxHits, canonFood, canonStoreRows, foodStores, learnStoreKinds, storeCanon, storeKinds, type StoreRow } from '@/lib/storeKind'
 import DecideMeal, { type DecidePage, type OffWhy } from './DecideMeal'
 import LogLibrary from './LogLibrary'
 import { PickCard, PickRow } from './LogPick'
 import MealSection, { type FixState } from './MealSection'
+import StoreMenu from './StoreMenu'
 import type { LogSheetProps } from './types'
 
 type View = 'main' | 'library' | 'food-form' | 'decide'
@@ -84,7 +87,7 @@ const FIX_IDLE: FixState = { open: false, text: '', status: 'idle' }
 const BOX_LABEL = '找食物'
 
 export default function LogSheet(props: LogSheetProps) {
-  const { open, meal: initialMeal, decide: initialDecide, preload, foods, dayData, targets, weightKg, onClose, onCreateIntake, onCreateFood, onCreateEstimateFood, onUpdateFood, onSetCategory } = props
+  const { open, meal: initialMeal, decide: initialDecide, preload, foods: rawFoods, dayData, targets, weightKg, onClose, onCreateIntake, onCreateFood, onCreateEstimateFood, onUpdateFood, onSetCategory } = props
 
   const [meal, setMeal] = useState<MealKey | null>(initialMeal)
   const [view, setView] = useState<View>('main')
@@ -103,11 +106,21 @@ export default function LogSheet(props: LogSheetProps) {
   /** 辨識中鎖住關閉（關閉鈕＋下滑）——誤關的代價是那張照片白拍。 */
   const [scanBusy, setScanBusy] = useState(false)
   /** 近 60 天的紀錄（由新到舊）：常吃、整組、在那家記過的、舊紀錄的品名、搭配卡、同名挑最近記過的都看它。撈不到就是空的，那幾段不出、搜尋照常。 */
-  const [hist, setHist] = useState<RecentIntakeRow[]>([])
+  const [rawHist, setHist] = useState<RecentIntakeRow[]>([])
   /** 紀錄撈到了沒：幫我想要分得出「還在讀／讀不到」跟「真的沒有吃過的整餐」。 */
   const [histState, setHistState] = useState<'loading' | 'done' | 'error'>('loading')
   /** 店家的店類（stores，段 2 甲）：null＝還在讀或讀不到（表還沒建、斷線）——這時不認店類，搜尋照舊、不學店類、不打 Notice。 */
-  const [storeRows, setStoreRows] = useState<StoreRow[] | null>(null)
+  const [rawStoreRows, setStoreRows] = useState<StoreRow[] | null>(null)
+  /* 店名換成正式店名（段 3a stores.aliases）：食物、紀錄、這天的紀錄、店家列都先換——之後的搜尋、比店、學店類、寫進紀錄的店家全看正式店名，
+     舊版裝置寫的「7-11」照樣算 7-ELEVEN。stores 還沒讀到時原樣。 */
+  const canon = useMemo(() => storeCanon(rawStoreRows ?? []), [rawStoreRows])
+  const storeRows = useMemo(() => (rawStoreRows ? canonStoreRows(rawStoreRows) : null), [rawStoreRows])
+  const foods = useMemo(() => rawFoods.map((f) => canonFood(f, canon)), [rawFoods, canon])
+  const hist = useMemo(() => rawHist.map((r) => (r.vendor ? { ...r, vendor: canon(r.vendor) } : r)), [rawHist, canon])
+  const dayRows = useMemo(
+    () => (dayData.rows ?? []).map((r) => ({ ...r, vendor: r.vendor ? canon(r.vendor) : r.vendor, foods: r.foods?.vendor ? { ...r.foods, vendor: canon(r.foods.vendor) } : r.foods })),
+    [dayData.rows, canon],
+  )
   const [fixes, setFixes] = useState<Record<string, FixState>>({})
   const fixBusy = Object.values(fixes).some((f) => f.status === 'busy')
   /** 剛估好回來的列：播浮現，播完清掉。 */
@@ -250,7 +263,8 @@ export default function LogSheet(props: LogSheetProps) {
   const libById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods])
   const foodOf = (id: number) => libById.get(id)
   const rank = useMemo(() => recencyRank(hist), [hist])
-  const stores = useMemo(() => knownStores(hist, foods), [hist, foods])
+  // 舊名字也要認得出是店名（parseBox 再換成正式店名）
+  const stores = useMemo(() => [...knownStores(hist, foods), ...(rawStoreRows ?? []).flatMap((r) => r.aliases ?? [])], [hist, foods, rawStoreRows])
   const vendorOptions = useMemo(() => vendorOptionsOf(foods), [foods])
   const inMeal = new Set(items.flatMap((i) => (i.kind === 'lib' ? [i.key] : [])))
   const inMealFoods = new Set(items.flatMap((i) => (i.kind === 'lib' ? [i.foodId] : [])))
@@ -512,7 +526,7 @@ export default function LogSheet(props: LogSheetProps) {
   }
   /** 吃什麼點一列：整組加進這一餐（份量、微調照最近那次；這一餐已經有的食物不重複加），回到記一筆，焦點接到剛加的第一列。 */
   function pickCombo(c: Combo) {
-    const added = c.rows.filter((r) => !inMealFoods.has(r.food.id)).map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))
+    const added = c.rows.filter((r) => !inMealFoods.has(r.food.id)).map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods, snap: r.snap }))
     if (added.length) add(...added)
     openUnpicked(added)
     setDecidePick(added.map((a) => a.id))
@@ -530,7 +544,7 @@ export default function LogSheet(props: LogSheetProps) {
     setDecidePick([])
     setKcalOpen(false)
     setView('decide')
-    focusLater(decidePage.step === 'list' ? '.libp-head .back-btn' : '.dm-head .chip[aria-pressed="true"]')
+    focusLater(decidePage.step === 'kinds' ? '.dm-head .chip[aria-pressed="true"]' : '.libp-head .back-btn')
   }
   /** 吃什麼回記一筆（空狀態的「記一筆」、換一個之後的「‹ 記一筆」）：換一個拿掉的放回去。 */
   function decideToLog() {
@@ -600,8 +614,8 @@ export default function LogSheet(props: LogSheetProps) {
 
   /* v2.47：不是 `=== localDate()`——明天也算「還能改變結果」，確認列要顯示「剩 N」。 */
   const plannable = isPlannable(dayData.date)
-  const eaten = sumIntake(dayData.rows ?? [])
-  const loggedMeals = new Set((dayData.rows ?? []).map((r) => r.meal))
+  const eaten = sumIntake(dayRows)
+  const loggedMeals = new Set(dayRows.map((r) => r.meal))
   const sumItems = (list: readonly MealItem[]) =>
     list.reduce(
       (t, it) => {
@@ -644,28 +658,16 @@ export default function LogSheet(props: LogSheetProps) {
   /* 店類（段 2 甲）：stores 讀到了才認；打店類時那一類店家的食物從每筆食物掛的店推（食物的店家、「店家 品名」別名、近 60 天在哪家記過） */
   const kinds = useMemo(() => (storeRows ? storeKinds(storeRows) : []), [storeRows])
   const storesOf = useMemo(() => foodStores(foods, hist), [foods, hist])
-  const bq = useMemo(() => parseBox(deferredQuery, stores, notStore, kinds), [deferredQuery, stores, notStore, kinds])
+  const bq = useMemo(() => parseBox(deferredQuery, stores, notStore, kinds, canon), [deferredQuery, stores, notStore, kinds, canon])
   /** 舊紀錄自己的品名（以前代替記的「油雞腿飯」）：搜尋時當那筆食物的叫法（v2.179） */
   const oldNames = useMemo(() => recordNames(hist, (id) => libById.get(id)), [hist, libById])
   /** 框的解讀 → 對到的食物（記一筆的框與吃什麼的搜尋框同一套） */
-  const hitsFor = useCallback((bq: BoxQuery) => {
-    /* 找的時候不看結尾的份量字（「麵線糊半碗」找麵線糊，v2.177）；送去 AI 估的照原字。
-       打的剛好是某筆食物的全名（食品庫有「白飯一碗」）就照原字找，它才會排第一（review）。
-       條件字也不看（「去皮雞腿便當」找雞腿便當，勾了直接選好去皮；使用者 2026-12-04） */
-    const full = (s: string) => sortedFoods.some((f) => foldKey(f.name) === foldKey(s))
-    // 份量字在條件字前後都可能（「紅茶半糖兩杯」「兩杯半糖」）：條件字拿掉前後各拿一次
-    // 原字就有品名含它的（食品庫有「義美無糖豆漿」，打「無糖豆漿」）照原字找：無糖是那樣東西的一部分，拿掉會讓有糖的排前面（review）
-    const named = (s: string) => sortedFoods.some((f) => foldKey(f.name).includes(foldKey(s)))
-    const bare = stripQty(bq.item)
-    const findText = full(bq.item) ? bq.item : full(bare) || named(bare) ? bare : stripQty(stripModWords(bare))
-    /* 一樣東西一列（地基重做段 1，v2.179）：品名、叫法、舊紀錄的品名、店家怎麼對到都併成食物那一列；打店名時那家的東西排最前
-       （屬於那家、有那家的「店家 品名」別名、在那家記過的） */
-    const storeIds = bq.store ? storeFoodIds(hist, bq.store, (id) => libById.get(id)) : undefined
-    /* 打店類：照字找＋那一類店家的食物（只打店類），或在那一類裡找（「燒臘 雞腿」）；店類不是店，不記店家、不出「在 X 買」 */
-    return bq.kind && storeRows
-      ? searchKind(sortedFoods, findText, kindFoodIds(bq.kind, storesOf, storeRows), { names: oldNames, kindOnly: !!bq.kindOnly })
-      : searchFoods(sortedFoods, findText, { names: oldNames, store: bq.store, storeIds, storeOnly: bq.storeOnly })
-  }, [hist, libById, sortedFoods, oldNames, storeRows, storesOf])
+  /* 一樣東西一列（地基重做段 1，v2.179）：品名、叫法、舊紀錄的品名、店家怎麼對到都併成食物那一列；打店名時那家的東西排最前。
+     打店類：照字找＋那一類店家的食物，或在那一類裡找；店類不是店，不記店家、不出「在 X 買」。規則在 storeKind.boxHits（食品庫的搜尋同一支） */
+  const hitsFor = useCallback(
+    (bq: BoxQuery) => boxHits(bq, sortedFoods, { records: hist, foodOf: (id) => libById.get(id), names: oldNames, rows: storeRows, storesOf }),
+    [hist, libById, sortedFoods, oldNames, storeRows, storesOf],
+  )
   const found = useMemo(() => {
     if (!bq) return null
     return hitsFor(bq).map((h) => {
@@ -675,9 +677,20 @@ export default function LogSheet(props: LogSheetProps) {
       const { clear } = typedMods(h.food, h, bq)
       const prev = last.get(it.key) ?? last.get(pickKey(h.food, null, null))
       const kept = clear.reduce((acc, g) => pickInGroup(acc, g, null, h.food), prev?.mods ?? [])
-      const mods = normalizeMods([...kept, ...it.mods], h.food)
+      const typed = normalizeMods([...kept, ...it.mods], h.food)
       // 條件不再寫成列上小字（v2.188：列只放品名＋店家或熱量），選上頂端卡後看微調那一句
-      return { h, item: { ...it, mods }, snap: prev?.snap ?? null }
+      // 上次帶著解不出來的自訂選項（段 3a）：數字只能照那筆紀錄的單份值，所以打的條件字改到認得的那半時算不出來——
+      // 這一列照上次原樣、不套打的字（套了會記成新的代碼配舊的數字）
+      const prevMods = prev && hasUnknownMods(prev.mods) ? normalizeMods(prev.mods, h.food) : null
+      const keep = prevMods !== null && !sameKnownMods(typed, prevMods) ? prevMods : null
+      const mods = keep ?? typed
+      // 沒套的打的字寫一行告訴你（不然打了「不要飯」卻照上次記，看不出來）
+      const skipped = keep ? it.mods.filter((c) => !keep.includes(c)).flatMap((c) => modLabel(c) ?? []) : null
+      return {
+        h,
+        item: { ...it, mods, ...(prev?.snap && hasUnknownMods(mods) ? { snap: prev.snap } : {}), ...(skipped ? { skipped } : {}) },
+        snap: prev?.snap ?? null,
+      }
     })
   }, [bq, hitsFor, last])
 
@@ -695,7 +708,7 @@ export default function LogSheet(props: LogSheetProps) {
     const f = libById.get(i.foodId)
     return f ? [{ category: f.category, vendor: i.vendor ?? f.vendor }] : []
   })
-  const { notInMeal, sameShop, combos } = helpCandidates(pastCombos, inMealFoods, anchors, meal ? otherMealAnchors(dayData.rows ?? [], meal) : [])
+  const { notInMeal, sameShop, combos } = helpCandidates(pastCombos, inMealFoods, anchors, meal ? otherMealAnchors(dayRows, meal) : [])
   const decideLoad = histState === 'loading' ? '讀取你吃過的…' : histState === 'error' ? '讀不到你的紀錄，推不出來；連上網路後重開一次' : null
   /* 一類吃過、卻一組都推不出來的原因（格子的小字與空狀態）：都已經在這一餐 → 這一餐已經有別家的正餐 → 今天別餐吃過那家 */
   const offWhy = (kind: FoodCategory): OffWhy | null => {
@@ -704,15 +717,21 @@ export default function LogSheet(props: LogSheetProps) {
     if (!has(pastCombos)) return null
     if (!has(notInMeal)) return { tile: '已經在這一餐', title: `${kind}已經在這一餐了`, desc: '這一類吃過的都已經在這一餐。' }
     if (!has(sameShop)) return { tile: '這餐選了別家', title: `${kind}沒有同一家的`, desc: '這一餐已經有別家的正餐，只推同一家。' }
-    const at = eatenAtMeal(pastCombos.filter((c) => comboKind(c) === kind), dayData.rows ?? [], meal)
+    const at = eatenAtMeal(pastCombos.filter((c) => comboKind(c) === kind), dayRows, meal)
     return at ? { tile: '今天吃過', title: `${kind}今天${mealLabel(at as MealKey)}吃過了`, desc: `那家先不推，${label}換別的。` } : null
   }
   /* 吃什麼的搜尋：不分餐別的整餐＋食品庫裡其他對到的 */
   // 只在吃什麼那一頁算：回記一筆後框裡的字留著（換一個要回結果），別讓記一筆每打一字都重搜
   const decideFind = view === 'decide' && decidePage.step === 'kinds' ? (decidePage.find ?? '') : ''
   const allCombos = useMemo(() => allMealCombos(hist, dayData.date, (id) => libById.get(id)), [hist, libById, dayData.date])
-  const decideQuery = parseBox(decideFind, stores, null, kinds)
+  const decideQuery = parseBox(decideFind, stores, null, kinds, canon)
   const decideResults = decideQuery ? searchCombos(allCombos, hitsFor(decideQuery).map((h) => h.food), inMealFoods) : null
+  /* 吃什麼進一家店（段 3a「挑」）：那家的東西＝屬於那家的＋叫法掛在那家的＋近 60 天在那家記過的不分店東西，照最剛好排、這一餐已有的不列 */
+  const decideEntries = useMemo(() => (view === 'decide' ? storeEntries(foods, hist, storeRows ?? [], dayData.date) : []), [view, foods, hist, storeRows, dayData.date])
+  const storeAllEntry = decideQuery?.storeOnly && decideQuery.store ? decideEntries.find((e) => e.key === foldKey(decideQuery.store ?? '')) : undefined
+  const storePage = decidePage.step === 'store' ? decidePage : null
+  const storePageEntry = storePage ? (decideEntries.find((e) => e.key === foldKey(storePage.store)) ?? null) : null
+  const storePageRows = storePageEntry ? storeChoices(storePageEntry, hist, inMealFoods, room, need.protein, dayData.date) : []
   const decideMeals = MEALS.filter((m) => !loggedMeals.has(m.key) || m.key === meal).map((m) => m.key)
   /** 記一筆頂端「從吃什麼挑的」：挑來的那幾列還有一列在這一餐才出。 */
   const fromDecide = decidePick.some((id) => items.some((i) => i.id === id))
@@ -732,7 +751,7 @@ export default function LogSheet(props: LogSheetProps) {
     ? freq.map((r) => ({
         key: r.key,
         added: inMealFoods.has(r.food.id),
-        item: { ...libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }), id: `pick-${r.key}` },
+        item: { ...libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods, snap: r.snap }), id: `pick-${r.key}` },
         food: r.food,
         name: r.name ?? r.food.name,
         vendor: r.vendor ?? r.food.vendor,
@@ -767,7 +786,7 @@ export default function LogSheet(props: LogSheetProps) {
       ? { ...selCand.item, qty: selEdit.qty, qtyDraft: selEdit.qtyDraft, mods: selEdit.mods }
       : selCand.item
     : null
-  const comboItems = (rows: readonly RecordRow[]) => rows.map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))
+  const comboItems = (rows: readonly RecordRow[]) => rows.map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods, snap: r.snap }))
   const selItems: LibItem[] = selItem ? [selItem] : selId === LAST_COMBO ? comboItems(comboLeft) : selId === OFTEN_COMBO ? comboItems(oftenLeft) : []
   /** 框裡的字還沒反映到清單（注音組字中、清單晚一拍）：卡上的還是舊的那樣，這時不能記下、不能再加一樣（review Q1） */
   const typing = query !== deferredQuery
@@ -861,7 +880,8 @@ export default function LogSheet(props: LogSheetProps) {
           target={selCand.food}
           pickBase={isPickBase(selCand.food, num(selCand.food.kcal))}
           mods={selItem.mods}
-          showMods
+          // 帶著解不出來的自訂選項（段 3a）：微調那句收起，改份數照那筆紀錄的單份值
+          showMods={!hasUnknownMods(selItem.mods)}
           aiMods={null}
           qty={selItem.qty}
           qtyDraft={selItem.qtyDraft}
@@ -873,6 +893,7 @@ export default function LogSheet(props: LogSheetProps) {
           onQtyInput={(raw) => editSel((i) => qtyTyped(i, raw))}
           onQtyBlur={(raw) => editSel((i) => qtySettled(i, raw))}
         />
+        {selItem.skipped && <p className="mods-skipped">{skippedNote(selItem.skipped)}</p>}
       </PickCard>
     )
   } else if (selId === LAST_COMBO && combo) {
@@ -1242,7 +1263,7 @@ export default function LogSheet(props: LogSheetProps) {
                         onClick={() => {
                           // 搭配卡是因為卡上那樣才出的：加了飲料（已加不再是空的）卡上那樣不能因此被預選規則換掉（review H1）
                           pinSel()
-                          add(libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))
+                          add(libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods, snap: r.snap }))
                         }}
                       >
                         <span aria-hidden="true">
@@ -1283,7 +1304,34 @@ export default function LogSheet(props: LogSheetProps) {
         </>
       )}
 
-      {view === 'decide' && meal && (
+      {view === 'decide' && meal && storePage && (
+        <StoreMenu
+          mode="choose"
+          top={
+            <>
+              <SheetGrabZone className="libp-head">
+                <button className="back-btn" type="button" onClick={() => setDecidePage({ step: 'kinds', q: storePage.q, find: storePage.find })}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M15 6l-6 6 6 6" />
+                  </svg>
+                  吃什麼
+                </button>
+                <span className="sheet-title">{storePageEntry?.name ?? storePage.store}</span>
+                {closeBtn}
+              </SheetGrabZone>
+              <p className="dm-line">
+                {label} · {room > 0 ? <>還能吃 <b className="num">{room}</b> 卡</> : '今天已經吃到目標了'} · 蛋白質要 <b className="num">{Math.max(0, Math.round(need.protein))}</b> g
+              </p>
+            </>
+          }
+          name={storePageEntry?.name ?? storePage.store}
+          items={storePageEntry?.foods.length ?? 0}
+          rows={storePageRows}
+          onPick={pickCombo}
+        />
+      )}
+
+      {view === 'decide' && meal && !storePage && (
         <DecideMeal
           close={closeBtn}
           meal={meal}
@@ -1304,6 +1352,8 @@ export default function LogSheet(props: LogSheetProps) {
           results={decideResults}
           offWhy={offWhy}
           onPick={pickCombo}
+          storeAll={storeAllEntry && storeAllEntry.name && storeAllEntry.foods.length > 0 ? { name: storeAllEntry.name, n: storeAllEntry.foods.length } : null}
+          onStore={(name) => setDecidePage((p) => ({ step: 'store', store: name, q: p.step === 'kinds' ? p.q : undefined, find: p.step === 'kinds' ? p.find : undefined }))}
           onLog={decideToLog}
           onBack={swapped ? decideToLog : null}
           onSetCategory={onSetCategory}

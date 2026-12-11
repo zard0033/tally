@@ -18,6 +18,7 @@ import {
   getSession,
   listFoods,
   listIntake,
+  listStores,
   onAuthStateChange,
   signOut as apiSignOut,
   updateIntakeDetail as apiUpdateIntakeDetail,
@@ -42,6 +43,7 @@ import { bestDinner, dinnerByBest, repeatToIntake, suggestMeals, type RepeatByMe
 import { decideDefaultMeal, defaultMeal, mealLabel, MEALS, preMeal, type MealKey } from '@/lib/meals'
 import { mealMacroRatio } from '@/lib/estimate'
 import { needsPick } from '@/lib/logMeal'
+import { canonFood, canonRecords, storeCanon, type StoreRow } from '@/lib/storeKind'
 import { parseStoredSession } from '@/lib/session'
 import Gate from '@/components/Gate'
 import Login from '@/screens/Login'
@@ -281,6 +283,15 @@ export default function App() {
     }
   }, [])
 
+  /* 店家（段 3a）：今日頁把舊名字顯示成正式店名要它。讀不到（表或欄還沒建、斷線）當作沒有舊名字，照原樣顯示。 */
+  const [storeRows, setStoreRows] = useState<StoreRow[]>([])
+  const refreshStores = useCallback(async () => {
+    try {
+      setStoreRows(await listStores())
+    } catch (e) {
+      console.warn('[店家] 讀不到 stores，店名照原樣顯示', e)
+    }
+  }, [])
   /* profile／最新體重／當日 intake／食品庫並行撈。
    * 食品庫在這裡一起撈，讓 LogSheet 拿到現成的 foods prop，不必自己管一份載入狀態，
    * 代價是開機多打一支 API，量體（23 筆）小到可以忽略。 */
@@ -329,6 +340,7 @@ export default function App() {
       setRows(filterPendingRow(r, date, pendingDelete.current, undoingIdsRef.current))
       setFoods(f)
       setNotice(null)
+      void refreshStores()
       cacheRef.current.set(date, r) // 也覆寫快取——這條路徑也會被 handleSaveWeight 呼叫
       // （存體重後重算目標），r 是這一天的最新狀態，讓快取跟著更新
       prefetchAdjacent(date)
@@ -350,7 +362,7 @@ export default function App() {
     }
     // 日期走顯式參數（跟 loadDay 對稱）——closure 抓 currentDate 曾造成
     // 「歷史日存設定後畫面日期與資料錯位」，precommit review 抓到的，別改回去
-  }, [showNotice, prefetchAdjacent, setFoods, listIntakeFresh])
+  }, [showNotice, prefetchAdjacent, setFoods, listIntakeFresh, refreshStores])
 
   /* 開機 effect 要呼叫最新的 load，但不能把 load 放進它的依賴——那個 effect 一重跑就會重讀
      localStorage、重呼叫 getSession、重註冊計時器。用 ref 取，effect 只依賴引用穩定的 setter。 */
@@ -473,12 +485,23 @@ export default function App() {
   )
   /* 今日頁的類型圖示也看同一份：剛補判或手動改的類型，不必等下次重撈就換圖示。 */
   const rowsWithCategories = useMemo(() => rows && withCategories(rows, categoryOverrides), [rows, categoryOverrides])
+  /* 店家換成正式店名（段 3a）：舊版裝置寫的舊名字「7-11」照樣顯示成、算成 7-ELEVEN——今日頁、晚餐建議與它記下去的店家都是。
+     沒有舊名字時原樣（不換物件）。 */
+  const storeCanonOrNull = useMemo(() => (storeRows.some((s) => s.aliases?.length) ? storeCanon(storeRows) : null), [storeRows])
+  const shownRows = useMemo(
+    () => (rowsWithCategories && storeCanonOrNull ? canonRecords(rowsWithCategories, storeCanonOrNull) : rowsWithCategories),
+    [rowsWithCategories, storeCanonOrNull],
+  )
+  const shownRepeat = useMemo(
+    () => (repeatHistory && storeCanonOrNull ? canonRecords(repeatHistory, storeCanonOrNull) : repeatHistory),
+    [repeatHistory, storeCanonOrNull],
+  )
   /* 避開重複看的是類型：當日清單與回看資料是補判前撈的，蓋上這次 session 補上或手動改的類型。
      晚餐在今天或明天、早午餐都記了時不在這裡挑（dinnerByBest），由下面的 bestDinner 接手。 */
   const plannable = isPlannable(currentDate)
   const suggestionsByMeal = useMemo(
-    () => suggestMeals(repeatHistory && withCategories(repeatHistory, categoryOverrides), currentDate, rowsWithCategories, plannable),
-    [repeatHistory, currentDate, rowsWithCategories, plannable, categoryOverrides],
+    () => suggestMeals(shownRepeat && withCategories(shownRepeat, categoryOverrides), currentDate, shownRows, plannable),
+    [shownRepeat, currentDate, shownRows, plannable, categoryOverrides],
   )
   /* 晚餐依缺口（v2.173）：幫我想「最剛好」的第一名，輸入跟記一筆的幫我想一樣（同一個近 60 天查詢、同一份食品庫、同一套門檻）。
      當天別餐看的是 rows（跟 LogSheet 的 dayData.rows 同一份）。今日頁這條永遠是第一名，不跟著幫我想裡的翻頁變。 */
@@ -486,10 +509,15 @@ export default function App() {
   const recentIntake = useRecentIntake(session ? session.user.id : null, wantsBest, currentDate, recentGen)
   const foodMap = useMemo(() => new Map((foods ?? []).map((f) => [f.id, f])), [foods])
   const weightKg = weight ? num(weight.weight_kg) : null
-  const dinnerBest = useMemo(
-    () => (wantsBest && recentIntake && rows && targets ? bestDinner(recentIntake, currentDate, rows, (id) => foodMap.get(id), targets, weightKg) : null),
-    [wantsBest, recentIntake, rows, targets, currentDate, foodMap, weightKg],
-  )
+  const dinnerBest = useMemo(() => {
+    if (!wantsBest || !recentIntake || !rows || !targets) return null
+    const c = storeCanonOrNull
+    const foodOf = (id: number) => {
+      const f = foodMap.get(id)
+      return f && c ? canonFood(f, c) : f
+    }
+    return bestDinner(c ? canonRecords(recentIntake, c) : recentIntake, currentDate, c ? canonRecords(rows, c) : rows, foodOf, targets, weightKg)
+  }, [wantsBest, recentIntake, rows, targets, currentDate, foodMap, weightKg, storeCanonOrNull])
   const repeatByMeal = useMemo<RepeatByMeal>(
     () => (dinnerBest ? { ...suggestionsByMeal, dinner: dinnerBest } : suggestionsByMeal),
     [suggestionsByMeal, dinnerBest],
@@ -756,6 +784,16 @@ export default function App() {
     },
     [showNotice, loadDay, listIntakeFresh],
   )
+  /* 食品庫改店名、併店、換店家之後（段 3a）：食物、店家、紀錄的店家都變了——食品庫、店家重撈，別天的快取作廢、這天重撈，
+     今日頁建議用的回看紀錄一起重撈（同刪食物）。 */
+  const handleStoresChanged = useCallback(async () => {
+    const [f] = await Promise.all([listFoods(), refreshStores()])
+    setFoods(f)
+    cacheRef.current.clear()
+    await refreshDay(currentDateRef.current)
+    resetRepeatHistory()
+    setRecentGen((n) => n + 1)
+  }, [setFoods, refreshStores, refreshDay, resetRepeatHistory])
 
   /* 今日頁一鍵加入。date 是點擊當下定的（途中可能切日）。進行中與失敗都記在 App，Today 只管畫：
      鎖著時直接忽略，不回傳別餐的結果、也不顯示錯誤（鈕本來就是鎖住的樣子）。 */
@@ -1106,7 +1144,7 @@ export default function App() {
           </Gate>
         ) : tab === 'today' ? (
           <Today
-            dayData={{ date: currentDate, rows: rowsWithCategories }}
+            dayData={{ date: currentDate, rows: shownRows }}
             targets={targets}
             currentDate={currentDate}
             markedDates={markedDates}
@@ -1145,6 +1183,7 @@ export default function App() {
             onUpdateFood={handleUpdateFood}
             onSetFoodCategory={handleSetCategory}
             onDeleteFood={deleteFoodAndRefresh}
+            onStoresChanged={handleStoresChanged}
             onSignOut={handleSignOut}
             onSubViewChange={setSettingsSubView}
           />

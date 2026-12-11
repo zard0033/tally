@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { aliasVendors, clampVendor, rowVendor, splitAlias } from './mealVendor'
 import { exactMatch, keysOf } from './foodMatch'
-import { foodMatches, vendorOptionsOf } from './foodForm'
+import { vendorOptionsOf } from './foodForm'
+import { searchFoods } from './logFind'
 
 const TEA = { id: 139, name: '手搖飲（無糖純茶＋寒天，大杯）', vendor: null, aliases: ['麻古 紅萱波波', '青山 菜燕春青'], verified: true }
 
@@ -40,8 +41,8 @@ describe('clampVendor', () => {
 })
 
 describe('別名收一次（AC 9）', () => {
-  it('搜尋（食品庫管理頁）：店名、品名、店名＋品名都找得到', () => {
-    for (const q of ['麻古', '紅萱波波', '麻古紅萱', '麻古 紅萱']) expect(foodMatches(TEA, q)).toBe(true)
+  it('搜尋（食品庫與記一筆同一支 searchFoods）：店名、品名、店名＋品名都找得到', () => {
+    for (const q of ['麻古', '紅萱波波', '麻古紅萱', '麻古 紅萱']) expect(searchFoods([TEA], q).map((h) => h.food.id), q).toEqual([139])
   })
   it('比對鍵多收「品名」那段：估一筆 AI 回「紅萱波波」算完全一樣', () => {
     expect(keysOf(TEA)).toContain('紅萱波波')

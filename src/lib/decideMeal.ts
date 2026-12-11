@@ -76,22 +76,27 @@ export interface ShopGroup {
 export function shopGroups(usable: readonly Combo[], kind: FoodCategory | null, room: number, protein: number, viewDate: string): ShopGroup[] {
   const ranked = rankBest(kind === null ? usable : usable.filter((c) => comboKind(c) === kind), room, protein)
   const groups = new Map<string, ShopGroup>()
-  // 差幾 g 用畫面上的整數算（頂端「要 N g」、列上「蛋白 N g」都是取整後的），不然會出現 35−30＝差 6
-  const need = Math.round(protein)
   for (const { combo } of ranked) {
     const shop = comboShop(combo)
     const key = shop === null ? '' : foldKey(shop)
     const g = groups.get(key) ?? { shop, rows: [] }
-    g.rows.push({
-      combo,
-      over: Math.max(0, Math.round(combo.kcal - room)),
-      rem: Math.max(0, Math.round(room - combo.kcal)),
-      short: Math.max(0, need - Math.round(combo.protein)),
-      daysAgo: daysBetween(combo.date, viewDate),
-    })
+    g.rows.push(fitRow(combo, room, protein, viewDate))
     groups.set(key, g)
   }
   return [...groups.values()]
+}
+
+/** 一組吃了剛不剛好（吃什麼的列、一家店「挑」的列共用）：超幾卡、剩幾卡、蛋白差幾 g、幾天前。 */
+export function fitRow(combo: Combo, room: number, protein: number, viewDate: string): DecideRow {
+  // 差幾 g 用畫面上的整數算（頂端「要 N g」、列上「蛋白 N g」都是取整後的），不然會出現 35−30＝差 6
+  const need = Math.round(protein)
+  return {
+    combo,
+    over: Math.max(0, Math.round(combo.kcal - room)),
+    rem: Math.max(0, Math.round(room - combo.kcal)),
+    short: Math.max(0, need - Math.round(combo.protein)),
+    daysAgo: combo.date ? daysBetween(combo.date, viewDate) : 0,
+  }
 }
 
 /** 搜尋用的整餐池：不分餐別（近 60 天、檢視日之前）。同一組在兩個餐別都吃過算一組：次數相加、品項照最近那次。 */

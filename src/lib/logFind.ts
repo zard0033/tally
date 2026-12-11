@@ -123,8 +123,9 @@ export interface BoxQuery {
  * 框裡的字 → 店名＋品名。knownStores：紀錄與食品庫出現過的店家。
  * notStore：使用者在框下的「在 {店} 買 ✕」按掉的那個店名——這次整串都當品名（「大杯 拿鐵」的大杯不是店）。
  * kinds：認得的店類（storeKind.storeKinds；stores 讀不到時傳空的＝打店類沒有加成）。打的字剛好是店類、或第一段是店類時先判成店類，不走「第一段是店名」。
+ * canon：認出的店名換成正式店名（storeKind.storeCanon；舊名字→那家）。
  */
-export function parseBox(text: string, knownStores: readonly string[], notStore: string | null = null, kinds: readonly string[] = []): BoxQuery | null {
+export function parseBox(text: string, knownStores: readonly string[], notStore: string | null = null, kinds: readonly string[] = [], canon: (store: string) => string = (s) => s): BoxQuery | null {
   const t = text.normalize('NFKC').trim().replace(/\s+/g, ' ')
   if (!t) return null
   const kindOf = (s: string) => kinds.find((k) => foldKey(k) === foldKey(s))
@@ -136,7 +137,11 @@ export function parseBox(text: string, knownStores: readonly string[], notStore:
     const only = isQtyOnly(head.item) || isModOnly(head.item)
     return { store: null, item: only ? t : head.item, storeOnly: false, kind, kindOnly: only }
   }
-  const known = (s: string) => knownStores.find((k) => foldKey(k) === foldKey(s)) ?? null
+  // 店的舊名字（段 3a stores.aliases）換成正式店名：打「7-11 茶葉蛋」記在 7-ELEVEN（knownStores 要含舊名字才認得出是店）
+  const known = (s: string) => {
+    const k = knownStores.find((x) => foldKey(x) === foldKey(s))
+    return k === undefined ? null : canon(k)
+  }
   // 整串只是份量（「10 顆」）不拆；整串剛好是記過的店名（含「的」的店名「阿嬤的店」）先認店名（review）
   if (isQtyOnly(t)) return { store: null, item: t, storeOnly: false }
   const split = splitAlias(t)
@@ -312,7 +317,7 @@ export interface LogRecord {
 }
 
 /** 在那家記過的食物：紀錄記的店家，沒記就看食物本身的店家。食物已不在食品庫的略過。 */
-export function storeFoodIds(records: readonly LogRecord[], store: string, foodOf: (id: number) => { vendor: string | null } | undefined): Set<number> {
+export function storeFoodIds(records: readonly Pick<LogRecord, 'food_id' | 'vendor'>[], store: string, foodOf: (id: number) => { vendor: string | null } | undefined): Set<number> {
   const want = foldKey(store)
   const out = new Set<number>()
   for (const r of records) {

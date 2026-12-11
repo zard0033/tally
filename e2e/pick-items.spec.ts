@@ -340,7 +340,11 @@ test('食品庫管理的列：空的底寫「挑料」不寫 0 卡；別的照�
   await page.locator('.tab[aria-label="設定"]').click()
   await page.locator('.entry-row', { hasText: '食品庫管理' }).click()
   const row = (name: string) => page.locator('[data-screen="food-library"] .lib-row').filter({ has: page.locator('.nm', { hasText: name }) })
+  // 段 3a：首頁是店家目錄，要看到列先搜
+  const search = page.locator('[aria-label="搜尋食品庫"]')
+  await search.fill('滷味')
   await expect(row('滷味').locator('.lib-kcal')).toHaveText('挑料')
+  await search.fill('雞胸餐盒')
   await expect(row('雞胸餐盒').locator('.lib-kcal')).toHaveText('380 卡')
 })
 

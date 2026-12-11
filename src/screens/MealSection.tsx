@@ -9,10 +9,10 @@ import ModTokens from '@/components/ModTokens'
 import type { Food } from '@/lib/api'
 import { asAiGave, canFix, draftName, fixTag, fixTextOk, isManualDraft, modTargetOf } from '@/lib/estimate'
 import { foodLabel } from '@/lib/foodMatch'
-import { adoptMods, itemTotals, needsPick, perServing, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
+import { adoptMods, itemTotals, needsPick, perServing, skippedNote, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
 import type { MealKey } from '@/lib/meals'
 import { num } from '@/lib/formulas'
-import { aiMarked, groupsFor, isPickBase, modTokens } from '@/lib/portionMods'
+import { aiMarked, groupsFor, hasUnknownMods, isPickBase, modTokens } from '@/lib/portionMods'
 
 export type FixStatus = 'idle' | 'busy' | 'error'
 
@@ -244,7 +244,8 @@ export default function MealSection(p: Props) {
               target={f}
               pickBase={isPickBase(f, num(f.kcal))}
               mods={item.mods}
-              showMods
+              // 帶著解不出來的自訂選項（段 3a）：微調那句收起，改份數照那筆紀錄的單份值
+              showMods={!hasUnknownMods(item.mods)}
               aiMods={null}
               qty={item.qty}
               qtyDraft={item.qtyDraft}
@@ -256,6 +257,7 @@ export default function MealSection(p: Props) {
               onQtyInput={(raw) => p.onQtyInput(item.id, raw)}
               onQtyBlur={(raw) => p.onQtyBlur(item.id, raw)}
             />
+            {item.skipped && <p className="mods-skipped">{skippedNote(item.skipped)}</p>}
             {foot(item, {
               dots: false,
               fix: null,

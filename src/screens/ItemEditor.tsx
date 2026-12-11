@@ -7,7 +7,7 @@ import SegmentedControl from '@/components/SegmentedControl'
 import { num } from '@/lib/formulas'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
 import { MACRO_MAX } from '@/lib/foodForm'
-import { applyMods, isPickBase, normalizeMods, picksOf, type Macros, type ModTarget } from '@/lib/portionMods'
+import { applyMods, hasUnknownMods, isPickBase, normalizeMods, picksOf, type Macros, type ModTarget } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
 
 /* 就地編輯區的數字欄標籤。與新增食物表單同一組字（DESIGN.md「新增食物表單欄位」），
@@ -262,7 +262,8 @@ export default function ItemEditor({
           <DeleteIcon />
         </button>
       </div>
-      {modBase && (
+      {/* 帶著解不出來的自訂選項（段 3a）：微調收起——用食品庫現值重算會把那個選項的數字丟掉；改份數照這筆自己的單份值 */}
+      {modBase && !hasUnknownMods(row.mods) && (
         <PortionMods
           target={modBase.target}
           base={modBase.base}

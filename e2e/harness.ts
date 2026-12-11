@@ -379,3 +379,29 @@ export async function recordText(page: Page, selector: string, key: string): Pro
 /** 份數（v2.190）：常用值點膠囊；0.7 這類、或要打字與按 − ＋ 的先開「其他」。 */
 export const pickQty = (scope: Locator, label: string) => scope.locator('.qty-chips').getByRole('button', { name: label, exact: true }).click()
 export const openStepper = (scope: Locator) => pickQty(scope, '其他')
+
+/* ── 食品庫（段 3a 起首頁是店家目錄：不分店 → 各店類一段 → 還沒定；點一家進那家、點一樣開卡） ── */
+
+/** 設定 → 食品庫管理，等店家目錄到齊再交還控制權。openApp 只等 profile/weight/targets（`.gauge-num`），
+ *  食品庫、店家、紀錄是另外的查詢——沒有這道守門，用一次性 count() 取基準值的測試會在資料還沒回來時讀到 0，
+ *  失敗訊息指向「找不到某個 aria-label」，跟真正的原因無關（precommit-review 抓到）。 */
+export async function openLibrary(page: Page) {
+  await page.locator('.tab[aria-label="設定"]').click()
+  await page.locator('.entry-row', { hasText: '食品庫管理' }).click()
+  await expect(page.locator('[data-screen="food-library"]')).toBeVisible()
+  await expect(page.locator('.sd-srow').first()).toBeVisible()
+}
+
+/** 從目錄進一家（name 是目錄上寫的店名；「不分店」也一樣）。 */
+export async function openStore(page: Page, name: string) {
+  await page.locator(`.sd-srow[aria-label^="${name}，"]`).click()
+  await expect(page.locator('[data-screen="food-library"][data-store] .lib-topbar h1')).toHaveText(name)
+}
+
+/** 點一樣開那一樣的卡（列要在畫面上：進那家或先搜尋）。 */
+export async function openFoodCard(page: Page, name: string): Promise<Locator> {
+  await page.locator(`[aria-label="編輯 ${name}"]`).first().click()
+  const card = page.locator('[data-screen="food-card"]')
+  await expect(card).toBeVisible()
+  return card
+}

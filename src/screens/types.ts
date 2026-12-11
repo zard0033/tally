@@ -146,6 +146,8 @@ export interface SettingsProps {
   onDeleteFood: (id: number) => Promise<void>
   /** 食品庫手動改類型（標成手動，AI 補判不再覆蓋）。 */
   onSetFoodCategory: (id: number, category: FoodCategory) => Promise<void>
+  /** 食品庫改店名、併店、換店家之後（段 3a）：App 重撈食品庫、店家與紀錄。 */
+  onStoresChanged: () => Promise<void>
   onSignOut: () => void
   /** 進入／離開次級頁面（每日目標／食品庫管理／體重趨勢）時回報，App 據此隱藏底部
    *  navbar——這幾頁自己有返回鍵，主導覽同時存在會讓使用者以為還在設定頁根層。 */

@@ -22,6 +22,7 @@ const FOOD = [
   'tally', 'interaction', 'quota-warning', 'food-library', 'vendor-autocomplete',
   'inline-edit', 'intake-detail', 'meal-exit-animation', 'form-macros-align', 'meal-suggest', 'portion-mods',
   'log-sheet', 'estimate', 'meal-vendor', 'decide-meal', 'log-pick', 'pick-items',
+  'library-stores', 'unknown-mods',
 ]
 const SETTINGS = ['settings-nav', 'daily-goal', 'weight-trend', 'weekly-compare']
 /* spring-sheet 的元件行為測試用記一筆 sheet 驗（v2.182 訓練移除後） */
@@ -37,6 +38,8 @@ const SCREENS = {
   MealSection: [...FOOD, ...SHEETS], FindRow: [...FOOD, ...SHEETS], LogLibrary: [...FOOD, ...SHEETS],
   DecideMeal: [...FOOD, ...SHEETS], // 吃什麼（v2.187 取代幫我想）
   LogPick: [...FOOD, ...SHEETS], // 記一筆「先選好一個」的頂端卡與列
+  // 一家店（食品庫「整理」＋吃什麼「挑」）、食品庫的卡（段 3a）
+  StoreMenu: [...FOOD, ...SHEETS, 'settings-nav'], FoodCard: [...FOOD, 'settings-nav'],
   // 食品庫從設定頁進（food-library.spec 的 openSettingsTab）
   Settings: [...SETTINGS, 'food-library', 'tally', 'interaction', 'form-macros-align'], DailyGoal: SETTINGS, MaintenanceCard: SETTINGS, WeightTrend: SETTINGS, WeeklyCompare: SETTINGS,
   Login: ['interaction'],
@@ -52,7 +55,7 @@ const FILES = {
   // 記一筆的找與這一餐（v2.167）
   'src/lib/logFind.ts': FOOD,
   'src/lib/logMeal.ts': FOOD,
-  // 店家與店類（段 2 甲，v2.184）：只有記一筆用
+  // 店家與店類（段 2 甲，v2.184）：記一筆、食品庫（段 3a 起店名換正式的）與今日頁顯示
   'src/lib/storeKind.ts': FOOD,
   'src/lib/helpPick.ts': FOOD,
   'src/lib/decideMeal.ts': FOOD,
@@ -64,6 +67,11 @@ const FILES = {
   'src/components/PortionMods.tsx': FOOD,
   // 挑料的料格（v2.191）：記一筆的 ModTokens 與今日頁的 PortionMods 共用
   'src/components/PickGrid.tsx': FOOD,
+  // 段 3a：店家目錄與一家店、改店（食品庫與吃什麼用）；吃什麼與一家店「挑」共用的列；食品庫的列
+  'src/lib/storeDirectory.ts': FOOD,
+  'src/lib/storeEdit.ts': FOOD,
+  'src/components/FitRow.tsx': [...FOOD, ...SHEETS],
+  'src/components/LibFoodRow.tsx': FOOD,
 }
 
 /* 不影響任何 e2e 的路徑：文件、狀態、腳本、建置產物、後端定義（e2e 的 fetch 全 stub）、

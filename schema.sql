@@ -213,11 +213,61 @@ create table stores (
   user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
   name       text not null check (char_length(btrim(name)) between 1 and 40),
   kind       text not null check (char_length(btrim(kind)) between 1 and 20),
+  -- 段 3a（v2.192）：這家的舊名字。改店名／併店後舊名字留下來，打它照樣算這家；同名的列算這家（舊版 App 背景學店類可能插回舊名字）。
+  -- 每個 ≤ 40 字由前端擋（同 foods.aliases）。回滾：alter table stores drop column aliases;
+  aliases    text[] not null default '{}' check (cardinality(aliases) <= 50),
   created_at timestamptz not null default now(),
   primary key (user_id, name)
 );
 alter table stores enable row level security;
 create policy owner_all on stores for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- 改店名／併店（段 3a，v2.192）：一次改 foods.vendor、intake.vendor、「店家 品名」別名與 stores 列，跨表所以寫成函式。
+-- old_names：前端收集的同一家所有寫法（原樣字串）；new_name：先經別名換成正式店名（打別家舊名字＝併進那家）；
+-- new_kind：併進已有的店可以是 null（留那一家的），否則前端給（目標店的 → 這家的 → 使用者選的）。
+-- 每筆紀錄的熱量與三大快照一個都不動。回滾：drop function rename_store(text[], text, text);
+create function public.rename_store(old_names text[], new_name text, new_kind text)
+returns void language plpgsql security invoker set search_path = '' as $$
+declare
+  n text := btrim(new_name);
+  carried text[];
+  -- 「店家 品名」叫法的切法跟前端 splitAlias 同一條：前後空白去掉、第一段連續空白切開，空白＝JS 的 \s（含全形空白）
+  w constant text := ' \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+begin
+  if cardinality(old_names) = 0 then raise exception '沒有要改的店名'; end if;
+  if char_length(n) not between 1 and 40 then raise exception '店名要 1–40 字'; end if;
+  if not (n = any(old_names)) and n ~ '\s' then raise exception '新店名不能有空白'; end if;
+  if exists (select 1 from public.stores where n = any(aliases) and not (name = any(old_names))) then
+    raise exception '這是別家的舊名字，要併就用那家的名字'; end if;
+  if not exists (select 1 from public.stores where name = n)
+     and (new_kind is null or char_length(btrim(new_kind)) not between 1 and 20) then raise exception '要有店類'; end if;
+  update public.foods  set vendor = n where vendor = any(old_names);
+  update public.intake set vendor = n where vendor = any(old_names);
+  update public.foods f set aliases = (
+    select coalesce(array_agg(a2 order by o), '{}') from (
+      select a2, min(ord) o from (
+        select case when m[1] = any(old_names) then n || ' ' || m[2] else a end a2, ord
+        from unnest(f.aliases) with ordinality t(a, ord)
+        cross join lateral (select regexp_match(regexp_replace(a, '^[' || w || ']+|[' || w || ']+$', '', 'g'),
+                                                '^([^' || w || ']+)[' || w || ']+([^' || w || '].*)$') m) p) s
+      group by a2) u)
+  where exists (select 1 from unnest(f.aliases) a
+                where (regexp_match(regexp_replace(a, '^[' || w || ']+|[' || w || ']+$', '', 'g'),
+                                    '^([^' || w || ']+)[' || w || ']+([^' || w || '].*)$'))[1] = any(old_names));
+  select coalesce(array_agg(distinct x), '{}') into carried from (
+    select unnest(old_names) x
+    union select unnest(aliases) from public.stores where name = any(old_names) or name = n) t
+  where x <> n;
+  delete from public.stores where (name = any(old_names) or name = any(carried)) and name <> n;
+  -- 併進已有的店時 new_kind 是 null：values 先過 not null 才輪到 on conflict，所以先補那一家的店類
+  insert into public.stores as st (name, kind, aliases)
+  values (n, coalesce(nullif(btrim(new_kind), ''), (select s.kind from public.stores s where s.name = n)), carried)
+  on conflict (user_id, name) do update
+    set aliases = excluded.aliases,
+        kind = coalesce(nullif(btrim(new_kind), ''), st.kind);  -- 給了店類就用給的；併店送 null＝留那一家的
+end $$;
+revoke execute on function public.rename_store(text[], text, text) from public, anon;
+grant execute on function public.rename_store(text[], text, text) to authenticated;
 
 -- ── 訓練記錄（2026-10-13 建；2026-12-04 從 spec 搬來，欄位已對過線上 information_schema）──
 -- 2026-12-07（v2.182）前端移除訓練模組、改用 openGym：這六張表留著不讀寫，openGym 用穩了再 drop（屆時另問）。

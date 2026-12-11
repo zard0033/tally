@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 69 pages | Last updated: 2026-12-11T05:35:22.876Z
+> 70 pages | Last updated: 2026-12-11T09:22:34.237Z
 
 ## debugging
 
@@ -54,6 +54,7 @@
 - [lesson-schema-change-live-check 改 schema 後 e2e 驗不到，要把 app 的 select 對線上實跑（2026-12-09）](lesson-schema-change-live-check-schema-e2e-app-select-2026-12-09.md) — # lesson-schema-change-live-check 改 schema 後 e2e 驗不到，要把 app 的 select 對線上實跑（20...
 - [lesson-spring-sheet 自製 spring sheet 的三條通則（2026-10-16）](lesson-spring-sheet-spring-sheet-2026-10-16.md) — # lesson-spring-sheet 自製 spring sheet 的三條通則（2026-10-16）
 - [lesson-state-text-to-visual 狀態文字換成插圖／骨架的兩條通則（2026-11-14）](lesson-state-text-to-visual-2026-11-14.md) — # lesson-state-text-to-visual 狀態文字換成插圖／骨架的兩條通則（2026-11-14）
+- [lesson-stub-no-persist 寫入後的畫面測不到：stub 不落地的盲區（2026-12-11）](lesson-stub-no-persist-stub-2026-12-11.md) — # lesson-stub-no-persist 寫入後的畫面測不到：stub 不落地的盲區（2026-12-11）
 - [lesson-sync-sheet-review 同步 sheet 的三條通則（2026-10-15）](lesson-sync-sheet-review-sheet-2026-10-15.md) — # lesson-sync-sheet-review 同步 sheet 的三條通則（2026-10-15）
 - [lesson-training-reskin 時間軸套進可排序清單的三條通則（2026-11-16）](lesson-training-reskin-2026-11-16.md) — # lesson-training-reskin 時間軸套進可排序清單的三條通則（2026-11-16）
 - [lesson-weight-loss-loop 減重回饋圈與回推的四條通則（2026-11-13）](lesson-weight-loss-loop-2026-11-13.md) — # lesson-weight-loss-loop 減重回饋圈與回推的四條通則（2026-11-13）

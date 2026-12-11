@@ -24,7 +24,8 @@ export function splitSegments(text: string): string[] {
     .filter(Boolean)
 }
 
-/** 「麻古 紅萱波波」→ 店家「麻古」＋品名「紅萱波波」；沒有空白就只有品名。半形、全形空白都算（spec「別名收一次」）。 */
+/** 「麻古 紅萱波波」→ 店家「麻古」＋品名「紅萱波波」；沒有空白就只有品名。半形、全形空白都算（spec「別名收一次」）。
+ *  資料庫的 rename_store 照同一條切（schema.sql，空白＝JS 的 \s），改這裡要一起改那邊。 */
 export function splitAlias(alias: string): { vendor: string | null; item: string } {
   const m = alias.trim().match(/^(\S+)\s+(\S.*)$/u)
   return m ? { vendor: m[1], item: m[2] } : { vendor: null, item: alias.trim() }

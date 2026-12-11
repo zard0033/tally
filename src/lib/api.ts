@@ -281,17 +281,16 @@ export async function listIntakeFoodKcal(from: string): Promise<{ food_id: numbe
   throw new Error('intake 區間查詢超過分頁上限')
 }
 
-/** 食品庫頁「刪除」旁的「有 N 筆紀錄」用（段 2 乙，v2.185）：所有指著食物的紀錄各指哪一筆，不分日期。
- *  進食品庫頁讀一次（全部才幾百列，只撈一欄），前端照 food_id 數（foodSource.countByFood）。分頁同 listIntakeKcal（停在空頁）。 */
-export async function listIntakeFoodIds(): Promise<{ food_id: number | null }[]> {
+/** 食品庫頁用（段 3a，v2.192；取代段 2 乙只撈 food_id 的那支）：全部紀錄各指哪一樣、記在哪家、哪天，不分日期。
+ *  「刪除」旁的「有 N 筆紀錄」、目錄每家記過幾次、近 90 天的排序、只剩紀錄的店都從這份算。進食品庫頁讀一次，分頁同 listIntakeKcal（停在空頁）。 */
+export async function listIntakeStores(): Promise<{ food_id: number | null; vendor: string | null; eaten_on: string }[]> {
   const PAGE = 1000
   const MAX_PAGES = 20
-  const out: { food_id: number | null }[] = []
+  const out: { food_id: number | null; vendor: string | null; eaten_on: string }[] = []
   for (let page = 0; page < MAX_PAGES; page++) {
     const rows = unwrap(await supabase
       .from('intake')
-      .select<'food_id', { food_id: number | null }>('food_id')
-      .not('food_id', 'is', null)
+      .select<'food_id,vendor,eaten_on', { food_id: number | null; vendor: string | null; eaten_on: string }>('food_id,vendor,eaten_on')
       .order('id', { ascending: true })
       .range(out.length, out.length + PAGE - 1)
       .abortSignal(dbSignal()))
@@ -473,10 +472,53 @@ export async function removeMealSkip(date: string, meal: MainMeal): Promise<void
 /* ═══════════ stores（店家與店類，spec「食品庫地基重做」段 2 甲，v2.184） ═══════════ */
 
 /** 有店類的店家（不知道店類的不建列）。讀不到（表還沒建、斷線）照常拋，呼叫端當作沒有：打店類沒有加成，搜尋照舊。
- *  店名或店類不是字串、店類空白的列略過（kind 是自由字串，DB 有擋，這裡只防讀進來的形狀不對）。 */
+ *  店名或店類不是字串、店類空白的列略過（kind 是自由字串，DB 有擋，這裡只防讀進來的形狀不對）。
+ *  段 3a 起帶舊名字（aliases）；那一欄還沒建（DDL 沒跑）或讀不到就退回只讀店名、店類＝沒有舊名字，其他照常。 */
 export async function listStores(): Promise<StoreRow[]> {
-  const rows = unwrap<StoreRow[]>(await supabase.from('stores').select<'name,kind', StoreRow>('name,kind').abortSignal(dbSignal()))
-  return rows.filter((r) => typeof r.name === 'string' && typeof r.kind === 'string' && r.name.trim() !== '' && r.kind.trim() !== '')
+  type Raw = { name: unknown; kind: unknown; aliases?: unknown }
+  let rows: Raw[]
+  try {
+    rows = unwrap<Raw[]>(await supabase.from('stores').select<'name,kind,aliases', Raw>('name,kind,aliases').abortSignal(dbSignal()))
+  } catch (e) {
+    console.warn('[店家] 讀不到舊名字（aliases），先當沒有', e)
+    rows = unwrap<Raw[]>(await supabase.from('stores').select<'name,kind', Raw>('name,kind').abortSignal(dbSignal()))
+  }
+  return rows.flatMap((r) => {
+    if (typeof r.name !== 'string' || typeof r.kind !== 'string' || r.name.trim() === '' || r.kind.trim() === '') return []
+    const aliases = Array.isArray(r.aliases) ? r.aliases.filter((a): a is string => typeof a === 'string' && a.trim() !== '') : []
+    return [{ name: r.name, kind: r.kind, aliases }]
+  })
+}
+
+/** 食品庫改店類（段 3a）：你改的蓋掉系統猜的（upsert 覆蓋店類；舊名字不動）。 */
+export async function setStoreKind(name: string, kind: string): Promise<void> {
+  const { error } = await supabase.from('stores').upsert({ name, kind }, { onConflict: 'user_id,name' }).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+}
+
+/** 改店名／併店（段 3a）：資料庫函式 rename_store 一次改食物、紀錄、叫法與店家列（schema.sql）。
+ *  oldNames＝同一家的所有原樣寫法（storeEdit.storeSpellings）；newKind 併進已有的店時是 null。併店的 5 秒復原窗在呼叫端。 */
+export async function renameStore(oldNames: readonly string[], newName: string, newKind: string | null): Promise<void> {
+  const { error } = await supabase.rpc('rename_store', { old_names: [...oldNames], new_name: newName, new_kind: newKind }).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+}
+
+/** 拿掉一家的某個舊名字（店頭「也叫 X ×」）：那一列的 aliases 整個換掉。 */
+export async function setStoreAliases(name: string, aliases: readonly string[]): Promise<void> {
+  const { error } = await supabase.from('stores').update({ aliases: [...aliases] }).eq('name', name).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+}
+
+/** 移除一家（只給沒東西也沒紀錄的店）：刪 stores 那列。 */
+export async function deleteStore(name: string): Promise<void> {
+  const { error } = await supabase.from('stores').delete().eq('name', name).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+}
+
+/** 卡上換店家前先跑（段 3a）：這一樣沒記店家的舊紀錄補上原本那家，換了以後舊紀錄照舊顯示原本那家。可以重跑。 */
+export async function fillIntakeVendor(foodId: number, vendor: string): Promise<void> {
+  const { error } = await supabase.from('intake').update({ vendor }).eq('food_id', foodId).is('vendor', null).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
 }
 
 /** 記一筆學到的店類：已有同名的列不覆蓋（on conflict do nothing）。 */

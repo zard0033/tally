@@ -284,3 +284,7 @@
 - **Pages:** lesson-absence-marks-legacy-2026-12-11.md
 - **Summary:** Created new page "lesson-absence-marks-legacy 用「沒有某個標記」認舊資料，新資料不能走到同一個狀態（2026-12-11）"
 
+## [2026-12-11T09:22:34.088Z] ingest
+- **Pages:** lesson-stub-no-persist-stub-2026-12-11.md
+- **Summary:** Created new page "lesson-stub-no-persist 寫入後的畫面測不到：stub 不落地的盲區（2026-12-11）"
+

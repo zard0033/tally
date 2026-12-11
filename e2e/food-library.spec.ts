@@ -1,26 +1,36 @@
-/* 食品庫管理頁（v2.22）。鎖的是四條真的會壞的路徑：搜尋過濾、就地編輯寫回、
+/* 食品庫管理頁（v2.22）。鎖的是四條真的會壞的路徑：搜尋過濾、卡上編輯寫回（段 3a 起取代就地編輯）、
    刪除的樂觀＋5 秒復原（v2.185 取代封存）、以現有食物為範本新增。
+   段 3a（v2.192）起首頁是店家目錄、沒有攤平的全部清單：要看到食物的列，進「不分店」（乳清、地瓜、香蕉）或打字搜尋；
+   點一列開一張卡（[data-screen="food-card"]）。店家目錄、一家店、改店、併店另在 library-stores.spec.ts。
    刪除真的送出後 stub 比照線上 trigger 把品名抄進紀錄（e2e/stub.ts），但 trigger 本身驗不到：fetch 全 stub。 */
 import { test, expect, type Page } from '@playwright/test'
 import { FIX, TODAY } from './fixtures'
-import { openApp, pickHit, shiftIso, springSettled } from './harness'
+import { openApp, openLibrary, openStore, pickHit, shiftIso, springSettled } from './harness'
 import type { ClassifyStub } from './stub'
 
-/* v2.147：刪除（v2.185 前是封存）與「以此為範本新增」收進點列展開的編輯區；先展開那一列（已展開就不再點——再點一次會收起） */
+const card = (page: Page) => page.locator('[data-screen="food-card"]')
+
+/* 刪除與「以此為範本新增」在那一樣的卡上（段 3a 起；v2.147–v2.191 是點列展開的編輯區）。
+   卡已經開著那一樣就不再點；開著別樣（或還在收）先等它收掉——卡是 modal，底下的列點不到。 */
 async function openRowActions(page: Page, name: string) {
-  const edit = page.locator(`[aria-label="編輯 ${name}"]`)
-  if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click()
+  if ((await card(page).count()) && (await page.locator('#le-name').inputValue()) === name) return
+  await expect(card(page)).toHaveCount(0)
+  await page.locator(`[aria-label="編輯 ${name}"]`).click()
+  await expect(card(page)).toBeVisible()
 }
 
-async function openLibrary(page: Page) {
-  await page.locator('.tab[aria-label="設定"]').click()
-  await page.locator('.entry-row', { hasText: '食品庫管理' }).click()
-  await expect(page.locator('[data-screen="food-library"]')).toBeVisible()
-  /* 等清單真的到齊再交還控制權。openApp 只等 profile/weight/targets（`.gauge-num`），
-     foods 是另一支查詢——沒有這道守門，下面用一次性 count() 取基準值的測試會在 foods
-     還沒回來時讀到 0，然後失敗訊息指向「找不到某個 aria-label」，跟真正的原因無關
-     （precommit-review 抓到）。集中在這裡一份，每條測試共用同一個到齊條件。 */
+/* openLibrary（等店家目錄到齊）在 harness，各檔共用同一個到齊條件。 */
+
+/** 進「不分店」那一頁：fixture 的乳清、地瓜、香蕉三列。 */
+async function openLoose(page: Page) {
+  await openStore(page, '不分店')
   await expect(page.locator('.lib-row').first()).toBeVisible()
+}
+
+/** 首頁打字搜尋，等那一列出來（目錄沒有攤平的清單，要看某一樣的列就搜它）。 */
+async function seek(page: Page, q: string, name = q) {
+  await page.locator('[aria-label="搜尋食品庫"]').fill(q)
+  await expect(page.locator(`[aria-label="編輯 ${name}"]`).first()).toBeVisible()
 }
 
 const settled = springSettled
@@ -51,12 +61,14 @@ test('篩選列是「其他」「粗估」兩個開關（aria-pressed、沒有 t
   for (const u of foodsGets) expect(decodeURIComponent(u)).not.toContain('archived')
 })
 
-test('搜尋同時比對品名與店家，清空後全部回來', async ({ page }) => {
+test('搜尋同時比對品名與店家，清空後回到店家目錄', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
 
-  const total = await rows(page).count()
-  expect(total, '前提不成立：食品庫是空的').toBeGreaterThan(1)
+  // 段 3a：首頁是店家目錄，沒打字時沒有食物的列
+  const stores = await page.locator('.sd-srow').count()
+  expect(stores, '前提不成立：目錄是空的').toBeGreaterThan(1)
+  await expect(rows(page)).toHaveCount(0)
 
   const search = page.locator('.search-box input')
 
@@ -66,17 +78,19 @@ test('搜尋同時比對品名與店家，清空後全部回來', async ({ page 
   await expect(rows(page).locator('.nm')).toContainText('乳清')
 
   /* 店家比對：搜尋字串完全不出現在任何品名裡，命中只可能來自 vendor 欄位——
-     這是 foodMatches 兩個欄位都比對的證據，只搜品名的實作在這裡會回 0 筆。 */
+     這是搜尋（storeKind.boxHits）連店家都比對的證據，只搜品名的實作在這裡會回 0 筆。 */
   await search.fill('全家')
   const byVendor = await rows(page).count()
   expect(byVendor, '搜尋沒有比對店家欄位').toBeGreaterThan(0)
-  await expect(page.locator('.lib-group-title', { hasText: '全家' })).toHaveCount(1)
+  // 照店分段：段頭是那家（點了進那家）
+  await expect(page.locator('.sd-shead-hit', { hasText: '全家' })).toHaveCount(1)
   for (const nm of await rows(page).locator('.nm').allTextContents()) {
     expect(nm, '這筆是靠品名命中的，測不到店家比對').not.toContain('全家')
   }
 
   await search.fill('')
-  await expect(rows(page)).toHaveCount(total)
+  await expect(rows(page)).toHaveCount(0)
+  await expect(page.locator('.sd-srow')).toHaveCount(stores)
 })
 
 test('找不到時顯示帶搜尋字串的空狀態，而不是空白畫面', async ({ page }) => {
@@ -88,16 +102,18 @@ test('找不到時顯示帶搜尋字串的空狀態，而不是空白畫面', as
   await expect(page.locator('.muted')).toContainText('找不到「不存在的食物zzz」')
 })
 
-test('就地編輯：展開表單改熱量後儲存，只送出一筆 PATCH 且表單收合', async ({ page }) => {
+test('卡上編輯：點一列開卡、改熱量後儲存，只送出一筆 PATCH 且卡收起', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
 
   const first = rows(page).first()
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
   await first.locator(`[aria-label="編輯 ${name}"]`).click()
 
-  const editor = first.locator('.lib-edit')
+  const editor = card(page)
   await expect(editor).toBeVisible()
+  await expect(first.locator('.lib-edit'), '還在列下面就地展開').toHaveCount(0)
   await expect(editor.locator('#le-name')).toHaveValue(name)
 
   await editor.locator('#le-kcal').fill('321')
@@ -107,25 +123,27 @@ test('就地編輯：展開表單改熱量後儲存，只送出一筆 PATCH 且�
   const w = (await foodWrites(page))[0]
   expect(w.method).toBe('PATCH')
   expect(w.body).toMatchObject({ kcal: 321 })
-  await expect(first.locator('.lib-edit'), '存完了編輯區沒收起來').toHaveCount(0)
+  await expect(card(page), '存完了卡沒收起來').toHaveCount(0)
 })
 
 /* 迴歸鎖（2026-08-05 使用者真機截圖回報）：全域的 `.pick-bar-btn` 是 `width: 100%` ＋
    `flex-shrink: 0`（給底部確認列用，那裡獨佔一整列不該縮）。同一顆按鈕搬進這個 flex row
    跟 88px 的取消鈕並排時，那兩個宣告合起來變成「我要整個容器的寬度，而且不縮」——
    實測溢出 96px（＝取消鈕 88 ＋ gap 8），右緣被 .lib-group 的 overflow: clip 切掉。
-   斷言「不超出容器」而不是「寬度等於某個數字」：後者換個裝置寬度就得改。 */
-test('就地編輯的儲存鈕不可以溢出卡片，且與輸入框右緣切齊', async ({ page }) => {
+   斷言「不超出容器」而不是「寬度等於某個數字」：後者換個裝置寬度就得改。
+   段 3a 起編輯在卡上：取消／儲存在卡底那一列（.fc-bar），量的是同一件事。 */
+test('卡上的儲存鈕不可以溢出卡，且與輸入框右緣切齊', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
 
   const first = rows(page).first()
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
   await first.locator(`[aria-label="編輯 ${name}"]`).click()
-  await expect(first.locator('.lib-edit')).toBeVisible()
+  await settled(card(page))
 
   const geo = await page.evaluate(() => {
-    const edit = document.querySelector('.lib-edit')!
+    const edit = document.querySelector('[data-screen="food-card"] .fc-bar')!
     const r = (el: Element) => el.getBoundingClientRect()
     const cs = getComputedStyle(edit)
     const inner = {
@@ -137,7 +155,7 @@ test('就地編輯的儲存鈕不可以溢出卡片，且與輸入框右緣切�
       innerR: +inner.r.toFixed(1),
       saveR: +r(edit.querySelector('.pick-bar-btn')!).right.toFixed(1),
       cancelL: +r(edit.querySelector('.cancel-btn')!).left.toFixed(1),
-      inputR: +r(edit.querySelector('#le-kcal')!).right.toFixed(1),
+      inputR: +r(document.querySelector('#le-kcal')!).right.toFixed(1),
     }
   })
 
@@ -157,8 +175,9 @@ test('復原提示出現時隱藏 FAB：pill 放寬到整行後會蓋住它，z-
 
   await expect(page.locator('.lib-fab')).toBeVisible()
 
-  const first = rows(page).first()
-  const name = ((await first.locator('.nm').textContent()) ?? '').trim()
+  // FAB 只在首頁：從首頁搜尋開卡刪
+  const name = '地瓜'
+  await seek(page, name)
   await openRowActions(page, name)
   await page.locator(`[aria-label="刪除 ${name}"]`).click()
 
@@ -170,24 +189,29 @@ test('復原提示出現時隱藏 FAB：pill 放寬到整行後會蓋住它，z-
   await expect(page.locator('.lib-fab'), '復原之後 FAB 沒回來').toBeVisible()
 })
 
-test('編輯中隱藏 FAB：展開的表單一長，fixed 定位的新增鈕會蓋住儲存鈕（真機回報）', async ({ page }) => {
+/* 段 3a：點一列開的是蓋在上面的卡（取代 v2.147 的就地展開）。舊的「編輯中隱藏 FAB」不再需要——卡是 sheet，
+   儲存鈕在卡底、不跟清單同一層。這條鎖「點列開卡、不就地展開」與取消後回到原地。 */
+test('點一列開卡、不在列下面展開；取消收起卡，底下的清單與 FAB 都還在', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await seek(page, '香蕉')
 
-  await expect(page.locator('.lib-fab')).toBeVisible()
+  await page.locator('[aria-label="編輯 香蕉"]').click()
+  await expect(card(page)).toBeVisible()
+  await expect(card(page).locator('.sheet-title')).toHaveText('改這一樣')
+  await expect(page.locator('.lib-edit'), '還有就地展開的編輯區').toHaveCount(0)
+  await expect(page.locator('[aria-label="編輯 香蕉"]'), '列不該再有展開狀態').not.toHaveAttribute('aria-expanded', /./)
 
-  const first = rows(page).first()
-  const name = ((await first.locator('.nm').textContent()) ?? '').trim()
-  await first.locator(`[aria-label="編輯 ${name}"]`).click()
-  await expect(page.locator('.lib-fab'), 'FAB 又會壓到編輯區的儲存鈕了').toHaveCount(0)
-
-  await first.locator('.cancel-btn').click()
-  await expect(page.locator('.lib-fab'), '取消編輯後 FAB 沒回來').toBeVisible()
+  await card(page).locator('.cancel-btn').click()
+  await expect(card(page)).toHaveCount(0)
+  await expect(page.locator('[aria-label="編輯 香蕉"]')).toBeVisible()
+  await expect(page.locator('.lib-fab'), '取消後 FAB 沒回來').toBeVisible()
 })
 
 test('刪除：該列樂觀消失並浮出復原 pill，5 秒內按復原就回到清單、不送 DELETE', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
 
   const total = await rows(page).count()
   const first = rows(page).first()
@@ -223,6 +247,7 @@ test('刪除：該列樂觀消失並浮出復原 pill，5 秒內按復原就回�
 test('刪除提示：長品名不會撐破膠囊，只截品名不截「復原」，且有無障礙播報', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
 
   const first = rows(page).first()
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
@@ -273,13 +298,14 @@ test('新增走 sheet 不是換頁：底下清單還在，關閉鈕／Esc 都能
   await openApp(page)
   await openLibrary(page)
 
-  const listRows = await rows(page).count()
+  // 段 3a 起首頁是店家目錄：底下留著的是目錄的列
+  const listRows = await page.locator('.sd-srow').count()
   await page.locator('.lib-fab').click()
 
   const sheet = page.locator('[data-screen="food-add-sheet"]')
   await expect(sheet).toBeVisible()
   await expect(page.locator('[data-screen="food-library-add"]'), '舊的整頁新增畫面還在，兩套並存了').toHaveCount(0)
-  await expect(rows(page), 'sheet 是覆蓋層，底下的清單不該被換掉').toHaveCount(listRows)
+  await expect(page.locator('.sd-srow'), 'sheet 是覆蓋層，底下的目錄不該被換掉').toHaveCount(listRows)
 
   await sheet.locator('.icon-btn[aria-label="關閉"]').click()
   await expect(sheet).toHaveCount(0)
@@ -466,10 +492,11 @@ test('新增 sheet 的店家是 Autocomplete，且下拉選項在 sheet 裡點�
   expect(await vendor.inputValue(), '點得到卻選不進去——portal 掛錯層的典型症狀').toBe('減醣廚房')
 })
 
-/* 補遺 3 的裁決：新增有自動完成、編輯沒有，等於用一個分岔換掉另一個。 */
-test('就地編輯的店家欄位同樣是 Autocomplete', async ({ page }) => {
+/* 補遺 3 的裁決：新增有自動完成、編輯沒有，等於用一個分岔換掉另一個。段 3a 起編輯在卡上。 */
+test('卡上的店家欄位同樣是 Autocomplete', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
 
   const first = rows(page).first()
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
@@ -477,12 +504,13 @@ test('就地編輯的店家欄位同樣是 Autocomplete', async ({ page }) => {
 
   const vendor = page.locator('#le-vendor')
   await vendor.click()
-  await expect(page.locator('.vendor-popup'), '就地編輯的店家還是純 text input').toBeVisible()
+  await expect(page.locator('.vendor-popup'), '卡上的店家還是純 text input').toBeVisible()
 })
 
 test('以現有食物為範本新增：表單預填來源的值，送出是 POST 新增而不是改到原本那筆', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
 
   const first = rows(page).first()
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
@@ -692,6 +720,7 @@ test('辨識失敗只留一行字，欄位不動、仍可手動完成新增', as
 test('刪除超過 5 秒：送出一次 DELETE（指著那一筆），那一列不回來', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
   const total = await rows(page).count()
   const name = '地瓜'
   const id = 14
@@ -709,6 +738,7 @@ test('刪除超過 5 秒：送出一次 DELETE（指著那一筆），那一列�
 test('刪除窗內切走 App（visibilitychange）：不等 5 秒，當場送出 DELETE、提示收起', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
   const name = ((await rows(page).first().locator('.nm').textContent()) ?? '').trim()
   await openRowActions(page, name)
   await page.locator(`[aria-label="刪除 ${name}"]`).click()
@@ -726,7 +756,9 @@ test('刪除窗內切走 App（visibilitychange）：不等 5 秒，當場送出
 test('刪除窗內離開食品庫頁：當場送出 DELETE', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
-  const name = ((await rows(page).first().locator('.nm').textContent()) ?? '').trim()
+  // 從首頁搜尋開卡刪，才按得到「返回設定」
+  const name = '地瓜'
+  await seek(page, name)
   await openRowActions(page, name)
   await page.locator(`[aria-label="刪除 ${name}"]`).click()
   await page.locator('[data-screen="food-library"] [aria-label="返回設定"]').click()
@@ -734,36 +766,26 @@ test('刪除窗內離開食品庫頁：當場送出 DELETE', async ({ page }) =>
   await expect.poll(async () => (await foodWrites(page)).map((w) => w.method), { timeout: 1000 }).toEqual(['DELETE'])
 })
 
-test('編輯中的列被搜尋濾掉：新增鈕要回來，不然沒有取消鈕也沒有新增鈕', async ({ page }) => {
+/* 段 3a：卡上按刪除，卡跟著收起；復原只把列放回來，卡不重開（舊的「編輯區不該復活」同一件事）。 */
+test('卡上刪除再復原：卡收起、不重開，那一列與新增鈕回來', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
-  const name = ((await rows(page).first().locator('.nm').textContent()) ?? '').trim()
-  await rows(page).first().locator(`[aria-label="編輯 ${name}"]`).click()
-  await expect(page.locator('.lib-fab')).toHaveCount(0)
-
-  await page.locator('[aria-label="搜尋食品庫"]').fill('不可能有這個品名')
-  await expect(page.locator('.lib-fab'), '編輯區已不在畫面上，新增鈕要回來').toBeVisible()
-})
-
-test('刪除編輯中的列再復原：編輯區收起、新增鈕回來', async ({ page }) => {
-  await openApp(page)
-  await openLibrary(page)
-  const first = rows(page).first()
-  const name = ((await first.locator('.nm').textContent()) ?? '').trim()
-  await first.locator(`[aria-label="編輯 ${name}"]`).click()
-  await expect(page.locator('.lib-edit')).toHaveCount(1)
+  const name = '香蕉'
+  await seek(page, name)
   await openRowActions(page, name)
   await page.locator(`[aria-label="刪除 ${name}"]`).click()
+  await expect(card(page), '刪了卡還開著').toHaveCount(0)
   await page.locator('.undo-pill').click()
 
   await expect(page.locator(`[aria-label="編輯 ${name}"]`)).toBeVisible()
-  await expect(page.locator('.lib-edit'), '編輯區不該復活').toHaveCount(0)
+  await expect(card(page), '卡不該復活').toHaveCount(0)
   await expect(page.locator('.lib-fab'), '新增鈕要回來').toBeVisible()
 })
 
 test('刪除送不出去：那一列放回來、講原因', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
   const total = await rows(page).count()
   const name = ((await rows(page).first().locator('.nm').textContent()) ?? '').trim()
   await page.evaluate(() => {
@@ -778,27 +800,28 @@ test('刪除送不出去：那一列放回來、講原因', async ({ page }) => 
   await expect(page.locator(`[aria-label="編輯 ${name}"]`)).toBeVisible()
 })
 
-test('刪除後改編輯別列：5 秒後真的刪，不關掉別列的編輯區', async ({ page }) => {
+test('刪除後開別列的卡：5 秒後真的刪，不關掉別列的卡、草稿還在', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
   const nameOf = async (n: number) => ((await rows(page).nth(n).locator('.nm').textContent()) ?? '').trim()
   const a = await nameOf(0)
   const b = await nameOf(1)
   await openRowActions(page, a)
   await page.locator(`[aria-label="刪除 ${a}"]`).click()
-  await page.locator(`[aria-label="編輯 ${b}"]`).click()
-  await expect(page.locator('.lib-edit')).toHaveCount(1)
-  await page.locator('.lib-edit input').first().fill('別列的草稿')
+  await openRowActions(page, b)
+  await page.locator('#le-name').fill('別列的草稿')
 
   await expect.poll(async () => (await foodWrites(page)).map((w) => w.method), { timeout: 8000 }).toEqual(['DELETE'])
-  await expect(page.locator('.lib-edit'), '別列的編輯區不該被關掉').toHaveCount(1)
-  await expect(page.locator('.lib-edit input').first()).toHaveValue('別列的草稿')
+  await expect(card(page), '別列的卡不該被關掉').toHaveCount(1)
+  await expect(page.locator('#le-name')).toHaveValue('別列的草稿')
 })
 
 /* 同時只有一筆待刪（同今日頁刪品項）：A 的窗還在時刪 B，A 先真的送出，提示換成 B、復原只救 B。 */
 test('窗內再刪另一筆：前一筆當場送出 DELETE，復原只救後一筆', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
   const total = await rows(page).count()
   const [a, b] = ['地瓜', '香蕉']
   await openRowActions(page, a)
@@ -814,21 +837,23 @@ test('窗內再刪另一筆：前一筆當場送出 DELETE，復原只救後一�
   await expect(page.locator(`[aria-label="編輯 ${a}"]`)).toHaveCount(0)
 })
 
-/* 「有 N 筆紀錄」（段 2 乙）：進這頁讀一次所有指著食物的紀錄（只撈 food_id、不分日期、不含 food_id 空的），前端照 food_id 數。 */
-test('刪除旁寫「有 N 筆紀錄」：照指著那一筆的紀錄數，沒有就寫「沒有紀錄」', async ({ page }) => {
+/* 「有 N 筆紀錄」（段 2 乙）：進這頁讀一次全部紀錄，前端照 food_id 數。
+   段 3a 起同一支也要店家與日期（目錄的次數、近 90 天排序、沒對到食物的紀錄也算那家），所以撈 food_id,vendor,eaten_on、不篩 food_id。 */
+test('卡上寫「有 N 筆紀錄」：照指著那一筆的紀錄數，沒有就寫「沒有紀錄」', async ({ page }) => {
   const fix = { ...FIX, foodRecords: [{ food_id: 13 }, { food_id: 13 }, { food_id: 15 }, { food_id: null }, { food_id: 13 }] } as unknown as typeof FIX
   await openApp(page, {}, fix)
   await openLibrary(page)
+  await openLoose(page)
   await openRowActions(page, '乳清（1匙）')
-  await expect(page.locator('.lib-edit .lib-del-note')).toHaveText('有 3 筆紀錄')
+  await expect(card(page).locator('.lib-del-note')).toHaveText('有 3 筆紀錄')
+  await card(page).locator('.cancel-btn').click()
   await openRowActions(page, '地瓜')
-  await expect(page.locator('.lib-edit .lib-del-note')).toHaveText('沒有紀錄')
+  await expect(card(page).locator('.lib-del-note')).toHaveText('沒有紀錄')
 
   const urls = await page.evaluate(() => (window as unknown as { __allFetches: string[] }).__allFetches)
-  const q = urls.map((u) => decodeURIComponent(u)).filter((u) => u.includes('/intake?select=food_id&'))
+  const q = urls.map((u) => decodeURIComponent(u)).filter((u) => u.includes('/intake?select=food_id,vendor,eaten_on&'))
   expect(q, '只要讀一次').toHaveLength(2) // 第一頁＋空頁（分頁停在空頁）
-  expect(q[0]).toContain('food_id=not.is.null')
-  expect(q[0]).not.toContain('eaten_on')
+  expect(q[0], '不分日期').not.toContain('eaten_on=')
 })
 
 /* 寫入失敗要說人話：網路斷線的原文（Load failed、Failed to fetch）對使用者沒有意義（lib/errors 的 friendlyError）。 */
@@ -838,13 +863,14 @@ const dropNetwork = (page: Page) =>
     ;(window as unknown as { __dataDown: boolean }).__dataDown = true
   })
 
-test('就地編輯時斷網：顯示看得懂的錯誤，不是原始錯誤', async ({ page }) => {
+test('卡上編輯時斷網：顯示看得懂的錯誤，不是原始錯誤', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
   const first = rows(page).first()
   const name = ((await first.locator('.nm').textContent()) ?? '').trim()
   await first.locator(`[aria-label="編輯 ${name}"]`).click()
-  const editor = first.locator('.lib-edit')
+  const editor = card(page)
   await editor.locator('#le-kcal').fill('321')
   await dropNetwork(page)
   await editor.locator('.pick-bar-btn').click()
@@ -910,12 +936,15 @@ test('類型補判：開 app 後只送未分類的、一個類型寫一次且帶
   expect(decodeURIComponent(writes[1].path)).toContain('id=in.(18)')
 
   await openLibrary(page)
+  await seek(page, '地瓜')
   await expect(tagOf(page, '地瓜')).toHaveText('主食')
-  await expect(tagOf(page, '拿鐵')).toHaveText('飲料')
-  await expect(tagOf(page, '溫泉蛋'), '原本就有類型的照舊').toHaveText('配菜')
   await expect(catSelect(page, '地瓜')).toHaveAttribute('aria-label', '地瓜 的類型：主食')
   // v2.131：標籤左端是同類型的圖示，補判回來圖示跟著換
   await expect(iconOf(page, '地瓜')).toHaveAttribute('data-category', '主食')
+  await seek(page, '拿鐵')
+  await expect(tagOf(page, '拿鐵')).toHaveText('飲料')
+  await seek(page, '溫泉蛋')
+  await expect(tagOf(page, '溫泉蛋'), '原本就有類型的照舊').toHaveText('配菜')
   await expect(iconOf(page, '溫泉蛋')).toHaveAttribute('data-category', '配菜')
 })
 
@@ -923,6 +952,7 @@ test('類型補判失敗：維持未分類、不寫入；重新開 app 再補一
   await openApp(page, { classify: { mode: 'fail' } }, UNCLASSIFIED_FIX)
   await expect.poll(async () => (await classifyCalls(page)).length).toBe(1)
   await openLibrary(page)
+  await seek(page, '地瓜')
   await expect(tagOf(page, '地瓜')).toHaveText('未分類')
   await expect(iconOf(page, '地瓜')).toHaveAttribute('data-category', '未分類')
   await expect(rows(page).filter({ hasText: '地瓜' }).locator('.lib-cat')).toHaveAttribute('data-empty', 'true')
@@ -937,7 +967,9 @@ test('類型補判失敗：維持未分類、不寫入；重新開 app 再補一
   await page.waitForSelector('.gauge-num', { timeout: 5000 })
   await expect.poll(async () => (await classifyCalls(page)).length).toBe(1)
   await openLibrary(page)
+  await seek(page, '地瓜')
   await expect(tagOf(page, '地瓜')).toHaveText('主食')
+  await seek(page, '拿鐵')
   await expect(tagOf(page, '拿鐵')).toHaveText('飲料')
 })
 
@@ -945,6 +977,7 @@ test('手動改類型：送 category＋category_manual，標籤換掉；補判�
   // 補判延遲 3 秒：在它回來之前先手動改地瓜（下面先斷言還是未分類，確認真的搶在前面）
   await openApp(page, { classify: { mode: 'ok', categories: AI_CATS, delayMs: 3000 } }, UNCLASSIFIED_FIX)
   await openLibrary(page)
+  await seek(page, '地瓜')
   await expect(tagOf(page, '地瓜')).toHaveText('未分類')
   await catSelect(page, '地瓜').selectOption('點心')
 
@@ -960,8 +993,9 @@ test('手動改類型：送 category＋category_manual，標籤換掉；補判�
   const ai = (await foodWrites(page))[1]
   expect(ai.body).toEqual({ category: '飲料' })
   expect(decodeURIComponent(ai.path), '手動改過的不該再送補判').toContain('id=in.(18)')
-  await expect(tagOf(page, '拿鐵')).toHaveText('飲料')
   await expect(tagOf(page, '地瓜'), '補判回來把手動改的蓋掉了').toHaveText('點心')
+  await seek(page, '拿鐵')
+  await expect(tagOf(page, '拿鐵')).toHaveText('飲料')
 
   // 改已分類的也一樣：飲料 → 蛋白質補充
   await catSelect(page, '拿鐵').selectOption('蛋白質補充')
@@ -973,6 +1007,7 @@ test('手動改類型：送 category＋category_manual，標籤換掉；補判�
 test('手動改類型失敗：標籤退回、那一列下面講原因', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await seek(page, '溫泉蛋')
   await page.evaluate(() => {
     ;(window as unknown as { __failNext: { table: string; method: string } | null }).__failNext = { table: 'foods', method: 'PATCH' }
   })
@@ -993,6 +1028,7 @@ test('新增食物：存完 sheet 立刻關（不等分類），之後背景補�
   await sheet.locator('.confirm-wrap .pick-bar-btn').click()
 
   await expect(sheet).toHaveCount(0)
+  await seek(page, '測試便當')
   await expect(tagOf(page, '測試便當'), '分類回來之前先是未分類').toHaveText('未分類')
   await expect(tagOf(page, '測試便當')).toHaveText('便當')
   expect(await classifyCalls(page), '開機時沒有未分類的食物，只有新增的這一次').toEqual([[{ id: 999, name: '測試便當', vendor: null }]])
@@ -1004,6 +1040,7 @@ test('新增食物：存完 sheet 立刻關（不等分類），之後背景補�
 test('類型標籤：393 寬命中區 ≥ 44×44、不撐出這一列', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await seek(page, '溫泉蛋')
   const row = rows(page).filter({ hasText: '溫泉蛋' })
   const sel = await row.locator('.lib-cat select').boundingBox()
   const rowBox = await row.boundingBox()
@@ -1037,17 +1074,25 @@ const SRC_FIX = {
 test('來源小標：兩邊都標——官方（主色打勾、無底色）／粗估（灰底，含舊資料沒有這欄的）；食藥署出處一律在清單底', async ({ page }) => {
   await openApp(page, {}, SRC_FIX)
   await openLibrary(page)
+  const ATTRIB = '官方數字部分取自衛福部食藥署食品營養成分資料庫（政府資料開放授權）'
+  // 首頁（店家目錄）底下就有出處
+  await expect(page.locator('.lib-attrib')).toHaveText(ATTRIB)
+  // 搜尋結果照店分段：段頭是店名（.sd-shead-hit）
   const tagOf = (name: string, vendor?: string) => {
     const row = rows(page).filter({ has: page.locator('.nm', { hasText: name }) })
-    return (vendor ? page.locator('.lib-group', { has: page.locator('.lib-group-title', { hasText: vendor }) }).locator('.lib-row').filter({ has: page.locator('.nm', { hasText: name }) }) : row).locator('.src-tag')
+    return (vendor ? page.locator('.lib-group', { has: page.locator('.sd-shead-hit', { hasText: vendor }) }).locator('.lib-row').filter({ has: page.locator('.nm', { hasText: name }) }) : row).locator('.src-tag')
   }
+  await seek(page, '雞胸餐盒')
   await expect(tagOf('雞胸餐盒', '健康盒')).toHaveText('官方')
   await expect(tagOf('雞胸餐盒', '健康盒')).toHaveClass(/is-official/)
   await expect(tagOf('雞胸餐盒', '減醣廚房')).toHaveText('粗估')
+  await page.locator('[aria-label="搜尋食品庫"]').fill('')
+  await openLoose(page)
   await expect(tagOf('乳清（1匙）')).toHaveText('官方')
   await expect(tagOf('地瓜')).toHaveText('官方')
   await expect(tagOf('香蕉')).toHaveText('粗估')
-  await expect(page.locator('.lib-attrib')).toHaveText('官方數字部分取自衛福部食藥署食品營養成分資料庫（政府資料開放授權）')
+  // 一家店的清單底下也有
+  await expect(page.locator('.lib-attrib')).toHaveText(ATTRIB)
 })
 
 test('粗估篩選：只列粗估，依近 90 天吃掉的熱量排，沒吃過的照品名排最後', async ({ page }) => {
@@ -1070,9 +1115,10 @@ test('粗估篩選：只列粗估，依近 90 天吃掉的熱量排，沒吃過�
   const q = urls.map((u) => decodeURIComponent(u)).find((u) => u.includes('select=food_id,kcal,qty'))
   expect(q, '沒有送出近 90 天的查詢').toBeDefined()
   expect(q).toContain(`eaten_on=gte.${shiftIso(TODAY, -90)}`)
-  // 關掉回到依店家分組
+  // 關掉回到店家目錄
   await chip.click()
-  await expect(page.locator('.lib-group-title').first()).not.toHaveText('粗估・近 90 天吃最多的在前')
+  await expect(page.locator('.lib-group-title')).toHaveCount(0)
+  await expect(page.locator('.sd-srow').first()).toBeVisible()
 })
 
 /* v2.186：AI 判不出的落在「其他」；舊值「其他正餐」轉換前也算「其他」。 */
@@ -1081,7 +1127,7 @@ const OTHER_FIX = {
   foods: FIX.foods.map((f) => (f.id === 14 ? { ...f, category: '其他' } : f.id === 17 ? { ...f, category: '其他正餐' } : f)),
 } as unknown as typeof FIX
 
-test('其他篩選：只列落在「其他」的，用類型下拉改完那列就離開（展開編輯中的收起才離開），全改完說一句；跟粗估同開時另一句', async ({ page }) => {
+test('其他篩選：只列落在「其他」的，用類型下拉改完那列就離開（卡開著時收起才離開），全改完說一句；跟粗估同開時另一句', async ({ page }) => {
   await openApp(page, {}, OTHER_FIX)
   await openLibrary(page)
   const chip = page.locator('.tabrow .chip.lib-other')
@@ -1092,13 +1138,16 @@ test('其他篩選：只列落在「其他」的，用類型下拉改完那列�
   await expect(page.locator('.lib-row .nm')).toHaveText(['地瓜', '香蕉'])
   await expect(iconOf(page, '地瓜')).toHaveAttribute('data-category', '其他')
 
-  // 展開編輯中的那列改了類型：收起前留著（草稿不跟著整列消失），按取消才離開
+  // 段 3a：在卡上改類型（點了出 16 格）：卡照樣開著（草稿不跟著那列消失），收起卡那列已經離開
   await page.locator('[aria-label="編輯 地瓜"]').click()
-  await catSelect(page, '地瓜').selectOption('主食')
+  await card(page).locator('.fc-type').click()
+  await card(page).locator('.fc-tgrid').getByRole('button', { name: '主食', exact: true }).click()
   await expect.poll(async () => (await foodWrites(page)).length).toBe(1)
   expect((await foodWrites(page))[0].body).toEqual({ category: '主食', category_manual: true })
-  await expect(page.locator('.lib-row .nm')).toHaveText(['地瓜', '香蕉'])
-  await page.locator('.lib-edit .cancel-btn').click()
+  await expect(card(page).locator('.fc-type b')).toHaveText('主食')
+  await expect(card(page), '改了類型卡不該跟著收起').toBeVisible()
+  await card(page).locator('.cancel-btn').click()
+  await expect(card(page)).toHaveCount(0)
   await expect(page.locator('.lib-row .nm')).toHaveText(['香蕉'])
 
   await catSelect(page, '香蕉').selectOption('點心')
@@ -1108,42 +1157,44 @@ test('其他篩選：只列落在「其他」的，用類型下拉改完那列�
   await expect(page.getByText('「其他」裡沒有粗估的')).toBeVisible()
   await page.locator('.tabrow .chip.lib-unverified').click()
 
-  // 關掉回到全部
+  // 關掉回到店家目錄
   await chip.click()
-  await expect(page.locator('.lib-row .nm', { hasText: '溫泉蛋' })).toBeVisible()
+  await expect(page.locator('.sd-srow[aria-label^="減醣廚房，"]')).toBeVisible()
 })
 
-test('來源、別名：收起時列上寫狀態；Enter 與頓號加入、✕ 拿掉，存檔送出；記一筆搜尋別名找得到', async ({ page }) => {
+test('來源、別名：卡上一打開就展開，收起時寫狀態；Enter 與頓號加入、✕ 拿掉，存檔送出；記一筆搜尋別名找得到', async ({ page }) => {
   await openApp(page, {}, SRC_FIX)
   await openLibrary(page)
+  await openLoose(page)
   await page.locator('[aria-label="編輯 地瓜"]').click()
-  const more = page.locator('.lib-edit .form-more-btn')
-  await expect(more).toHaveAttribute('aria-expanded', 'false')
-  await expect(more.locator('.form-more-sum')).toHaveText('官方標示・沒有別名')
+  const ed = card(page)
+  const more = ed.locator('.form-more-btn')
+  // 段 3a：卡往下捲就是全部，「來源、別名」一打開就展開（v2.153–v2.191 就地編輯是收著、寫狀態）
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
   // 沒有「一份幾克」了
   await expect(page.locator('#le-serving')).toHaveCount(0)
-  await more.click()
   // 來源：官方標示那格按下（地瓜的 fixture 是 verified）
-  await expect(page.locator('.lib-edit .seg button', { hasText: '官方標示' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(ed.locator('.seg button', { hasText: '官方標示' })).toHaveAttribute('aria-pressed', 'true')
   const alias = page.locator('#le-alias')
   await alias.fill('番薯')
   await alias.press('Enter')
   await alias.fill('甘藷、')
-  await expect(page.locator('.lib-edit .alias-chips li')).toHaveText(['番薯', '甘藷'])
+  await expect(ed.locator('.alias-chips li')).toHaveText(['番薯', '甘藷'])
   await expect(alias).toHaveValue('')
   await page.locator('[aria-label="拿掉別名 甘藷"]').click()
-  await expect(page.locator('.lib-edit .alias-chips li')).toHaveText(['番薯'])
-  // 改成粗估再收起：列上的狀態跟著變
-  await page.locator('.lib-edit .seg button', { hasText: '粗估' }).click()
+  await expect(ed.locator('.alias-chips li')).toHaveText(['番薯'])
+  // 改成粗估再收起：寫的狀態跟著變
+  await ed.locator('.seg button', { hasText: '粗估' }).click()
   await more.click()
   await expect(more.locator('.form-more-sum')).toHaveText('粗估・1 個別名')
-  await page.locator('.lib-edit .pick-bar-btn', { hasText: '儲存' }).click()
+  await ed.locator('.pick-bar-btn', { hasText: '儲存' }).click()
   await expect.poll(async () => (await foodWrites(page)).length).toBe(1)
   const body = (await foodWrites(page))[0].body as Record<string, unknown>
   expect(body).toMatchObject({ aliases: ['番薯'], verified: false })
   expect(body, '還在送一份幾克').not.toHaveProperty('serving_g')
 
   // 記一筆的搜尋：打別名找得到地瓜
+  await page.locator('[aria-label="返回食品庫"]').click()
   await page.locator('[aria-label="返回設定"]').click()
   await page.locator('.tab[aria-label="飲食"]').click()
   await page.click('button.cta')
@@ -1199,17 +1250,19 @@ test('新增時查重：同店家同品名擋下（鈕停用）；品名一樣�
 test('編輯時改名撞到另一筆才擋；沒改名只改數字不擋', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
   await openRowActions(page, '地瓜')
   await page.locator('#le-kcal').fill('140')
-  await expect(page.locator('.lib-edit .dup-block')).toHaveCount(0)
+  await expect(card(page).locator('.dup-block')).toHaveCount(0)
   await page.locator('#le-name').fill('香蕉')
   await expect(page.locator('.dup-block')).toHaveText('食品庫已有「香蕉」')
   await expect(page.locator('.lib-edit-actions .pick-bar-btn')).toBeDisabled()
 })
 
-test('文字鈕新規則：食品庫就地編輯的「取消」是藍字', async ({ page }) => {
+test('文字鈕新規則：食品庫卡上的「取消」是藍字', async ({ page }) => {
   await openApp(page)
   await openLibrary(page)
+  await openLoose(page)
   await openRowActions(page, '地瓜')
   const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
   const color = await page.locator('.lib-edit-actions .cancel-btn').evaluate((el) => getComputedStyle(el).color)

@@ -52,6 +52,12 @@ export interface StubOptions {
   classify?: ClassifyStub
   /** 店家店類（stores，段 2 甲）的讀取回 404「表不存在」（還沒跑 DDL 的樣子）。不設＝回 fix.stores（沒有就空）。 */
   storesFail?: boolean
+  /** 店家的舊名字欄（stores.aliases，段 3a）還沒建：select 帶 aliases 就回 400「欄位不存在」（DDL 沒跑的樣子），只讀 name,kind 照常。 */
+  storesAliasFail?: boolean
+  /** 改店（rpc rename_store，段 3a）照資料庫那支落地：店家列、舊名字、食物與紀錄的店家都改，之後重讀讀得到改過的。不設＝只記 __writes。 */
+  renamePersist?: boolean
+  /** 改店（rpc rename_store）送成功之後，foods 的讀取回 400（不用 5xx：postgrest-js 會退避重試好幾秒）：「改好了但畫面重讀失敗」那條路。 */
+  refreshFailAfterRename?: boolean
   /** 記一筆的近 60 天紀錄（listRecentIntake）回 500。 */
   recentFail?: boolean
 }
@@ -73,7 +79,7 @@ export async function seedFetchStub(
   opts: StubOptions = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ fix, today, userId, storageKey, intakeDelayMs, authMode, unparseableSession, dataDown, repeatFail, kcalFail, kcalHold, intakePersist, holdIntake, classify, storesFail, recentFail }) => {
+    ({ fix, today, userId, storageKey, intakeDelayMs, authMode, unparseableSession, dataDown, repeatFail, kcalFail, kcalHold, intakePersist, holdIntake, classify, storesFail, storesAliasFail, renamePersist, refreshFailAfterRename, recentFail }) => {
       const stored: Record<string, unknown> = {
         access_token: 'stub-token',
         refresh_token: 'stub-refresh',
@@ -231,6 +237,8 @@ export async function seedFetchStub(
          只動符合的列（「手動改過的不被覆蓋」靠它），POST 的新食物也放進來。一般的 foods GET 照舊回 fix.foods，
          既有測試的資料不變。 */
       let foodStore = (fix.foods as Record<string, unknown>[]).map((f) => ({ ...f }))
+      /** rename_store 送過了沒（refreshFailAfterRename 看它） */
+      let renamedOnce = false
       // 新建食物的 id：第一筆仍是 999（既有測試斷言它），之後遞增——估一筆一次會建好幾筆
       let nextFoodId = 999
       const foodFilter = (qs: URLSearchParams) => {
@@ -414,6 +422,21 @@ export async function seedFetchStub(
             }
             return new Response(null, { status: 204 })
           }
+          if (table === 'rpc/rename_store') renamedOnce = true
+          /* 改店（段 3a）：renamePersist 時比照 rename_store——舊寫法的店家列刪掉、寫法與舊列的舊名字帶到新列，食物與紀錄的店家換成新名字 */
+          if (table === 'rpc/rename_store' && renamePersist) {
+            const { old_names, new_name, new_kind } = body as { old_names: string[]; new_name: string; new_kind: string | null }
+            const olds = new Set(old_names)
+            const fs = fix as { stores?: { name: string; kind: string; aliases?: string[] }[]; foodRecords?: { vendor: string | null }[] }
+            const stores = fs.stores ?? []
+            const into = stores.find((s) => s.name === new_name)
+            const carried = [...new Set([...old_names, ...stores.filter((s) => olds.has(s.name) || s.name === new_name).flatMap((s) => s.aliases ?? [])])].filter((x) => x !== new_name)
+            fs.stores = [...stores.filter((s) => !olds.has(s.name) && s.name !== new_name), { name: new_name, kind: new_kind ?? into?.kind ?? '', aliases: carried }]
+            foodStore = foodStore.map((f) => (olds.has(f.vendor as string) ? { ...f, vendor: new_name } : f))
+            fix.foods = (fix.foods as Record<string, unknown>[]).map((f) => (olds.has(f.vendor as string) ? { ...f, vendor: new_name } : f)) as typeof fix.foods
+            if (fs.foodRecords) fs.foodRecords = fs.foodRecords.map((r) => (r.vendor && olds.has(r.vendor) ? { ...r, vendor: new_name } : r))
+            return new Response(null, { status: 204 })
+          }
           if (table === 'intake' && intakePersist) {
             if (method === 'PATCH') {
               const id = Number(new URL(u).searchParams.get('id')?.replace(/^eq\./, ''))
@@ -463,10 +486,13 @@ export async function seedFetchStub(
         }
 
         if (table === 'profile') return json(fix.profile)
-        // 店家店類（段 2 甲）：fix.stores 起頭（沒有就空）；寫入（學店類）不落地，看 __writes
+        // 店家店類（段 2 甲）：fix.stores 起頭（沒有就空），段 3a 起列上可帶 aliases（舊名字）；寫入（學店類、改店、拿掉舊名字）不落地，看 __writes
         if (table === 'stores') {
           if (storesFail) return json({ code: 'PGRST205', message: "Could not find the table 'public.stores' in the schema cache" }, 404)
-          return json((fix as { stores?: { name: string; kind: string }[] }).stores ?? [])
+          if (storesAliasFail && /select=[^&]*aliases/.test(decodeURIComponent(path))) return json({ code: '42703', message: 'column stores.aliases does not exist' }, 400)
+          // 照 select 回欄位（同 PostgREST）：退回只讀 name,kind 時不帶 aliases
+          const withAliases = /select=[^&]*aliases/.test(decodeURIComponent(path))
+          return json(((fix as { stores?: { name: string; kind: string; aliases?: string[] }[] }).stores ?? []).map(({ aliases, ...r }) => (withAliases && aliases ? { ...r, aliases } : r)))
         }
         if (table === 'meal_skip') {
           const range = new URL(u).searchParams.getAll('eaten_on')
@@ -479,6 +505,7 @@ export async function seedFetchStub(
           return json(fix.weight)
         }
         if (table === 'foods') {
+          if (refreshFailAfterRename && renamedOnce) return json({ message: '模擬的讀取失敗' }, 400)
           const qs = new URL(u).searchParams
           if (qs.get('category') === 'is.null') return json(foodStore.filter(foodFilter(qs)))
           return json((fix.foods as Record<string, unknown>[]).filter((f) => !deletedFoodIds.has(f.id as number)))
@@ -497,14 +524,14 @@ export async function seedFetchStub(
             const limit = qs.get('limit') === null ? Infinity : Number(qs.get('limit'))
             return json(((fix as { foodKcal90?: unknown[] }).foodKcal90 ?? []).slice(offset, offset + limit))
           }
-          /* 食品庫「有 N 筆紀錄」（listIntakeFoodIds，段 2 乙）：select 剛好只有 food_id、不分日期。回 fix.foodRecords（沒有就用
-             intakePersist 的假資料表、再沒有就 fix.history），照 not.is.null 拿掉 food_id 空的，認 offset／limit（分頁停在空頁）。 */
-          if (selectCols.join(',') === 'food_id') {
+          /* 食品庫的全部紀錄（listIntakeStores，段 3a；取代段 2 乙只撈 food_id 的那支）：select 剛好是 food_id、vendor、eaten_on，不分日期。
+             回 fix.foodRecords（沒有就用 intakePersist 的假資料表、再沒有就 fix.history），沒寫的欄補 null；認 offset／limit（分頁停在空頁）。 */
+          if ([...selectCols].sort().join(',') === 'eaten_on,food_id,vendor') {
             const qs = new URL(u).searchParams
             const offset = Number(qs.get('offset') ?? 0)
             const limit = qs.get('limit') === null ? Infinity : Number(qs.get('limit'))
             const src = (fix as { foodRecords?: Record<string, unknown>[] }).foodRecords ?? (intakePersist ? intakeStore : fix.history)
-            return json(src.filter((r) => r.food_id != null).map((r) => ({ food_id: r.food_id })).slice(offset, offset + limit))
+            return json(src.map((r) => ({ food_id: r.food_id ?? null, vendor: r.vendor ?? null, eaten_on: r.eaten_on ?? null })).slice(offset, offset + limit))
           }
           if ([...selectCols].sort().join(',') === 'eaten_on,kcal,meal,qty') {
             if (w.__kcalFail) return json({ message: '模擬的讀取失敗' }, 500)
@@ -573,6 +600,9 @@ export async function seedFetchStub(
       holdIntake: opts.holdIntake ?? [],
       classify: opts.classify ?? { mode: 'fail' },
       storesFail: opts.storesFail ?? false,
+      storesAliasFail: opts.storesAliasFail ?? false,
+      renamePersist: opts.renamePersist ?? false,
+      refreshFailAfterRename: opts.refreshFailAfterRename ?? false,
       recentFail: opts.recentFail ?? false,
     },
   )

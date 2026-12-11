@@ -299,3 +299,77 @@ test('搜尋：別的餐吃過的、沒吃過的都找得到；點一列整組�
   await expect(sheet(page).locator('.dm-from')).toBeVisible()
   await expect(sheet(page)).toContainText('潛艇堡（雞柳）')
 })
+
+/* ── 一家店「挑」（段 3a，spec「食品庫地基重做 段 3」：吃什麼的搜尋進店）──
+   大和：牛肉麵（屬於大和）＋茶葉蛋（不分店，11/10 午餐在大和記過 2 份）。進那家照最剛好排、每列剩幾卡與蛋白跟吃什麼同一支；
+   挑不分店的茶葉蛋，送出的紀錄 vendor 是大和、份量照在大和上次那筆。 */
+const AT_DAIWA = { eaten_on: '2026-11-10', meal: 'lunch', food_id: 25, qty: 2, mods: [], name: null, vendor: '大和' }
+const daiwaFix = () => fixWith({ history: [AT_DAIWA, ...HISTORY] })
+const storeHead = (page: Page) => sheet(page).locator('.sd-mhead[data-mode="choose"]')
+
+test('搜尋結果的店家段頭點了進那家：寫幾樣（不出店類），每列剩幾卡與蛋白；「‹ 吃什麼」回到原本的搜尋', async ({ page }) => {
+  await openDecide(page, daiwaFix())
+  const box = sheet(page).getByRole('textbox', { name: '找想吃的' })
+  await box.fill('牛肉麵')
+  await sheet(page).getByRole('button', { name: '看 大和 全部' }).click()
+  await expect(sheet(page).locator('.sheet-title')).toHaveText('大和')
+  await expect(sheet(page).locator('.dm-line')).toHaveText('晚餐 · 還能吃 650 卡 · 蛋白質要 36 g')
+  await expect(storeHead(page).locator('.sd-kind'), '店類是整理用的，挑的時候不出').toHaveCount(0)
+  await expect(storeHead(page).locator('small')).toHaveText('2 樣')
+  const r = sheet(page).locator('.sd-choose .dm-row')
+  await expect(r).toHaveCount(2)
+  await expect(r.filter({ hasText: '牛肉麵' })).toHaveAttribute('aria-label', '牛肉麵，600 卡，吃完剩 50 卡，蛋白質 30 克，選這個')
+  // 茶葉蛋照在大和上次那筆（2 份）算：140 卡、蛋白 14
+  await expect(r.filter({ hasText: '茶葉蛋' })).toHaveAttribute('aria-label', '茶葉蛋 ×2，140 卡，吃完剩 510 卡，蛋白質 14 克，選這個')
+
+  await sheet(page).locator('.libp-head .back-btn').click()
+  await expect(sheet(page).locator('.sheet-title')).toHaveText('吃什麼')
+  await expect(box, '回去搜尋的字要還在').toHaveValue('牛肉麵')
+  await expect(sheet(page).getByRole('button', { name: '看 大和 全部' })).toBeVisible()
+})
+
+test('只打店名：最上面一列「大和 全部 2 樣」，點了進那家', async ({ page }) => {
+  await openDecide(page, daiwaFix())
+  await sheet(page).getByRole('textbox', { name: '找想吃的' }).fill('大和')
+  const all = sheet(page).locator('.dm-all')
+  await expect(all).toHaveText('大和 全部 2 樣')
+  await all.click()
+  await expect(sheet(page).locator('.sheet-title')).toHaveText('大和')
+  await expect(sheet(page).locator('.sd-choose .dm-row')).toHaveCount(2)
+  // 打的不是店名：沒有那一列
+  await sheet(page).locator('.libp-head .back-btn').click()
+  await sheet(page).getByRole('textbox', { name: '找想吃的' }).fill('牛肉麵')
+  await expect(sheet(page).locator('.dm-all')).toHaveCount(0)
+})
+
+test('在那家挑不分店的東西：進記一筆這一餐，送出的紀錄記成那家、份量照那家上次', async ({ page }) => {
+  await openDecide(page, daiwaFix())
+  await sheet(page).getByRole('textbox', { name: '找想吃的' }).fill('大和')
+  await sheet(page).locator('.dm-all').click()
+  await sheet(page).locator('.sd-choose .dm-row').filter({ hasText: '茶葉蛋' }).click()
+  await expect(sheet(page).getByLabel('找食物')).toBeVisible()
+  await expect(sheet(page).locator('.chip[aria-pressed="true"]')).toHaveText('晚餐')
+  await expect(sheet(page).locator('.meal-rows > li .mr-nm')).toHaveText([/茶葉蛋/])
+  await sheet(page).locator('.pick-bar-btn').click()
+  await expect(sheet(page)).toHaveCount(0)
+  const written = await page.evaluate(() =>
+    (window as unknown as StubWindow).__writes.filter((w) => w.table === 'intake' && w.method === 'POST').flatMap((w) => w.body as Record<string, unknown>[]),
+  )
+  expect(written.map((r) => [r.food_id, r.vendor, r.qty, r.meal, r.eaten_on])).toEqual([[25, '大和', 2, 'dinner', THU]])
+})
+
+test('在那家挑叫法掛在那家、還沒在那家記過的不分店東西：也記成那家，份量照它別處最近那次', async ({ page }) => {
+  // 滷豆干不分店、叫法「大和 滷豆干」，只在全家記過 1.5 份：從大和挑，紀錄的店家要是大和（不是沿用上次那筆的全家）
+  const TOFU = { ...food(34, '滷豆干', 120, 12, '配菜'), aliases: ['大和 滷豆干'] }
+  const elsewhere = { eaten_on: '2026-11-12', meal: 'lunch', food_id: 34, qty: 1.5, mods: [], name: null, vendor: '全家' }
+  await openDecide(page, fixWith({ foods: [...FOODS, TOFU], history: [elsewhere, ...HISTORY] }))
+  await sheet(page).getByRole('textbox', { name: '找想吃的' }).fill('大和')
+  await sheet(page).locator('.dm-all').click()
+  await sheet(page).locator('.sd-choose .dm-row').filter({ hasText: '滷豆干' }).click()
+  await sheet(page).locator('.pick-bar-btn').click()
+  await expect(sheet(page)).toHaveCount(0)
+  const written = await page.evaluate(() =>
+    (window as unknown as StubWindow).__writes.filter((w) => w.table === 'intake' && w.method === 'POST').flatMap((w) => w.body as Record<string, unknown>[]),
+  )
+  expect(written.map((r) => [r.food_id, r.vendor, r.qty])).toEqual([[34, '大和', 1.5]])
+})

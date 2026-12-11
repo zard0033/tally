@@ -230,3 +230,5 @@ schemaVersion: 1
 
 2026-12-11 v2.191 挑料（本機，push 前）：`--list` 501 條 24 檔（新檔 pick-items 19 條）。vitest 37 檔 953、build、lint 過。`e2e:affected` 判 FULL → smoke 34 過；pick-items 19 過；相關 8 檔（pick-items、inline-edit、meal-suggest、decide-meal、log-sheet、log-pick、portion-mods、food-library）229 過；第二輪修完 inline-edit＋portion-mods＋log-sheet 78 過。mutation：第一輪 M1–M17／E1–E9、review 修 V1–V8／E10–E22、第二輪 F1–F7 全紅。
 2026-12-11 v2.191 CI（b0dae98，run 48721990944）：vitest 953、burn-in 95 過、e2e 8 份 111＋79＋70＋93＋14＋70＋54＋10＝501 過、0 flaky，deploy success。
+
+2026-12-11 v2.192 段 3a（本機，push 前）：`--list` 528 條 26 檔（新檔 library-stores、unknown-mods）。vitest 39 檔 986（刪 8 條死碼測試）、build、lint 過。`e2e:affected` 判 FULL → smoke 34 過；受影響 6 檔（library-stores、unknown-mods、food-library、decide-meal、pick-items、meal-suggest）166 過。mutation：M1–M9／E1–E11、review 修 G1–G4／H1–H8、最後一輪 I1–I3 全紅（H5、I1 第一次的寫法讓 build 掛掉、是假紅，換寫法重驗）。DDL 對線上 authenticated begin…rollback 試跑：改名、併店、別名改寫、改回舊名字照給的店類、三種該擋的全對。

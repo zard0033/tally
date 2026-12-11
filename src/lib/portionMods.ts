@@ -127,6 +127,18 @@ export function parsePick(code: string): { item: PickItem; n: number } | null {
   return item && m ? { item, n: Number(m[2]) } : null
 }
 const pickCode = (id: string, n: number) => `pick:${id}:${n}`
+/** 自己加的選項的代碼（段 3b 的兩種格式：`x:<選項 id>`、`pick:u<料 id>:<份數>`）。3a 還解不出來：照留不丟、不算數字、微調那句收起，
+    改份數用那筆紀錄自己的單份值（spec 3b「選項不會被弄丟」這條 3a 先上）。 */
+const CUSTOM_CODE_RE = /^(?:x:\d+|pick:u\d+:[1-9])$/
+/** 這組代碼裡有沒有解不出來的自訂選項（有就收起微調、用紀錄自己的單份值）。 */
+export const hasUnknownMods = (codes: readonly unknown[] | null | undefined): boolean => (codes ?? []).some((c) => typeof c === 'string' && CUSTOM_CODE_RE.test(c))
+/** 內建代碼的字（「不要飯」「去皮」）；認不得的是 null。 */
+export const modLabel = (code: string): string | null => DEF.get(code)?.label ?? null
+/** 兩組代碼認得的那半一樣（自訂選項不算、不看順序）：帶自訂選項的紀錄，它的單份值只在認得的那半沒變時用得上。 */
+export function sameKnownMods(a: readonly string[], b: readonly string[]): boolean {
+  const known = (m: readonly string[]) => [...new Set(m.filter((c) => !CUSTOM_CODE_RE.test(c)))].sort().join(',')
+  return known(a) === known(b)
+}
 /** 一般調味＝＋1 小匙油 5 g（spec 標「假設」）；少油＝0。只淋在挑的料上：沒挑料時不算。 */
 const OIL_NORMAL: Macros = { kcal: 45, protein: 0, fat: 5, carb: 0 }
 /* 挑料出現的品名（看品名、不看類型：臭豆腐、肉圓也是小吃） */
@@ -314,8 +326,13 @@ export function normalizeMods(codes: readonly unknown[], f: ModTarget): string[]
   const groups = groupsFor(f)
   const picked = new Map<Group, string[]>()
   const pickCodes: string[] = []
+  const custom: string[] = []
   for (const c of codes) {
     if (typeof c !== 'string') continue
+    if (CUSTOM_CODE_RE.test(c)) {
+      if (!custom.includes(c)) custom.push(c)
+      continue
+    }
     if (parsePick(c)) {
       if (groups.includes('pick')) pickCodes.push(c)
       continue
@@ -329,8 +346,16 @@ export function normalizeMods(codes: readonly unknown[], f: ModTarget): string[]
   const all = [...picked.values()].flat()
   const head = DEFS.map((d) => d.code).filter((c) => all.includes(c))
   const oil = OIL_DEFS.map((d) => d.code).filter((c) => all.includes(c))
-  const picks = picksOf(pickCodes).map((p) => pickCode(p.item.id, p.n)).slice(0, Math.max(0, MAX_MODS - head.length - oil.length))
-  return [...head, ...picks, ...oil]
+  // 自訂選項照原本的相對順序排在已知代碼後、調味前，算進 12 個。12 個先留給它們（它們按不回來；內建選項與挑料按得回來），
+  // 剩下的照調味 → 內建選項 → 挑料的順序分
+  const kept = custom.slice(0, MAX_MODS)
+  let room = MAX_MODS - kept.length
+  const oilK = oil.slice(0, room)
+  room -= oilK.length
+  const headK = head.slice(0, room)
+  room -= headK.length
+  const picks = picksOf(pickCodes).map((p) => pickCode(p.item.id, p.n)).slice(0, room)
+  return [...headK, ...picks, ...kept, ...oilK]
 }
 
 /** 切換一顆鈕：單選組按同一顆＝取消、按別顆＝換；配料與去皮是開關。挑料不走這裡（addPick／dropPick）。 */
@@ -572,6 +597,8 @@ export function suffixOf(codes: readonly string[], f: ModTarget): string {
   // normalizeMods 的順序：別的條件 → 料 → 調味
   const parts = mods.flatMap((c): string[] => {
     const g = groupOf(c)
+    // 解不出來的自訂選項寫不出名字：不寫（3b 讀得到選項表時才寫）
+    if (g === undefined) return []
     if (g === 'pick') return pickParts([c])
     if (g === 'oil') return hasPick && c === 'oil:less' ? [DEF.get(c)!.label] : []
     return [g === 'top' || g === 'main' ? `＋${DEF.get(c)!.label}` : DEF.get(c)!.label]

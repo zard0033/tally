@@ -1050,6 +1050,8 @@ test('刪食物後回看資料重撈：建議的來源列不再指著剛刪掉�
 
   await page.locator('.tab[aria-label="設定"]').click()
   await page.locator('.entry-row', { hasText: '食品庫管理' }).click()
+  // 段 3a：首頁是店家目錄，搜尋找到那一列、點了開卡，刪除在卡上
+  await page.locator('[aria-label="搜尋食品庫"]').fill('無糖豆漿')
   await page.locator('[aria-label="編輯 無糖豆漿"]').click()
   await page.locator('[aria-label="刪除 無糖豆漿"]').click()
   await expect

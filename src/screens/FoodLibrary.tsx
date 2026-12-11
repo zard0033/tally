@@ -1,63 +1,92 @@
-/* 食品庫管理頁：搜尋／店家分組／就地編輯／以現有食物為範本新增／刪除＋復原／FAB 新增。
-   v2.147（子頁換皮 B，使用者 2026-11-20 核可）：列內三顆圖示鈕收掉——
-   **點列＝展開就地編輯**，「以此為範本新增」「刪除」放進展開區的操作列；列尾放熱量（找食物時要看的數字）。
-   列首是類型圖示（v2.120 的類型標籤改畫成圖示），透明的原生 select 疊在上面，點了從固定清單改；改過的 AI 不再覆蓋。
+/* 食品庫管理頁（段 3a，v2.192；spec「食品庫地基重做 段 3」乙，樣張 _design-sample/library-v3.html 乙①②③⑤）：
+   首頁是店家目錄（推翻 DESIGN「已否決：食品庫用店家分兩層」）——搜尋框 → 不分店 → 各店類一段 → 還沒定；
+   搜尋跟記一筆同一套（店名、店類、條件字都認），一樣東西一列、照店分段，段頭點了進那家；「其他」「粗估」兩個開關照舊。
+   點一家＝那家（StoreMenu 的「整理」）；點一樣＝一張卡（FoodCard，取代 v2.147 的「點列＝展開就地編輯」）。
+   店名一律先換成正式店名（stores.aliases，storeKind.storeCanon）；改店名、併店送的是資料庫裡的原樣寫法（storeEdit.storeSpellings）。
 
-   刪除（段 2 乙，v2.185；取代封存）照抄 App.tsx 的 intake 刪除那套：畫面樂觀藏起那一列，真正的 DELETE 延後 5 秒才送——
-   刪除不可逆，要留一個「還沒真的發生」的窗口，復原只是把那一列放回來、不打網路。5 秒到、刪下一筆、
-   切走 App（pagehide／visibilitychange）或離開這頁時才結清。指著它的紀錄由資料庫 trigger 抄好名字，不跟著刪。
-   ponytail: 跟 App.tsx 一樣送的是普通 fetch，關分頁時可能被中止——那筆食物就沒刪成，下次進來它還在，再刪一次就好
-   （刻意選的失敗方向：反過來先刪、復原時重建，復原失敗就丟了資料，而且重建的 id 跟紀錄接不回去）。 */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+   刪除（段 2 乙，v2.185）與併店（段 3a）照抄 App.tsx 的 intake 刪除那套：真正的寫入延後 5 秒才送——不可逆的事留一個
+   「還沒真的發生」的窗口，復原只是不送、不打網路。5 秒到、再刪／併下一筆、切走 App（pagehide／visibilitychange）或離開這頁時才結清。
+   ponytail: 跟 App.tsx 一樣送的是普通 fetch，關分頁時可能被中止——那筆就沒刪成（併成），下次進來它還在，再做一次就好。 */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { RESTORE_ICON } from '@/components/archiveIcons'
-import CategoryPick from '@/components/CategoryPick'
 import EmptyNote from '@/components/EmptyNote'
 import FoodFormFields from '@/components/FoodFormFields'
+import LibFoodRow from '@/components/LibFoodRow'
 import { Skel, SkelBlock } from '@/components/Skeleton'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
 import SubPageTop from '@/components/SubPageTop'
-import { listIntakeFoodIds, listIntakeFoodKcal, scanLabel, type Food, type NewFood } from '@/lib/api'
+import {
+  deleteStore,
+  fillIntakeVendor,
+  listIntakeFoodKcal,
+  listIntakeStores,
+  listStores,
+  renameStore,
+  scanLabel,
+  setStoreAliases,
+  setStoreKind,
+  type Food,
+  type NewFood,
+} from '@/lib/api'
 import { FALLBACK_CATEGORY, categoryOf, type FoodCategory } from '@/lib/categories'
 import { localDate, shiftDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
-import { BLANK_FOOD_FORM, foodMatches, foodToForm, groupByVendor, validateFoodForm, vendorOptionsOf, type FoodForm } from '@/lib/foodForm'
-import { countByFood, kcalByFood, rankUnverified, sourceTag } from '@/lib/foodSource'
+import { BLANK_FOOD_FORM, byFoodName, foodToForm, validateFoodForm, vendorOptionsOf, type FoodForm } from '@/lib/foodForm'
+import { countByFood, kcalByFood, rankUnverified } from '@/lib/foodSource'
 import { duplicateCheck, foodLabel, type DuplicateCheck } from '@/lib/foodMatch'
-import { isPickBase } from '@/lib/portionMods'
+import { foldKey, parseBox } from '@/lib/logFind'
+import { hitGroups, storeDirectory, storeEntries, type StoreEntry, type StoreRecord } from '@/lib/storeDirectory'
+import { planRename, type EditStore, type RenamePlan } from '@/lib/storeEdit'
+import { boxHits, canonFood, canonStoreRows, foodStores, storeCanon, storeKinds, type StoreRow } from '@/lib/storeKind'
+import FoodCard, { type CardStore } from './FoodCard'
+import StoreMenu, { PLATE_ICON, STORE_ICON } from './StoreMenu'
 
 export interface FoodLibraryProps {
-  /** 食品庫（App 既有 state）。 */
+  /** 食品庫（App 既有 state，原樣、沒換正式店名）。 */
   foods: Food[]
   onCreateFood: (food: NewFood) => Promise<Food>
   onUpdateFood: (id: number, patch: Partial<NewFood>) => Promise<void>
   /** 真的 DELETE；成功後 App 的 foods 拿掉它。identity 要穩定（結清 effect 依賴它）。 */
   onDeleteFood: (id: number) => Promise<void>
   onSetCategory: (id: number, category: FoodCategory) => Promise<void>
+  /** 改店名、併店、換店家之後：App 重撈食品庫、店家、紀錄。 */
+  onStoresChanged: () => Promise<void>
   onBack: () => void
 }
 
-/** 刪除的復原窗（同今日頁刪品項的 UNDO_MS）。 */
-const DELETE_UNDO_MS = 5000
+/** 刪除、併店的復原窗（同今日頁刪品項的 UNDO_MS）。 */
+const UNDO_MS = 5000
 
-const CHEV = <svg className="lib-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+const CHEV = (
+  <svg className="sd-chev" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M9 6l6 6-6 6" />
+  </svg>
+)
+
+/** 等著送的併店：5 秒窗內按復原就不送。 */
+interface PendingMerge {
+  plan: RenamePlan
+  fromKey: string
+  intoKey: string
+}
 
 export default function FoodLibrary(props: FoodLibraryProps) {
-  const { foods, onCreateFood, onUpdateFood, onDeleteFood, onSetCategory, onBack } = props
+  const { foods, onCreateFood, onUpdateFood, onDeleteFood, onSetCategory, onStoresChanged, onBack } = props
 
   const [query, setQuery] = useState('')
   const [hiddenIds, setHiddenIds] = useState<Set<number>>(new Set())
-  const [editingId, setEditingId] = useState<number | null>(null)
-  const [editForm, setEditForm] = useState<FoodForm>(BLANK_FOOD_FORM)
-  const [editBusy, setEditBusy] = useState(false)
-  const [editErr, setEditErr] = useState<string | null>(null)
+  /** 進了哪一家（foldKey；不分店是空字串）；null＝目錄。 */
+  const [at, setAt] = useState<string | null>(null)
+  /** 開著卡的那一樣。 */
+  const [cardId, setCardId] = useState<number | null>(null)
 
-  /* 新增／範本新增走 sheet（v2.29），不再是整頁 view——同 LogSheet 的「新增食物」，
-     底下的清單留在原地，關掉就回到剛才捲到的位置。 */
+  /* 新增／範本新增／在 X 加一樣走 sheet（v2.29）：底下的畫面留在原地。 */
   const [addOpen, setAddOpen] = useState(false)
   /** 辨識中鎖住關閉（關閉鈕 ＋ 下滑）——誤關的代價是那張照片白拍。 */
   const [scanBusy, setScanBusy] = useState(false)
   const addSheetRef = useRef<HTMLDivElement | null>(null)
   const [addForm, setAddForm] = useState<FoodForm>(BLANK_FOOD_FORM)
+  const [addTitle, setAddTitle] = useState('新增食物')
   const [addSourceName, setAddSourceName] = useState<string | null>(null)
   const [addBusy, setAddBusy] = useState(false)
   const [addErr, setAddErr] = useState<string | null>(null)
@@ -72,20 +101,54 @@ export default function FoodLibrary(props: FoodLibraryProps) {
   const undoTimer = useRef<number | undefined>(undefined)
   const [delErr, setDelErr] = useState<string | null>(null)
 
-  /* 「有 N 筆紀錄」：進這頁讀一次所有指著食物的紀錄、前端照 food_id 數（全部才幾百列）。
-     讀到之前或讀不到就不寫這行——寫 0 會讓人以為刪了沒影響。 */
-  const [records, setRecords] = useState<Map<number, number> | null>(null)
+  /* 併店：同刪除，5 秒後才送 rename_store。 */
+  const [merging, setMerging] = useState<PendingMerge | null>(null)
+  const mergeRef = useRef<PendingMerge | null>(null)
+  const mergeTimer = useRef<number | undefined>(undefined)
+  const [storeErr, setStoreErr] = useState<string | null>(null)
+  /** 改店送成功、之後重讀失敗：不算沒改成，講一句請你重新整理。 */
+  const [storeNote, setStoreNote] = useState<string | null>(null)
+  /** 改店送出到重讀完之間：下面「那一家不見了就回目錄」先不判（舊資料裡還沒有新名字那家）。 */
+  const [storeWriting, setStoreWriting] = useState(false)
+  /* App 的 onStoresChanged identity 會跟著它的依賴換；結清 effect 只能依賴穩定的東西，所以走 ref（同 commitDelete 的坑） */
+  const storesChangedRef = useRef(onStoresChanged)
   useEffect(() => {
-    void listIntakeFoodIds()
-      .then((rows) => setRecords(countByFood(rows)))
-      .catch((e) => console.warn('[食品庫] 紀錄筆數讀不到，刪除旁先不寫筆數', e))
-  }, [])
+    storesChangedRef.current = onStoresChanged
+  })
 
-  /* 「粗估」篩選（v2.153 起；2026-11-23 起叫「粗估」，原「沒查證過」）：只在使用中分頁、只列粗估的，依近 90 天吃掉的熱量排。
-     近 90 天的 intake 第一次打開才撈（約 300 列），不是每次進食品庫都撈。撈失敗就照品名排、講一句。 */
+  /* 店家（stores，含舊名字）與全部紀錄的店：進這頁讀一次，改店之後重讀。
+     店家讀不到＝沒有店類、沒有舊名字（店照樣從食物與紀錄列出來）；紀錄讀不到＝不寫次數與「有 N 筆紀錄」、目錄照品名排。 */
+  const [rawRows, setRawRows] = useState<StoreRow[] | null>(null)
+  const [recs, setRecs] = useState<StoreRecord[] | null>(null)
+  const [recState, setRecState] = useState<'loading' | 'done' | 'error'>('loading')
+  /** 店家讀不到跟「沒有店家列」分開記：讀不到時不給改店、不給拿掉舊名字（收集不到全部寫法，改了會漏）。 */
+  const [storesOk, setStoresOk] = useState(false)
+  const reload = useCallback(async () => {
+    const [s, r] = await Promise.allSettled([listStores(), listIntakeStores()])
+    if (s.status === 'fulfilled') {
+      setRawRows(s.value)
+      setStoresOk(true)
+    } else {
+      console.warn('[食品庫] 讀不到 stores，店類與舊名字先不出', s.reason)
+      setRawRows([])
+      setStoresOk(false)
+    }
+    if (r.status === 'fulfilled') {
+      setRecs(r.value)
+      setRecState('done')
+    } else {
+      console.warn('[食品庫] 紀錄讀不到，次數與「有 N 筆紀錄」先不寫', r.reason)
+      setRecs(null)
+      setRecState('error')
+    }
+  }, [])
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  /* 「粗估」篩選（v2.153 起）：只列粗估的，依近 90 天吃掉的熱量排。近 90 天的 intake 第一次打開才撈。撈失敗就照品名排、講一句。 */
   const [unverified, setUnverified] = useState(false)
-  /* 「其他」篩選（v2.186）：只列 AI 判不出、落在「其他」的，給使用者逐筆用類型下拉改；改完那列就離開清單——
-     展開編輯中的那列例外，收起才離開（不然草稿跟著整列不見）。 */
+  /* 「其他」篩選（v2.186）：只列 AI 判不出、落在「其他」的，給使用者逐筆用類型下拉改；改完那列就離開清單。 */
   const [otherOnly, setOtherOnly] = useState(false)
   const [eaten, setEaten] = useState<Map<number, number> | 'error' | null>(null)
   const eatenFetchedRef = useRef(false)
@@ -101,34 +164,35 @@ export default function FoodLibrary(props: FoodLibraryProps) {
       })
   }, [unverified])
 
-  function openEdit(f: Food) {
-    setEditingId(f.id)
-    setEditForm(foodToForm(f))
-    setEditErr(null)
-  }
+  /* ── 店名換正式的，目錄與搜尋都看換過的 ── */
+  const rows = useMemo(() => rawRows ?? [], [rawRows])
+  const canon = useMemo(() => storeCanon(rows), [rows])
+  const cRows = useMemo(() => canonStoreRows(rows), [rows])
+  const cFoods = useMemo(() => foods.map((f) => canonFood(f, canon)), [foods, canon])
+  const cRecs = useMemo(() => (recs ?? []).map((r) => (r.vendor ? { ...r, vendor: canon(r.vendor) } : r)), [recs, canon])
+  const visibleFoods = useMemo(() => cFoods.filter((f) => !hiddenIds.has(f.id)), [cFoods, hiddenIds])
+  const entries = useMemo(() => storeEntries(visibleFoods, cRecs, cRows, localDate()), [visibleFoods, cRecs, cRows])
+  const dir = useMemo(() => storeDirectory(entries, cRows), [entries, cRows])
+  const kinds = useMemo(() => storeKinds(cRows), [cRows])
+  const recordCounts = useMemo(() => (recs ? countByFood(recs) : null), [recs])
+  const vendorOptions = useMemo(() => vendorOptionsOf(cFoods), [cFoods])
+  const byKey = useMemo(() => new Map(entries.map((e) => [e.key, e])), [entries])
 
-  /** 編輯時查重：只在改了品名、店家或別名時查（改數字不查——不然舊資料裡本來就重複的兩筆，哪一筆都改不了數字）。 */
-  function editDupOf(f: Food): DuplicateCheck<Food> {
-    const vendor = editForm.vendor.trim() || null
-    const renamed = editForm.name.trim() !== f.name || vendor !== f.vendor || editForm.aliases.join('、') !== f.aliases.join('、')
-    return renamed ? duplicateCheck({ name: editForm.name, vendor, aliases: editForm.aliases }, foods, f.id) : { block: null, note: null }
-  }
+  /* ── 搜尋：跟記一筆同一套 ── */
+  const q = query.trim()
+  const knownNames = useMemo(() => [...entries.flatMap((e) => (e.name ? [e.name] : [])), ...rows.flatMap((r) => r.aliases ?? [])], [entries, rows])
+  const storesOf = useMemo(() => foodStores(cFoods, cRecs), [cFoods, cRecs])
+  const bq = q ? parseBox(q, knownNames, null, rawRows ? kinds : [], canon) : null
+  const hits = useMemo(() => {
+    if (!bq) return []
+    const sorted = [...visibleFoods].sort(byFoodName)
+    const byId = new Map(sorted.map((f) => [f.id, f]))
+    return boxHits(bq, sorted, { records: cRecs, foodOf: (id) => byId.get(id), names: new Map(), rows: rawRows ? cRows : null, storesOf })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, visibleFoods, cRecs, cRows, rawRows, storesOf, knownNames, kinds, canon])
 
-  async function saveEdit(id: number) {
-    const self = foods.find((x) => x.id === id)
-    if (editBusy || (self && editDupOf(self).block)) return
-    const validated = validateFoodForm(editForm)
-    if ('error' in validated) return setEditErr(validated.error)
-    setEditBusy(true)
-    setEditErr(null)
-    try {
-      await onUpdateFood(id, validated.food)
-      setEditingId(null)
-      setEditBusy(false)
-    } catch (e) {
-      setEditBusy(false)
-      setEditErr(friendlyError(errMsg(e)))
-    }
+  function openCard(f: Food) {
+    setCardId(f.id)
   }
 
   async function setCategory(f: Food, category: FoodCategory) {
@@ -142,6 +206,7 @@ export default function FoodLibrary(props: FoodLibraryProps) {
       setCatBusy((cur) => (cur?.id === f.id ? null : cur))
     }
   }
+  const catOf = (f: Food) => (catBusy?.id === f.id ? catBusy.category : categoryOf(f.category))
 
   const unhide = useCallback((id: number) => {
     setHiddenIds((prev) => {
@@ -151,8 +216,8 @@ export default function FoodLibrary(props: FoodLibraryProps) {
     })
   }, [])
 
-  /* 結清待刪：送出真的 DELETE。成功後 App 已把它濾出 foods，隱藏功成身退（同一輪 render 一起換，不閃）；
-     失敗就放回來、講一句。只依賴穩定的東西：identity 一換，下面結清 effect 的 cleanup 就會偷跑一次結清（App.tsx 同一個坑）。 */
+  /* 結清待刪：送出真的 DELETE。成功後 App 已把它濾出 foods，隱藏功成身退；失敗就放回來、講一句。
+     只依賴穩定的東西：identity 一換，下面結清 effect 的 cleanup 就會偷跑一次結清（App.tsx 同一個坑）。 */
   const commitDelete = useCallback(async () => {
     const p = pendingRef.current
     if (!p) return
@@ -163,7 +228,6 @@ export default function FoodLibrary(props: FoodLibraryProps) {
       await onDeleteFood(p.id)
       unhide(p.id)
     } catch (e) {
-      /* 離開頁面或切走 App 時才送的刪除失敗，setDelErr 落在已卸載的元件上看不到；至少留一筆 log */
       console.warn('[食品庫] 刪除失敗，食物還在', p.id, e)
       unhide(p.id)
       setDelErr(`刪不掉「${p.name}」：${friendlyError(errMsg(e))}`)
@@ -171,17 +235,17 @@ export default function FoodLibrary(props: FoodLibraryProps) {
   }, [onDeleteFood, unhide])
 
   function remove(f: Food) {
-    // 同一列連點直接忽略；前一筆還在窗裡就先結清它（同時只維護一筆待刪，同今日頁）
+    // 併店等著送時不刪：刪除的復原會蓋掉併店的復原
+    if (mergeRef.current) return
     if (pendingRef.current?.id === f.id) return
     if (pendingRef.current) void commitDelete()
     pendingRef.current = f
     setDelErr(null)
     setHiddenIds((prev) => new Set(prev).add(f.id))
-    // 收起編輯區：復原後不帶舊草稿復活
-    setEditingId((cur) => (cur === f.id ? null : cur))
+    setCardId((cur) => (cur === f.id ? null : cur))
     setUndo({ food: f })
     window.clearTimeout(undoTimer.current)
-    undoTimer.current = window.setTimeout(() => void commitDelete(), DELETE_UNDO_MS)
+    undoTimer.current = window.setTimeout(() => void commitDelete(), UNDO_MS)
   }
 
   /** 復原：還沒送出，放回來就好，不打網路。 */
@@ -194,13 +258,57 @@ export default function FoodLibrary(props: FoodLibraryProps) {
     unhide(p.id)
   }
 
-  /* 切走 App（iOS Safari 不保證跑 beforeunload，pagehide 與 visibilitychange 是它比較認的兩個）或離開這頁時結清，
-     不留一筆「看起來刪了、其實沒送」的。 */
-  useEffect(() => {
-    const onHidden = () => {
-      if (document.visibilityState === 'hidden') void commitDelete()
+  /** 改店送成功之後重讀：讀不到不算沒改成（資料庫已經改了），講一句請你重新整理。 */
+  const refreshAfterStoreWrite = useCallback(async () => {
+    try {
+      await reload()
+      await storesChangedRef.current()
+    } catch (e) {
+      console.warn('[食品庫] 改店已送出，重讀失敗', e)
+      setStoreNote('改好了，畫面還沒跟上，重新整理看看')
     }
-    const flush = () => void commitDelete()
+  }, [reload])
+
+  /* 結清待併：送 rename_store，成功後重讀、在併掉的那家就跳到併進的那家。 */
+  const commitMerge = useCallback(async () => {
+    const m = mergeRef.current
+    if (!m) return
+    mergeRef.current = null
+    window.clearTimeout(mergeTimer.current)
+    setMerging(null)
+    setStoreWriting(true)
+    try {
+      try {
+        await renameStore(m.plan.oldNames, m.plan.newName, m.plan.newKind)
+      } catch (e) {
+        console.warn('[食品庫] 併店失敗，兩家照舊', m.plan, e)
+        setStoreErr(`沒有併成：${friendlyError(errMsg(e))}`)
+        return
+      }
+      setAt((cur) => (cur === m.fromKey ? m.intoKey : cur))
+      await refreshAfterStoreWrite()
+    } finally {
+      setStoreWriting(false)
+    }
+  }, [refreshAfterStoreWrite])
+
+  function undoMerge() {
+    if (!mergeRef.current) return
+    mergeRef.current = null
+    window.clearTimeout(mergeTimer.current)
+    setMerging(null)
+  }
+
+  /* 切走 App（iOS Safari 不保證跑 beforeunload，pagehide 與 visibilitychange 是它比較認的兩個）或離開這頁時結清，
+     不留一筆「看起來刪了（併了）、其實沒送」的。 */
+  useEffect(() => {
+    const flush = () => {
+      void commitDelete()
+      void commitMerge()
+    }
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
     window.addEventListener('pagehide', flush)
     document.addEventListener('visibilitychange', onHidden)
     return () => {
@@ -208,25 +316,86 @@ export default function FoodLibrary(props: FoodLibraryProps) {
       document.removeEventListener('visibilitychange', onHidden)
       flush()
     }
-  }, [commitDelete])
+  }, [commitDelete, commitMerge])
 
-  /* v2.29 之前食品庫的店家是純 text input，沒有自動完成——同一件事從「記一筆」進去能搜、
-     從這裡進去不能，是能力差異不是風格差異，一併補上。去重排序的規則走 lib 的共用函式，
-     不在這裡再寫一份（precommit-review 抓到過一次）。 */
-  const vendorOptions = useMemo(() => vendorOptionsOf(foods), [foods])
+  /* ── 改店 ── */
+  const editStores = useMemo(
+    (): EditStore[] => entries.flatMap((e) => (e.name === null ? [] : [{ key: e.key, name: e.name, kind: e.kind, row: e.row, items: e.foods.length, records: e.count }])),
+    [entries],
+  )
+  const raw = useMemo(() => ({ foods, records: recs ?? [], rows }), [foods, recs, rows])
+  function planFor(entry: StoreEntry<Food>, name: string, kind: string | null): RenamePlan | null {
+    const me = editStores.find((s) => s.key === entry.key)
+    return me ? planRename(me, editStores, name, kind, raw) : null
+  }
+  async function saveStore(entry: StoreEntry<Food>, kind: string | null, plan: RenamePlan | null) {
+    setStoreErr(null)
+    setStoreNote(null)
+    if (!plan) {
+      // 只改店類：你改的蓋掉系統猜的
+      if (kind && entry.name) await setStoreKind(entry.row?.name ?? entry.name, kind)
+      await reload()
+      return
+    }
+    if (plan.merge) {
+      // 併店：等 5 秒復原窗；同時只等一筆，再併下一家先結清前一筆
+      if (mergeRef.current) void commitMerge()
+      const m: PendingMerge = { plan, fromKey: entry.key, intoKey: foldKey(plan.newName) }
+      mergeRef.current = m
+      setMerging(m)
+      window.clearTimeout(mergeTimer.current)
+      mergeTimer.current = window.setTimeout(() => void commitMerge(), UNDO_MS)
+      return
+    }
+    setStoreWriting(true)
+    try {
+      await renameStore(plan.oldNames, plan.newName, plan.newKind)
+      setAt(foldKey(plan.newName))
+      await refreshAfterStoreWrite()
+    } finally {
+      setStoreWriting(false)
+    }
+  }
+  async function removeAlias(entry: StoreEntry<Food>, alias: string) {
+    const own = rows.find((r) => r.name === entry.row?.name)
+    if (!own) return
+    await setStoreAliases(own.name, (own.aliases ?? []).filter((a) => a !== alias))
+    await reload()
+    await storesChangedRef.current()
+  }
 
-  function openAdd(prefill: Food | null) {
-    /* 以範本新增是一筆新的食物：來源跟著範本（使用者 2026-11-23），別名不複製
-       ——兩筆共用同一個別名，估一筆查食品庫時就對到兩筆（v2.153 review）。 */
-    setAddForm(prefill ? { ...foodToForm(prefill), aliases: [] } : BLANK_FOOD_FORM)
+  /* ── 卡 ── */
+  const cardFood = cardId === null ? null : (cFoods.find((f) => f.id === cardId && !hiddenIds.has(f.id)) ?? null)
+  const cardStoreOf = (key: string): CardStore | null => {
+    const e = byKey.get(key)
+    return e && e.name ? { key: e.key, name: e.name, kind: e.kind } : null
+  }
+  const cardStore = cardFood?.vendor ? cardStoreOf(foldKey(cardFood.vendor)) : null
+  const seenAt = cardFood && !cardFood.vendor ? entries.filter((e) => e.name !== null && e.foods.some((x) => x.id === cardFood.id)).flatMap((e) => cardStoreOf(e.key) ?? []) : []
+  /** 存卡：店家先換成正式店名；屬於某家的換到別家或不分店，先把沒記店家的舊紀錄補上原本那家（舊紀錄照舊顯示原本那家），再改食物。 */
+  async function saveCard(f: Food, patch: NewFood) {
+    const vendor = patch.vendor ? canon(patch.vendor) : null
+    const moved = foldKey(vendor ?? '') !== foldKey(f.vendor ?? '')
+    if (moved && f.vendor) await fillIntakeVendor(f.id, f.vendor)
+    await onUpdateFood(f.id, { ...patch, vendor })
+    if (moved) {
+      await reload()
+      await storesChangedRef.current()
+    }
+  }
+
+  /* ── 新增 ── */
+  function openAdd(prefill: Food | null, vendor: string | null = null, title = '新增食物') {
+    /* 以範本新增是一筆新的食物：來源跟著範本（使用者 2026-11-23），別名不複製——兩筆共用同一個別名，估一筆查食品庫時就對到兩筆（v2.153 review）。 */
+    setAddForm(prefill ? { ...foodToForm(prefill), aliases: [] } : { ...BLANK_FOOD_FORM, vendor: vendor ?? '' })
     setAddSourceName(prefill ? prefill.name : null)
+    setAddTitle(prefill ? `以「${prefill.name}」為範本新增` : title)
     setAddErr(null)
     setAddOpen(true)
   }
 
-  /* 新增時查重（spec「食品庫改版」AC 13）：同店家同品名（或別名）擋下；只有品名一樣、店家不同一行提醒、照樣能存。邊打邊算。
-     食品庫這裡只講一句、不給「改用那筆」（這裡是在管食品庫，不是在記一餐）。 */
-  const addDup = duplicateCheck({ name: addForm.name, vendor: addForm.vendor.trim() || null, aliases: addForm.aliases }, foods)
+  /* 新增時查重（spec「食品庫改版」AC 13）：同店家同品名（或別名）擋下；只有品名一樣、店家不同一行提醒、照樣能存。 */
+  const addDup = duplicateCheck({ name: addForm.name, vendor: addForm.vendor.trim() ? canon(addForm.vendor) : null, aliases: addForm.aliases }, cFoods)
 
   async function submitAdd() {
     if (addBusy || addDup.block) return
@@ -235,7 +404,7 @@ export default function FoodLibrary(props: FoodLibraryProps) {
     setAddBusy(true)
     setAddErr(null)
     try {
-      await onCreateFood(validated.food)
+      await onCreateFood({ ...validated.food, vendor: validated.food.vendor ? canon(validated.food.vendor) : null })
       setAddOpen(false)
       setAddBusy(false)
     } catch (e) {
@@ -246,28 +415,33 @@ export default function FoodLibrary(props: FoodLibraryProps) {
 
   /** 查重的提示：擋下是一個淡藍框，提醒是一行小字。 */
   function renderDup(d: DuplicateCheck<Food>) {
-    if (d.block) return <div className="dup-block" role="alert"><span>食品庫已有「{foodLabel(d.block)}」</span></div>
+    if (d.block)
+      return (
+        <div className="dup-block" role="alert">
+          <span>食品庫已有「{foodLabel(d.block)}」</span>
+        </div>
+      )
     if (d.note) return <p className="dup-note">食品庫已有{d.note.vendor ? ` ${d.note.vendor} 的` : ''}「{d.note.name}」，不同店家照樣可以存</p>
     return null
   }
 
-  const addTitle = addSourceName ? `以「${addSourceName}」為範本新增` : '新增食物'
-
-  /* 新增／範本新增的 sheet，與 LogSheet 同為 SpringSheet（B1b；原為 vaul）。位置與鍵盤處理沿用
-     app.css `.sheet` 那段（`--kb`／`--vvtop`）。
-
-     `locked={scanBusy}`：辨識中鎖住關閉。只擋關閉鈕沒用——下滑、Escape、點 scrim 都會關，
-     而誤關的代價是那張照片白拍。函式端 45 秒逾時保證最壞情況不會被關太久。 */
+  /* `locked={scanBusy}`：辨識中鎖住關閉。只擋關閉鈕沒用——下滑、Escape、點 scrim 都會關，而誤關的代價是那張照片白拍。 */
   const addSheet = (
     <SpringSheet open={addOpen} onClose={() => setAddOpen(false)} label={addTitle} screen="food-add-sheet" initialFocus={addSheetRef} popupRef={addSheetRef} locked={scanBusy}>
       <SheetGrabZone className="sheet-head">
         <span className="sheet-title">{addTitle}</span>
         <button className="icon-btn" type="button" aria-label="關閉" disabled={scanBusy} onClick={() => setAddOpen(false)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
         </button>
       </SheetGrabZone>
       <div className="form-wrap">
-        {addSourceName && <p className="note" style={{ marginBottom: 'var(--s-4)' }}>存成一筆新的食物，原先的「{addSourceName}」不會異動。</p>}
+        {addSourceName && (
+          <p className="note" style={{ marginBottom: 'var(--s-4)' }}>
+            存成一筆新的食物，原先的「{addSourceName}」不會異動。
+          </p>
+        )}
         <FoodFormFields
           form={addForm}
           onChange={setAddForm}
@@ -281,9 +455,12 @@ export default function FoodLibrary(props: FoodLibraryProps) {
       </div>
       <div className="confirm-wrap">
         {renderDup(addDup)}
-        {addErr && <p className="sheet-error" role="alert">{addErr}</p>}
-        {/* scanBusy：確認鈕在 fieldset 之外（confirm-wrap 是 form-wrap 的兄弟節點），鎖不到。
-            辨識中送出會建立一筆用舊值組出來的食物。 */}
+        {addErr && (
+          <p className="sheet-error" role="alert">
+            {addErr}
+          </p>
+        )}
+        {/* scanBusy：確認鈕在 fieldset 之外，鎖不到。辨識中送出會建立一筆用舊值組出來的食物。 */}
         <button className="pick-bar-btn" type="button" disabled={addBusy || scanBusy || addDup.block !== null} onClick={() => void submitAdd()}>
           {addBusy ? '加入中…' : '加入食品庫'}
         </button>
@@ -291,22 +468,242 @@ export default function FoodLibrary(props: FoodLibraryProps) {
     </SpringSheet>
   )
 
-  // hiddenIds：待刪與 DELETE 送出中的樂觀隱藏集合
-  const visible = foods.filter(
-    (f) => !hiddenIds.has(f.id) && foodMatches(f, query) && (!otherOnly || f.id === editingId || categoryOf(f.category) === FALLBACK_CATEGORY),
+  const foodRow = (f: Food, extra?: ReactNode) => (
+    <LibFoodRow
+      key={f.id}
+      food={f}
+      category={catOf(f)}
+      catBusy={catBusy?.id === f.id}
+      onCategory={(c) => void setCategory(f, c)}
+      onOpen={() => openCard(f)}
+      extra={extra}
+      catErr={catErr?.id === f.id ? catErr.msg : null}
+    />
   )
-  const unverifiedOn = unverified
+
+  const card = (
+    <FoodCard
+      food={cardFood}
+      onClose={() => setCardId(null)}
+      foods={cFoods}
+      vendorOptions={vendorOptions}
+      store={cardStore}
+      seenAt={seenAt}
+      onGoStore={(key) => {
+        setCardId(null)
+        setAt(key)
+      }}
+      category={cardFood ? catOf(cardFood) : null}
+      onCategory={(c) => cardFood && void setCategory(cardFood, c)}
+      records={cardFood && recordCounts ? (recordCounts.get(cardFood.id) ?? 0) : null}
+      canon={canon}
+      locked={merging !== null}
+      onSave={saveCard}
+      onTemplate={(draft) => {
+        setCardId(null)
+        openAdd(draft)
+      }}
+      onDelete={remove}
+    />
+  )
+
+  const pills = (
+    <>
+      {/* role=status＋aria-live 掛在外層，不能掛在 button 上（顯式 role 會取代按鈕的隱含 role，v2.29）。品名包一層 .nm：太長時只截品名。 */}
+      {undo && (
+        <div className="undo-pill-wrap" role="status" aria-live="polite">
+          <button className="undo-pill" type="button" aria-label={`復原剛刪除的「${undo.food.name}」`} onClick={undoDelete}>
+            {RESTORE_ICON}
+            已刪除「<span className="nm">{undo.food.name}</span>」・復原
+          </button>
+        </div>
+      )}
+      {merging && !undo && (
+        <div className="undo-pill-wrap" role="status" aria-live="polite">
+          <button className="undo-pill" type="button" aria-label={`復原：不要把「${merging.plan.merge?.from.name}」併進「${merging.plan.newName}」`} onClick={undoMerge}>
+            {RESTORE_ICON}
+            <span className="nm">「{merging.plan.merge?.from.name}」併進「{merging.plan.newName}」</span>・復原
+          </button>
+        </div>
+      )}
+    </>
+  )
+
+  /* 食藥署開放資料的出處標示（政府資料開放授權要求）：目錄與一家店的清單底下一律顯示 */
+  const attrib = foods.length > 0 ? <p className="lib-attrib">官方數字部分取自衛福部食藥署食品營養成分資料庫（政府資料開放授權）</p> : null
+
+  /* ── 一家店 ── */
+  const entry = at === null ? null : (byKey.get(at) ?? null)
+  // 那一家不見了（併掉、移除、最後一樣換走）：回目錄
+  useEffect(() => {
+    if (at !== null && !storeWriting && recState !== 'loading' && rawRows !== null && !byKey.has(at)) setAt(null)
+  }, [at, byKey, recState, rawRows, storeWriting])
+  if (entry) {
+    const name = entry.name ?? '不分店'
+    return (
+      <div className="main" data-screen="food-library" data-store={entry.key} style={{ position: 'relative' }}>
+        <StoreMenu
+          mode="maintain"
+          key={entry.key}
+          top={<SubPageTop title={name} backLabel="返回食品庫" onBack={() => setAt(null)} />}
+          entry={entry}
+          kinds={kinds}
+          row={(f, n) => foodRow(f, n > 0 ? <> · {entry.name === null ? `記過 ${n} 次` : `在這家記過 ${n} 次`}</> : null)}
+          plan={(n, k) => planFor(entry, n, k)}
+          onSave={(_n, k, p) => saveStore(entry, k, p)}
+          onRemoveAlias={(a) => removeAlias(entry, a)}
+          onRemove={
+            entry.name !== null && entry.row && entry.foods.length === 0 && entry.count === 0 && recState === 'done'
+              ? async () => {
+                  await deleteStore(entry.row!.name)
+                  setAt(null)
+                  await reload()
+                }
+              : null
+          }
+          onAdd={() => openAdd(null, entry.name, entry.name ? `在${entry.name}加一樣` : '加一樣不分店的')}
+          locked={merging !== null || undo !== null || storeWriting || recState !== 'done' || !storesOk}
+          foot={attrib}
+        />
+        {storeErr && (
+          <p className="sheet-error sd-err" role="alert">
+            {storeErr}
+          </p>
+        )}
+        {storeNote && (
+          <p className="muted sd-note" role="status">
+            {storeNote}
+          </p>
+        )}
+        {delErr && (
+          <p className="sheet-error lib-del-err" role="alert">
+            {delErr}
+          </p>
+        )}
+        {pills}
+        {card}
+        {addSheet}
+      </div>
+    )
+  }
+
+  /* ── 目錄／搜尋／開關 ── */
+  const filtering = otherOnly || unverified
   const eatenMap = eaten instanceof Map ? eaten : new Map<number, number>()
-  /* 粗估：不分店家，一張卡照「吃最多的在前」排——分組會把排序打散。90 天還在撈時先不出清單（骨架）。 */
-  const groups = unverifiedOn
-      ? eaten === null
-        ? null
-        : (() => {
-            const ranked = rankUnverified(visible, eatenMap)
-            return ranked.length ? [{ vendor: '粗估・近 90 天吃最多的在前', items: ranked }] : []
-          })()
-      : groupByVendor(visible)
-  const editorShown = visible.some((f) => f.id === editingId)
+  const flat = (() => {
+    if (!filtering) return null
+    const base = q ? hits.map((h) => h.food) : [...visibleFoods].sort(byFoodName)
+    const list = otherOnly ? base.filter((f) => categoryOf(f.category) === FALLBACK_CATEGORY) : base
+    if (!unverified) return list
+    return eaten === null ? null : rankUnverified(list, eatenMap)
+  })()
+  const groups = !filtering && q ? hitGroups(hits, bq?.store ?? null) : null
+  const loading = recState === 'loading' || rawRows === null || (unverified && eaten === null)
+
+  let body: ReactNode
+  if (loading) {
+    /* 一張卡、五列，列高同真的列 */
+    body = (
+      <SkelBlock className="lib-group">
+        <div className="lib-group-title">
+          <Skel w="4em" h="10px" />
+        </div>
+        <div className="lib-card">
+          {['45%', '60%', '38%', '52%', '44%'].map((w, i) => (
+            <div key={i} className="lib-row skel-row lib-skel-row">
+              <Skel h="40px" round />
+              <span className="lib-skel-txt">
+                <Skel w={w} />
+                <Skel w="3em" h="10px" />
+              </span>
+              <Skel w="2.4em" />
+            </div>
+          ))}
+        </div>
+      </SkelBlock>
+    )
+  } else if (flat) {
+    body =
+      flat.length === 0 ? (
+        <p className="muted">
+          {q ? `找不到「${q}」` : otherOnly && unverified ? '「其他」裡沒有粗估的' : otherOnly ? '「其他」裡沒有東西，每一樣都有類型了' : '沒有粗估的了，每一樣都是官方標示'}
+        </p>
+      ) : (
+        <div className="lib-group">
+          <div className="lib-group-title">{unverified ? '粗估・近 90 天吃最多的在前' : '其他・AI 判不出類型的'}</div>
+          <ul className="lib-card">
+            {flat.map((f) => foodRow(f, unverified && eatenMap.has(f.id) ? <> · 近 90 天 {Math.round(eatenMap.get(f.id)!).toLocaleString()} 卡</> : null))}
+          </ul>
+        </div>
+      )
+  } else if (groups) {
+    body =
+      groups.length === 0 ? (
+        <p className="muted">找不到「{q}」</p>
+      ) : (
+        groups.map((g) => {
+          const e = byKey.get(g.key)
+          return (
+            <div className="lib-group" key={g.key}>
+              <button className="sd-shead sd-shead-hit" type="button" aria-label={`看 ${g.name ?? '不分店'} 全部`} onClick={() => setAt(g.key)}>
+                <span className="sd-tile is-xs">{g.name === null ? PLATE_ICON : STORE_ICON}</span>
+                {g.name ?? '不分店'}
+                <small>· {g.name === null ? `${g.hits.length} 樣` : (e?.kind ?? '還沒定店類')}</small>
+                {CHEV}
+              </button>
+              <ul className="lib-card">{g.hits.map((h) => foodRow(h.food))}</ul>
+            </div>
+          )
+        })
+      )
+  } else if (visibleFoods.length === 0 && dir.sections.length === 0) {
+    body = <EmptyNote art="bowl">食品庫還是空的</EmptyNote>
+  } else {
+    const storeRow = (e: StoreEntry<Food>) => {
+      const name = e.name ?? '不分店'
+      const sub =
+        e.foods.length === 0
+          ? `記過 ${e.count} 次`
+          : e.foods.length === 1
+            ? e.foods[0].name
+            : e.top
+              ? `常吃 ${e.top.name}`
+              : `${e.foods
+                  .slice(0, 2)
+                  .map((f) => f.name)
+                  .join('、')}…`
+      return (
+        <li key={e.key || 'loose'}>
+          <button className="sd-srow" type="button" aria-label={`${name}，${e.foods.length} 樣`} onClick={() => setAt(e.key)}>
+            <span className="sd-tile">{e.name === null ? PLATE_ICON : STORE_ICON}</span>
+            <span className="tx">
+              <b>{name}</b>
+              <span>{sub}</span>
+            </span>
+            <span className="n">
+              <b>{e.foods.length}</b> 樣
+            </span>
+            {CHEV}
+          </button>
+        </li>
+      )
+    }
+    body = (
+      <>
+        <ul className="lib-card sd-dir">{storeRow(dir.loose)}</ul>
+        {dir.sections.map((s) => (
+          <section className="sd-sec" key={s.kind ?? '還沒定'} aria-label={s.kind ?? '還沒定'}>
+            <h2 className="sd-shead">
+              {STORE_ICON}
+              {s.kind ?? '還沒定'}
+              <small>· {s.stores.length} 家</small>
+            </h2>
+            <ul className="lib-card sd-dir">{s.stores.map(storeRow)}</ul>
+          </section>
+        ))}
+      </>
+    )
+  }
 
   return (
     <div className="main" data-screen="food-library" style={{ position: 'relative' }}>
@@ -314,163 +711,60 @@ export default function FoodLibrary(props: FoodLibraryProps) {
 
       <div className="search-wrap">
         <div className="search-box">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4-4" /></svg>
-          <input type="text" placeholder="搜尋品名或店家" aria-label="搜尋食品庫" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="6" />
+            <path d="M20 20l-4-4" />
+          </svg>
+          <input type="text" placeholder="打店名、品名、叫法或店類" aria-label="搜尋食品庫" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
       </div>
 
       {/* 「其他」「粗估」都是開關不是分頁（spec 決定，review B3）：aria-pressed，靠右；兩個可以同時開 */}
       <div className="tabrow" role="group" aria-label="食品庫篩選">
-        <button className="chip lib-other" type="button" aria-pressed={otherOnly} onClick={() => setOtherOnly((v) => !v)}>其他</button>
-        <button className="chip lib-unverified" type="button" aria-pressed={unverified} onClick={() => setUnverified((v) => !v)}>粗估</button>
+        <button className="chip lib-other" type="button" aria-pressed={otherOnly} onClick={() => setOtherOnly((v) => !v)}>
+          其他
+        </button>
+        <button className="chip lib-unverified" type="button" aria-pressed={unverified} onClick={() => setUnverified((v) => !v)}>
+          粗估
+        </button>
       </div>
-      {unverifiedOn && eaten === 'error' && <p className="muted lib-unverified-note" role="status">近 90 天的紀錄沒撈到，先照品名排</p>}
-      {delErr && <p className="sheet-error lib-del-err" role="alert">{delErr}</p>}
+      {unverified && eaten === 'error' && (
+        <p className="muted lib-unverified-note" role="status">
+          近 90 天的紀錄沒撈到，先照品名排
+        </p>
+      )}
+      {delErr && (
+        <p className="sheet-error lib-del-err" role="alert">
+          {delErr}
+        </p>
+      )}
+      {storeErr && (
+        <p className="sheet-error sd-err" role="alert">
+          {storeErr}
+        </p>
+      )}
+      {storeNote && (
+        <p className="muted sd-note" role="status">
+          {storeNote}
+        </p>
+      )}
 
-      <div className="settings" style={{ paddingTop: 'var(--s-2)', paddingBottom: 96 }}>
-        {groups === null ? (
-          /* 一張店家卡、五列，列高同真的食物列（類型圖示＋品名＋類型＋熱量） */
-          <SkelBlock className="lib-group">
-            <div className="lib-group-title"><Skel w="4em" h="10px" /></div>
-            <div className="lib-card">
-              {['45%', '60%', '38%', '52%', '44%'].map((w, i) => (
-                <div key={i} className="lib-row skel-row lib-skel-row">
-                  <Skel h="40px" round />
-                  <span className="lib-skel-txt"><Skel w={w} /><Skel w="3em" h="10px" /></span>
-                  <Skel w="2.4em" />
-                </div>
-              ))}
-            </div>
-          </SkelBlock>
-        ) : groups.length === 0 && !query.trim() && otherOnly && unverifiedOn ? (
-          <p className="muted">「其他」裡沒有粗估的</p>
-        ) : groups.length === 0 && !query.trim() && otherOnly ? (
-          <p className="muted">「其他」裡沒有東西，每一樣都有類型了</p>
-        ) : groups.length === 0 && !query.trim() && unverifiedOn ? (
-          <p className="muted">沒有粗估的了，每一樣都是官方標示</p>
-        ) : groups.length === 0 && !query.trim() ? (
-          <EmptyNote art="bowl">食品庫還是空的</EmptyNote>
-        ) : groups.length === 0 ? (
-          <p className="muted">找不到「{query.trim()}」</p>
-        ) : (
-          groups.map((g) => (
-            <div className="lib-group" key={g.vendor}>
-              <div className="lib-group-title">{g.vendor}</div>
-              <ul className="lib-card">
-                {g.items.map((f) => {
-                  const cat = catBusy?.id === f.id ? catBusy.category : categoryOf(f.category)
-                  return (
-                  <li className="lib-row" key={f.id} data-open={editingId === f.id || undefined}>
-                    <div className="lib-row-main">
-                      <CategoryPick category={cat} name={f.name} onPick={(c) => void setCategory(f, c)} />
-                      {/* 點列＝展開／收起就地編輯（v2.147）。aria-label 沿用「編輯 品名」 */}
-                      <button className="lib-row-hit" type="button" aria-label={`編輯 ${f.name}`} aria-expanded={editingId === f.id}
-                        onClick={() => (editingId === f.id ? setEditingId(null) : openEdit(f))}>
-                        <span className="nm-wrap">
-                          <span className="nm">{f.name}</span>
-                          <span className="sub">
-                            {/* 類型名自己一個 span：副標後面可能接「近 90 天」與粗估小標，測試與讀屏都要能單獨拿到類型 */}
-                            <span className="lib-cat-name">{cat ?? '未分類'}</span>
-                            {unverifiedOn && eatenMap.has(f.id) && <> · 近 90 天 {Math.round(eatenMap.get(f.id)!).toLocaleString()} 卡</>}
-                            <span className={f.verified ? 'src-tag is-official' : 'src-tag'}>
-                              {f.verified && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-                              {sourceTag(f.verified)}
-                            </span>
-                          </span>
-                        </span>
-                        {/* 挑料的底（0 卡的滷味）寫「挑料」：0 卡是「料從 0 加起」，不是它沒熱量 */}
-                        {isPickBase(f, Number(f.kcal)) ? <span className="lib-kcal"><small>挑料</small></span> : <span className="lib-kcal">{Math.round(f.kcal)}<small> 卡</small></span>}
-                        {CHEV}
-                      </button>
-                    </div>
-                    {editingId === f.id && (
-                      <div className="lib-edit">
-                        {/* 就地編輯不在 sheet 裡，portalContainer 留空走預設的 body 即可。
-                            idPrefix 與新增 sheet 分開（le- / lf-）：同一頁可能一邊開著編輯、
-                            一邊從別列按範本新增，id 撞在一起 label 的 htmlFor 就指錯欄位。 */}
-                        <FoodFormFields
-                          form={editForm}
-                          onChange={setEditForm}
-                          idPrefix="le-"
-                          vendorOptions={vendorOptions}
-                        />
-                        {/* 列上收掉的兩個動作（v2.147）：當範本、刪除 */}
-                        <div className="lib-edit-more">
-                          {/* 用展開區裡正在編的值當範本（按鈕就在那些欄位下面，review）；草稿不合法就用存好的 */}
-                          {/* 2026-11-23 樣張 food-edit-actions.html B：藍字改描邊膠囊，跟取消／儲存分得出輕重 */}
-                          <button className="row-pill" type="button" aria-label={`以 ${f.name} 為範本新增`} onClick={() => {
-                            const draft = validateFoodForm(editForm)
-                            openAdd('error' in draft ? f : { ...f, ...draft.food })
-                          }}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
-                            以此為範本新增
-                          </button>
-                          {/* 刪除不跳確認：有 5 秒復原。旁邊寫有幾筆紀錄——刪了紀錄還在（名字抄進紀錄），但以後不會再出現在常吃、搜尋 */}
-                          <button className="row-pill" type="button" aria-label={`刪除 ${f.name}`} onClick={() => remove(f)}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" /></svg>
-                            刪除
-                          </button>
-                          {records && <span className="lib-del-note">{records.get(f.id) ? `有 ${records.get(f.id)} 筆紀錄` : '沒有紀錄'}</span>}
-                        </div>
-                        {renderDup(editDupOf(f))}
-                        <div className="lib-edit-actions">
-                          <button className="cancel-btn" type="button" onClick={() => setEditingId(null)}>取消</button>
-                          {/* 手機上按下就立刻 disabled 的按鈕，觸控結束事件不會正常送達，
-                           *  部分行動瀏覽器會讓按下瞬間的 :active 深色視覺卡住，看起來像
-                           *  「一直按著」，直到重新整理才恢復——即使資料其實已經存進去
-                           *  （使用者 2026-08-04 真機回報）。點下當下先手動 blur 一次，
-                           *  跳過對「disabled 元素還能不能收到後續事件」的依賴。 */}
-                          <button className="pick-bar-btn" type="button" disabled={editBusy || editDupOf(f).block !== null} onClick={(e) => { e.currentTarget.blur(); void saveEdit(f.id) }}>
-                            {editBusy ? '儲存中…' : '儲存'}
-                          </button>
-                        </div>
-                        {editErr && <p className="sheet-error" role="alert">{editErr}</p>}
-                      </div>
-                    )}
-                    {catErr?.id === f.id && <p className="sheet-error lib-cat-err" role="alert">類型沒有存到：{catErr.msg}</p>}
-                  </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))
-        )}
-        {/* 食藥署開放資料的出處標示（政府資料開放授權要求）：2026-11-23 來源併成兩種後分不出哪幾筆是匯入的，一律顯示 */}
-        {groups !== null && groups.length > 0 && <p className="lib-attrib">官方數字部分取自衛福部食藥署食品營養成分資料庫（政府資料開放授權）</p>}
+      <div className="settings lib-fab-room" style={{ paddingTop: 'var(--s-2)' }}>
+        {body}
+        {!loading && attrib}
       </div>
 
-      {/* 編輯中隱藏：FAB 是 fixed 定位，展開的編輯區一長，操作列剛好捲到 FAB 那個
-       *  高度時兩者會疊在一起，儲存鈕被蓋住一半（使用者截圖回報）。編輯時本來就用不到
-       *  「新增食物」，藏起來比調整捲動位置或搶 z-index 乾淨。看的是編輯區在不在畫面上，
-       *  不是 editingId：那一列被搜尋濾掉時連取消鈕都按不到，新增鈕不能跟著消失。 */}
-      {/* 復原提示出現時也一起藏（v2.29）：pill 從「封頂半個螢幕」放寬成整行之後，長品名
-          會水平覆蓋到右下角的 FAB，而 pill 的 z-index 6 高於 FAB 的 5——那 5 秒內按下去
-          會變成誤觸復原。同「編輯中隱藏 FAB」的處理：藏起來比互搶 z-index 或調位置乾淨。 */}
-      {!editorShown && !undo && (
+      {/* 復原提示出現時藏 FAB（v2.29）：pill 會水平覆蓋到右下角的 FAB，誤觸成復原 */}
+      {!undo && !merging && (
         <button className="lib-fab" type="button" aria-label="新增食物" onClick={() => openAdd(null)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
         </button>
       )}
 
-      {/* `role="status"` ＋ `aria-live="polite"` 掛在**外層**，不能掛在 button 上——
-          顯式 role 會**取代**按鈕的隱含 role，讀屏會把它當成一段通知文字，rotor 的按鈕
-          清單裡就找不到它了（v2.28 一度寫錯，v2.29 precommit-review 抓到）。這個結構
-          與今日頁的 .undo-bar 一致（App.tsx：外層 div 帶 role=status、button 在裡面）。
-          品名包一層 .nm：太長時只截品名，「・復原」不能被切掉，那是唯一的動作。 */}
-      {undo && (
-        <div className="undo-pill-wrap" role="status" aria-live="polite">
-          <button
-            className="undo-pill"
-            type="button"
-            aria-label={`復原剛刪除的「${undo.food.name}」`}
-            onClick={undoDelete}
-          >
-            {RESTORE_ICON}
-            已刪除「<span className="nm">{undo.food.name}</span>」・復原
-          </button>
-        </div>
-      )}
-
+      {pills}
+      {card}
       {addSheet}
     </div>
   )

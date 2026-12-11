@@ -11,7 +11,7 @@ import { num } from './formulas'
 import { foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
 import { clampVendor } from './mealVendor'
 import type { MealKey } from './meals'
-import { applyMods, isPickBase, modsInText, normalizeMods, picksOf, withPickOil, type Group, type Macros } from './portionMods'
+import { applyMods, hasUnknownMods, isPickBase, modsInText, normalizeMods, picksOf, withPickOil, type Group, type Macros } from './portionMods'
 import { normalizeQty } from './quantity'
 
 /** 這一餐用到的食物欄位（Food 的子集，測試不用造整筆）。 */
@@ -34,7 +34,15 @@ export interface LibItem {
   vendor: string | null
   /** 你的叫法：加入成功後加成這筆食物的別名（畫面上不出現）。 */
   alias: string | null
+  /** 照搬的那筆紀錄存的單份值：只在帶著解不出來的自訂選項時留（段 3a），合計與寫進 intake 都照它。 */
+  snap?: Macros | null
+  /** 照上次原樣記、沒套上的打的條件字（上次有自訂選項，段 3a）：列上與卡上寫一行 skippedNote。空陣列＝打的字只清了某一組（無糖、大杯）。 */
+  skipped?: string[]
 }
+
+/** 打的條件字沒套時那一行（段 3a）。 */
+export const skippedNote = (labels: readonly string[]): string =>
+  `上次有自訂選項，這次打的${labels.length ? `「${labels.join('」「')}」` : '條件字'}沒套`
 
 /** AI 估好的、或只記熱量的一樣。 */
 export interface DraftItem {
@@ -88,10 +96,11 @@ function own(food: Pick<MealFood, 'name' | 'vendor'>, name: string | null, vendo
 /** 食品庫的一樣。份量預設 1；微調清掉這樣食物不適用的。 */
 export function libItem(
   food: MealFood,
-  opts: { name?: string | null; vendor?: string | null; qty?: number; mods?: readonly string[]; alias?: string | null } = {},
+  opts: { name?: string | null; vendor?: string | null; qty?: number; mods?: readonly string[]; alias?: string | null; snap?: Macros | null } = {},
 ): LibItem {
   const { name, vendor } = own(food, opts.name ?? null, opts.vendor ?? null)
   const qty = normalizeQty(opts.qty ?? 1)
+  const snap = opts.snap && hasUnknownMods(opts.mods) ? opts.snap : null
   return {
     id: newItemId(),
     kind: 'lib',
@@ -104,6 +113,7 @@ export function libItem(
     name,
     vendor,
     alias: opts.alias ?? null,
+    ...(snap ? { snap } : {}),
   }
 }
 
@@ -164,8 +174,9 @@ export function adoptMods(d: Pick<EstimateDraft, 'mods'>, food: MealFood): strin
   return c !== null && MOD_CATEGORIES.includes(c) ? normalizeMods(d.mods, food) : []
 }
 
-/** 挑料的底（品名出挑料、食品庫現值 0 卡）而且還沒挑料：記不下（「還沒挑料」）、加進來直接打開料格。 */
-export const needsPick = (food: MealFood, mods: readonly string[]): boolean => isPickBase(food, num(food.kcal)) && picksOf(mods).length === 0
+/** 挑料的底（品名出挑料、食品庫現值 0 卡）而且還沒挑料：記不下（「還沒挑料」）、加進來直接打開料格。
+ *  帶著解不出來的自訂選項（3b 自己補的料）不算沒挑：數字照那筆紀錄的。 */
+export const needsPick = (food: MealFood, mods: readonly string[]): boolean => isPickBase(food, num(food.kcal)) && picksOf(mods).length === 0 && !hasUnknownMods(mods)
 
 /** 列上沒有數字可寫（要挑料才有）：挑料的底、沒挑料、也沒有紀錄的快照（沒記過、食品庫那一筆）——列上寫「挑料」不寫「0 卡」。 */
 export const pickUnpriced = (r: { food: MealFood; mods: readonly string[]; snap?: Macros | null }): boolean => !r.snap && needsPick(r.food, r.mods)
@@ -174,9 +185,10 @@ export const pickUnpriced = (r: { food: MealFood; mods: readonly string[]; snap?
  * 單份的數字：食品庫那一筆套上微調。
  * snap＝那筆紀錄當時存的單份值（從紀錄來的列才有）：挑料的底而那筆沒有挑料代碼（底改成 0 卡以前記的舊滷味）→ 照 snap，
  * 吃什麼、晚餐建議、常吃、照上次的數字才跟以前一樣（spec「挑料」舊紀錄那條）。要記下時不帶 snap：那一列從 0 挑起。
+ * 帶著解不出來的自訂選項（段 3a）也照 snap：食品庫現值算不出那個選項。
  */
 export function perServing(food: MealFood, mods: readonly string[], snap: Macros | null = null): Macros {
-  if (snap && needsPick(food, mods)) return snap
+  if (snap && (needsPick(food, mods) || hasUnknownMods(mods))) return snap
   const base = { kcal: num(food.kcal), protein: num(food.protein), fat: num(food.fat), carb: num(food.carb) }
   return mods.length ? applyMods(base, mods, food).result : base
 }
@@ -186,7 +198,7 @@ export function itemTotals(item: MealItem, foodOf: (id: number) => MealFood | un
   if (item.kind === 'est') return null
   const unit = item.kind === 'draft' ? item.draft : (() => {
     const f = foodOf(item.foodId)
-    return f ? perServing(f, item.mods) : null
+    return f ? perServing(f, item.mods, item.snap ?? null) : null
   })()
   if (!unit) return null
   const q = item.qty
@@ -198,7 +210,7 @@ export const unsettled = (items: readonly MealItem[]): number => items.filter((i
 
 /** 食品庫那一樣寫進 intake：單份快照（套過微調）、份數、紀錄的品名與店家。 */
 export function libIntake(item: LibItem, food: MealFood, meal: MealKey, date: string): NewIntake {
-  const u = perServing(food, item.mods)
+  const u = perServing(food, item.mods, item.snap ?? null)
   return {
     eaten_on: date,
     meal,

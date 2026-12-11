@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPick, aiMarked, applyMods, dropPick, isModOnly, isPickBase, MAX_MODS, modsInText, PICK_GROUPS, PICK_MAX_QTY, pickCount, pickLimit, PICKS, picksOf, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, withPickOil, type Macros, type ModTarget } from './portionMods'
+import { addPick, aiMarked, applyMods, dropPick, hasUnknownMods, isModOnly, isPickBase, MAX_MODS, modsInText, PICK_GROUPS, PICK_MAX_QTY, pickCount, pickLimit, PICKS, picksOf, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, sameKnownMods, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, withPickOil, type Macros, type ModTarget } from './portionMods'
 
 const drink = { name: '手搖飲（無糖純茶＋珍珠，大杯）', category: '飲料' }
 const pearlTea = { kcal: 165, protein: 0, fat: 0, carb: 41 }
@@ -510,5 +510,57 @@ describe('挑料（spec「挑料：滷味、鹽水雞、麻辣燙」）', () => 
     const back = invertMods({ kcal: 486, protein: 25.2, fat: 26.5, carb: 36.8 }, mods, luwei)!
     expect(back).toEqual(zero)
     expect(invertMods(applyMods(SET, ['pick:broccoli:2'], set).result, ['pick:broccoli:2'], set)).toEqual(SET)
+  })
+})
+
+/* 段 3a：之後自訂選項的代碼（x:<n>、pick:u<n>:<1-9>）這一版解不出來，但不能丟——帶著它們的紀錄收起微調、用紀錄自己的單份值。 */
+describe('認不得的自訂代碼（段 3a）', () => {
+  const luwei = { name: '滷味', category: '小吃' }
+
+  it('照留、去重、照原本的相對順序排在已知代碼與挑料後、調味前；不是自訂格式的亂碼照舊拿掉', () => {
+    expect(normalizeMods(['x:999', 'rice:half', 'x:999', 'pick:u3:2', 'x', 'pick:u3:0'], bento)).toEqual(['rice:half', 'x:999', 'pick:u3:2'])
+    expect(normalizeMods(['oil:less', 'x:7', 'pick:tofu-sq:2'], luwei)).toEqual(['pick:tofu-sq:2', 'x:7', 'oil:less'])
+  })
+
+  it('內建代碼不適用照舊拿掉（便當的杯型），自訂的不看適不適用', () => {
+    expect(normalizeMods(['cup:m', 'x:1'], bento)).toEqual(['x:1'])
+  })
+
+  it('算進 12 個：挑料截斷時扣掉它們（挑料按得回來，它們按不回來）', () => {
+    const custom = Array.from({ length: 10 }, (_, i) => `x:${i + 1}`)
+    const out = normalizeMods([...custom, 'pick:tofu-skin:1', 'pick:tofu-pouch:1', 'pick:tofu-sq:1', 'oil:normal'], luwei)
+    expect(out).toHaveLength(MAX_MODS)
+    expect(out.filter((c) => c.startsWith('x:'))).toEqual(custom)
+    expect(picksOf(out)).toHaveLength(1)
+    expect(out.at(-1)).toBe('oil:normal')
+  })
+
+  it('內建代碼不會把它們擠出 12 個：滿了先讓內建的出去（內建的按得回來）', () => {
+    const custom = Array.from({ length: MAX_MODS }, (_, i) => `x:${i + 1}`)
+    expect(normalizeMods([...custom, 'rice:half'], bento)).toEqual(custom)
+    const eleven = custom.slice(0, 11)
+    const thigh = { name: '滷雞腿便當', category: '便當' }
+    expect(normalizeMods(['rice:half', 'skin:off', ...eleven], thigh).filter((c) => c.startsWith('x:'))).toEqual(eleven)
+    expect(normalizeMods(['rice:half', 'skin:off', ...eleven], thigh)).toHaveLength(MAX_MODS)
+  })
+
+  it('sameKnownMods：只比認得的那半，不看順序與自訂選項', () => {
+    expect(sameKnownMods(['rice:half', 'x:9'], ['x:9', 'rice:half'])).toBe(true)
+    expect(sameKnownMods(['rice:half', 'x:9'], ['rice:half'])).toBe(true)
+    expect(sameKnownMods(['rice:none', 'x:9'], ['rice:half', 'x:9'])).toBe(false)
+    expect(sameKnownMods(['x:9'], ['rice:half', 'x:9'])).toBe(false)
+  })
+
+  it('applyMods 不算它們、後綴不寫它們', () => {
+    expect(applyMods(bentoM, ['x:999', 'rice:half'], bento).result).toEqual(applyMods(bentoM, ['rice:half'], bento).result)
+    expect(applyMods(bentoM, ['x:999'], bento).result).toEqual(bentoM)
+    expect(suffixOf(['x:999', 'rice:half'], bento)).toBe(suffixOf(['rice:half'], bento))
+  })
+
+  it('hasUnknownMods：有 x:<n> 或 pick:u<n>:<1-9> 才算', () => {
+    expect(hasUnknownMods(['rice:half', 'x:12'])).toBe(true)
+    expect(hasUnknownMods(['pick:u4:9'])).toBe(true)
+    expect(hasUnknownMods(['pick:tofu-sq:1', 'oil:normal', 'x', 'pick:u1:0'])).toBe(false)
+    expect(hasUnknownMods(null)).toBe(false)
   })
 })
