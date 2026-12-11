@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.189 吃什麼搜尋框＋v2.190 份數膠囊：首次 CI 紅 1 條（meal-vendor:199 舊斷言「只有份量框」），12-11 修測試重推，**CI 全量待確認**（gh run watch）。下一步：挑料 spec（12-11 定案跟段 3 自訂微調合成一套，見 MANUAL [裁決 2026-12-11]；料 8 樣數字附出處、mods 代碼帶份數）。等使用者：段 3 食品庫維護頁樣張 `_design-sample/library-v3.html`（甲待整理置頂＋借丙兩個入口〔推薦〕／乙店家為主／丙就地修），等他選。真機待看：搜尋打字時 sheet 高度、份數膠囊、v2.187／188 舊項。D:\Temp 暫存檔已清。
+v2.189 吃什麼搜尋框＋v2.190 份數膠囊：首次 CI 紅 1 條（meal-vendor:199 舊斷言），12-11 修測試重推，CI 全綠已部署（run 48690787365）。進行中：spec.md「挑料：滷味、鹽水雞、麻辣燙」已寫、**待核可**（料 9 樣：豆皮炸／豆包沒炸拆兩樣〔使用者〕、豆干用小方〔使用者〕；數字食藥署開放資料、編號已對 CSV；三筆「自己挑」0 卡食物要寫入前列清單）。等使用者：段 3 食品庫維護頁樣張 `_design-sample/library-v3.html`（甲待整理置頂＋借丙兩個入口〔推薦〕／乙店家為主／丙就地修），等他選。真機待看：搜尋打字時 sheet 高度、份數膠囊、v2.187／188 舊項。D:\Temp 暫存檔已清。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
