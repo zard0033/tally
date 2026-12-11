@@ -280,3 +280,7 @@
 - **Pages:** lesson-portion-control-2026-12-10.md
 - **Summary:** Created new page "lesson-portion-control 換掉常用控件的兩條通則（2026-12-10）"
 
+## [2026-12-11T05:35:22.734Z] ingest
+- **Pages:** lesson-absence-marks-legacy-2026-12-11.md
+- **Summary:** Created new page "lesson-absence-marks-legacy 用「沒有某個標記」認舊資料，新資料不能走到同一個狀態（2026-12-11）"
+

@@ -227,3 +227,5 @@ schemaVersion: 1
 2026-12-10 v2.189／190 CI（6270150，run 48583599009）：e2e 8 份裡 shard 7 紅 1 條（重試也紅、真紅），deploy skipped，線上停在 v2.188。`meal-vendor:199` 還在斷言今日頁點開「只有份量框」1 個 input；v2.190 份數改膠囊後 1 份不出數字框＝0 個。本機 push 前的 smoke／affected 沒選到 meal-vendor（smoke 不含這條）。2026-12-11 改成斷言 `.qty-chips` 在、input 0 個，單檔 7 條綠。
 
 2026-12-11 v2.189／190 重推 CI（614c27c，run 48690787365）：pw、build、burn-in、e2e 8 份全 success，deploy success，v2.189／190 這次才上線；flaky 數沒查。本機 push 前：vitest 37 檔 930、meal-vendor 7 條、lint 過。
+
+2026-12-11 v2.191 挑料（本機，push 前）：`--list` 501 條 24 檔（新檔 pick-items 19 條）。vitest 37 檔 953、build、lint 過。`e2e:affected` 判 FULL → smoke 34 過；pick-items 19 過；相關 8 檔（pick-items、inline-edit、meal-suggest、decide-meal、log-sheet、log-pick、portion-mods、food-library）229 過；第二輪修完 inline-edit＋portion-mods＋log-sheet 78 過。mutation：第一輪 M1–M17／E1–E9、review 修 V1–V8／E10–E22、第二輪 F1–F7 全紅。

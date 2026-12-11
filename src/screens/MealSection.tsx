@@ -9,9 +9,10 @@ import ModTokens from '@/components/ModTokens'
 import type { Food } from '@/lib/api'
 import { asAiGave, canFix, draftName, fixTag, fixTextOk, isManualDraft, modTargetOf } from '@/lib/estimate'
 import { foodLabel } from '@/lib/foodMatch'
-import { adoptMods, itemTotals, perServing, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
+import { adoptMods, itemTotals, needsPick, perServing, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
 import type { MealKey } from '@/lib/meals'
-import { aiMarked, groupsFor, modTokens } from '@/lib/portionMods'
+import { num } from '@/lib/formulas'
+import { aiMarked, groupsFor, isPickBase, modTokens } from '@/lib/portionMods'
 
 export type FixStatus = 'idle' | 'busy' | 'error'
 
@@ -120,13 +121,16 @@ export default function MealSection(p: Props) {
   function head(item: LibItem | DraftItem, name: string, vendor: string | null, sub: string, open: boolean) {
     const t = itemTotals(item, p.foodOf)
     const kcal = Math.round(t?.kcal ?? 0)
+    // 挑料的底還沒挑料：熱量那格寫「挑料」不寫 0（同找東西的列）
+    const food = item.kind === 'lib' ? p.foodOf(item.foodId) : undefined
+    const pick = item.kind === 'lib' && !!food && needsPick(food, item.mods)
     return (
       <button
         className="mr-head"
         type="button"
         aria-expanded={open}
         aria-controls={open ? `mr-${item.id}` : undefined}
-        aria-label={`${name}${vendor ? `，${vendor}` : ''}，${sub}，${item.qty} 份，${kcal} 大卡`}
+        aria-label={`${name}${vendor ? `，${vendor}` : ''}，${sub}，${item.qty} 份，${pick ? '挑料' : `${kcal} 大卡`}`}
         onClick={() => {
           // 收起整列前，裡面還有焦點的框先失焦（同 blurInside 的理由）
           if (open) blurInside(`mr-${item.id}`)
@@ -142,7 +146,11 @@ export default function MealSection(p: Props) {
           <span className="mr-sub">{sub}</span>
         </span>
         <span className="mr-qty num" aria-hidden="true">×{item.qty}</span>
-        <span className="mr-kc num" aria-hidden="true">{kcal}</span>
+        {pick ? (
+          <span className="mr-kc is-pick" aria-hidden="true">挑料</span>
+        ) : (
+          <span className="mr-kc num" aria-hidden="true">{kcal}</span>
+        )}
         <Chev />
       </button>
     )
@@ -234,6 +242,7 @@ export default function MealSection(p: Props) {
             <ModTokens
               rowId={item.id}
               target={f}
+              pickBase={isPickBase(f, num(f.kcal))}
               mods={item.mods}
               showMods
               aiMods={null}
@@ -280,6 +289,8 @@ export default function MealSection(p: Props) {
     // 相近那一筆照這一列現在的條件算一份（改用之後列上就是這個數字；基準夾過 0 的食物才不會寫「0 卡」）
     const nearFood = near ? p.foodOf(near.id) : undefined
     const nearKcal = near && nearFood ? Math.round(perServing(nearFood, adoptMods(d, nearFood)).kcal) : near?.kcal
+    // 相近的是挑料的底（0 卡的滷味）：改用之後要挑料，寫「挑料」不寫 0 卡
+    const nearPick = !!nearFood && needsPick(nearFood, adoptMods(d, nearFood))
     // AI 的範圍移到小字（樣張乙）；改過熱量或條件，範圍就對不上了，只寫「AI 估」
     const range = asAiGave(d) && d.low !== null && d.high !== null ? ` ${d.low}–${d.high}` : ''
     const sub = `${manual ? '只記熱量' : `AI 估${range}`} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
@@ -329,7 +340,7 @@ export default function MealSection(p: Props) {
         {head(item, name, item.vendor, sub, open)}
         {near && (
           <div className="est-near mr-near">
-            <p>食品庫有「<b>{foodLabel(near)}</b>」<span className="num">{nearKcal}</span> 卡</p>
+            <p>食品庫有「<b>{foodLabel(near)}</b>」{nearPick ? '，要挑料' : <><span className="num">{nearKcal}</span> 卡</>}</p>
             <button className="row-pill solid" type="button" aria-label={`改用食品庫的${foodLabel(near)}`} disabled={p.locked || fixing} onClick={() => p.onAdopt(item.id, near.id)}>
               改用
             </button>

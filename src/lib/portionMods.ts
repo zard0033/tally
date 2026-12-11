@@ -15,7 +15,7 @@ export interface ModTarget {
   category: string | null
 }
 
-export type Group = 'cup' | 'sweet' | 'top' | 'rice' | 'noodle' | 'main' | 'skin'
+export type Group = 'cup' | 'sweet' | 'top' | 'rice' | 'noodle' | 'main' | 'skin' | 'pick' | 'oil'
 
 interface ModDef {
   code: string
@@ -82,6 +82,56 @@ const MAINS: { code: string; label: string; m: Macros }[] = [
 /** 去皮：雞腿帶皮與去皮的差（推算，假設）。 */
 const SKIN_OFF: Macros = { kcal: -80, protein: -1.5, fat: -8, carb: 0 }
 
+/** 挑料（spec「挑料：滷味、鹽水雞、麻辣燙」，使用者 2026-12-11 核可）：一份＝點一下；數字照 spec 料單那張表抄（食藥署 InfoId 20 或包裝標示，
+ *  每份克數與出處、哪幾個是假設都寫在那張表）。代碼 `pick:<id>:<份數>`，id 是穩定的英文代號，不要改名（舊紀錄存的是它）。 */
+export const PICK_GROUPS = ['豆製品', '肉與內臟', '蛋', '蔬菜菇類', '主食'] as const
+export interface PickItem {
+  id: string
+  label: string
+  group: (typeof PICK_GROUPS)[number]
+  m: Macros
+}
+export const PICKS: readonly PickItem[] = [
+  { id: 'tofu-skin', label: '豆皮', group: '豆製品', m: { kcal: 78, protein: 3.8, fat: 6.5, carb: 1.0 } }, // 炸過的，日式炸豆皮 R4700501 20 g
+  { id: 'tofu-pouch', label: '豆包', group: '豆製品', m: { kcal: 69, protein: 8.3, fat: 3.6, carb: 0.8 } }, // 沒炸過的，豆腐皮 R4700401 33 g
+  { id: 'tofu-sq', label: '豆干', group: '豆製品', m: { kcal: 64, protein: 7.0, fat: 3.4, carb: 1.4 } }, // 小方豆干 R4700203 40 g
+  { id: 'frozen-tofu', label: '凍豆腐', group: '豆製品', m: { kcal: 52, protein: 5.2, fat: 2.8, carb: 1.6 } }, // 冷凍豆腐 R4701001 40 g
+  { id: 'stinky-tofu', label: '臭豆腐', group: '豆製品', m: { kcal: 75, protein: 7.8, fat: 3.9, carb: 2.1 } }, // 沒炸的，包裝標示 70 g
+  { id: 'chicken-breast', label: '雞胸肉', group: '肉與內臟', m: { kcal: 166, protein: 33.1, fat: 2.7, carb: 0.9 } }, // I0402402 142 g
+  { id: 'gizzard', label: '雞胗', group: '肉與內臟', m: { kcal: 45, protein: 8.3, fat: 1.0, carb: 0.2 } }, // I0420401 50 g
+  { id: 'chicken-heart', label: '雞心', group: '肉與內臟', m: { kcal: 48, protein: 3.3, fat: 3.7, carb: 0 } }, // I0420101 25 g
+  { id: 'cockscomb', label: '雞冠', group: '肉與內臟', m: { kcal: 42, protein: 4.1, fat: 2.7, carb: 0.2 } }, // 估計值：雞腳 I0420801 20 g
+  { id: 'pork-slice', label: '豬肉片', group: '肉與內臟', m: { kcal: 104, protein: 9.5, fat: 7.0, carb: 0 } }, // 豬上肩肉 I0300301 50 g
+  { id: 'beef-slice', label: '牛肉片', group: '肉與內臟', m: { kcal: 125, protein: 9.6, fat: 9.4, carb: 0 } }, // 牛肉火鍋片 I01101 50 g
+  { id: 'duck-blood', label: '麻辣鴨血', group: '肉與內臟', m: { kcal: 22, protein: 4.5, fat: 0.2, carb: 0 } }, // 鴨血 I0520101 75 g
+  { id: 'braised-egg', label: '滷蛋', group: '蛋', m: { kcal: 80, protein: 7.1, fat: 4.8, carb: 2.0 } }, // K01201 一顆 43.3 g
+  { id: 'quail-egg', label: '鳥蛋', group: '蛋', m: { kcal: 83, protein: 5.7, fat: 5.0, carb: 3.9 } }, // 鵪鶉滷蛋 K0320101 5 顆 35 g
+  { id: 'broccoli', label: '綠花椰', group: '蔬菜菇類', m: { kcal: 42, protein: 3.7, fat: 0.4, carb: 7.2 } }, // 青花菜 E5800402 110 g
+  { id: 'cabbage', label: '高麗菜', group: '蔬菜菇類', m: { kcal: 16, protein: 0.9, fat: 0.1, carb: 3.4 } }, // 甘藍 E30001 70 g
+  { id: 'cucumber', label: '小黃瓜', group: '蔬菜菇類', m: { kcal: 15, protein: 0.8, fat: 0.1, carb: 3.1 } }, // 花胡瓜 E6400201 100 g
+  { id: 'enoki', label: '金針菇', group: '蔬菜菇類', m: { kcal: 15, protein: 1.0, fat: 0.1, carb: 2.9 } }, // G1600101 40 g
+  { id: 'king-oyster', label: '杏鮑菇', group: '蔬菜菇類', m: { kcal: 21, protein: 1.4, fat: 0.1, carb: 4.2 } }, // G13002 50 g
+  { id: 'instant-noodle', label: '王子麵', group: '主食', m: { kcal: 249, protein: 4.2, fat: 11.3, carb: 32.6 } }, // 包裝標示一包 50 g
+  { id: 'glass-noodle', label: '冬粉', group: '主食', m: { kcal: 140, protein: 0, fat: 0, carb: 35.0 } }, // 冬粉（乾）R4600201 40 g
+]
+const PICK_BY_ID = new Map(PICKS.map((p) => [p.id, p]))
+/** 同一樣料最多幾份（假設，擋手滑）。 */
+export const PICK_MAX_QTY = 9
+/** intake.mods 最多幾個代碼（schema 的 check：cardinality(mods) <= 12）。 */
+export const MAX_MODS = 12
+const PICK_CODE_RE = /^pick:([a-z-]+):([1-9])$/
+/** 挑料的代碼 → 料與份數；不認得的料、份數不在 1–9 的是 null。 */
+export function parsePick(code: string): { item: PickItem; n: number } | null {
+  const m = PICK_CODE_RE.exec(code)
+  const item = m ? PICK_BY_ID.get(m[1]) : undefined
+  return item && m ? { item, n: Number(m[2]) } : null
+}
+const pickCode = (id: string, n: number) => `pick:${id}:${n}`
+/** 一般調味＝＋1 小匙油 5 g（spec 標「假設」）；少油＝0。只淋在挑的料上：沒挑料時不算。 */
+const OIL_NORMAL: Macros = { kcal: 45, protein: 0, fat: 5, carb: 0 }
+/* 挑料出現的品名（看品名、不看類型：臭豆腐、肉圓也是小吃） */
+const PICK_RE = /滷味|鹽水雞|麻辣燙/
+
 const DEFS: ModDef[] = [
   { code: 'cup:m', group: 'cup', label: '中杯' },
   ...SWEET.map((s) => ({ code: s.code, group: 'sweet' as const, label: s.label })),
@@ -91,10 +141,17 @@ const DEFS: ModDef[] = [
   ...MAINS.map((m) => ({ code: m.code, group: 'main' as const, label: m.label })),
   { code: 'skin:off', group: 'skin', label: '去皮' },
 ]
-const DEF = new Map(DEFS.map((d) => [d.code, d]))
+/** 調味（單選）：不給 AI（不在 MOD_CODES），只跟著挑料出。 */
+const OIL_DEFS: ModDef[] = [
+  { code: 'oil:less', group: 'oil', label: '少油' },
+  { code: 'oil:normal', group: 'oil', label: '一般' },
+]
+const DEF = new Map([...DEFS, ...OIL_DEFS].map((d) => [d.code, d]))
 /** 全部代碼（照固定順序）。supabase/functions/read-label/handler.ts 有一份同樣的清單（Edge Function 不能 import src），
-    兩份由 handler.test.ts 比對，改這裡要一起改那裡。 */
+    兩份由 handler.test.ts 比對，改這裡要一起改那裡。挑料與調味不在裡面：AI 不假設挑了什麼料。 */
 export const MOD_CODES: readonly string[] = DEFS.map((d) => d.code)
+/** 一個代碼屬於哪一組（挑料的代碼帶份數，不在 DEF 表裡）。 */
+const groupOf = (code: string): Group | undefined => DEF.get(code)?.group ?? (parsePick(code) ? 'pick' : undefined)
 
 /** 飯量適用的類型（壓縮後的名字）。健康餐盒 2026-12-03 加（白飯上限另計，見 HEALTH_BOX_RICE_MAX_G）。 */
 const RICE_CATEGORIES = ['便當', '丼飯類', '健康餐盒']
@@ -114,7 +171,55 @@ export function groupsFor(f: ModTarget): Group[] {
   // 加主菜整類都出、不看品名（使用者 2026-11-23：加的主菜不固定，會混搭）
   if (f.category === '健康餐盒') out.push('main')
   if (SKIN_RE.test(f.name)) out.push('skin')
+  if (PICK_RE.test(f.name)) out.push('pick', 'oil')
   return out
+}
+
+/** 挑料的底（spec「基準」）：品名出挑料、食品庫那一筆是 0 卡（空的底，料從 0 加起）。底不是 0 的（鹽水雞套餐、還沒改成 0 的舊滷味）料加在它自己的數字上。 */
+export const isPickBase = (f: ModTarget, baseKcal: number): boolean => baseKcal === 0 && groupsFor(f).includes('pick')
+/** 挑了的料（照料單順序）。 */
+export function picksOf(codes: readonly string[]): { item: PickItem; n: number }[] {
+  const byId = new Map<string, number>()
+  for (const c of codes) {
+    const p = parsePick(c)
+    if (p) byId.set(p.item.id, p.n)
+  }
+  return PICKS.flatMap((item) => (byId.has(item.id) ? [{ item, n: byId.get(item.id)! }] : []))
+}
+/** 這一樣料現在幾份（沒挑＝0）。 */
+export const pickCount = (codes: readonly string[], id: string): number => picksOf(codes).find((p) => p.item.id === id)?.n ?? 0
+/** 一次最多挑幾樣：12 個代碼扣掉別的組佔的；空的底還沒選調味時，挑第一樣會帶上「一般」，也先扣掉那一格。 */
+export function pickLimit(codes: readonly string[], f: ModTarget, pickBase: boolean): number {
+  const mods = normalizeMods(codes, f)
+  const others = mods.filter((c) => groupOf(c) !== 'pick').length
+  const oilToCome = pickBase && !mods.some((c) => groupOf(c) === 'oil') ? 1 : 0
+  return MAX_MODS - others - oilToCome
+}
+/** 點一下加一份：已挑的再加一份（最多 9 份）；沒挑的挑上 1 份（滿了不動）。空的底還沒選調味時帶上「一般」（spec「預設一般」，withPickOil）。 */
+export function addPick(codes: readonly string[], id: string, f: ModTarget, pickBase: boolean): string[] {
+  const mods = normalizeMods(codes, f)
+  if (!PICK_BY_ID.has(id) || !groupsFor(f).includes('pick')) return mods
+  const n = pickCount(mods, id)
+  if (n >= PICK_MAX_QTY) return mods
+  if (n === 0 && picksOf(mods).length >= pickLimit(mods, f, pickBase)) return mods
+  const rest = mods.filter((c) => parsePick(c)?.item.id !== id)
+  return withPickOil([...rest, pickCode(id, n + 1)], f, pickBase)
+}
+/** 「−」拿掉一份；到 0 就整樣拿掉。料全拿掉時調味一起拿掉（沒挑料調味不算，留著只是存一個沒意義的代碼）。 */
+export function dropPick(codes: readonly string[], id: string, f: ModTarget): string[] {
+  const mods = normalizeMods(codes, f)
+  const n = pickCount(mods, id)
+  if (n === 0) return mods
+  const rest = mods.filter((c) => parsePick(c)?.item.id !== id)
+  const next = normalizeMods(n > 1 ? [...rest, pickCode(id, n - 1)] : rest, f)
+  return picksOf(next).length ? next : next.filter((c) => groupOf(c) !== 'oil')
+}
+/** 空的底有挑料、還沒有調味代碼 → 帶上「一般」（預設）：挑第一樣時，與底還不是 0 時記的有料紀錄（照上次、常吃帶進來）都走這裡，
+ *  畫面上「一般」按著、數字也算 45，兩邊才對得上。12 個代碼已滿就不加（加了會擠掉一樣料）；這時調味那一排兩顆都不按著，照實不算。 */
+export function withPickOil(codes: readonly string[], f: ModTarget, pickBase: boolean): string[] {
+  const mods = normalizeMods(codes, f)
+  const want = pickBase && picksOf(mods).length > 0 && !mods.some((c) => groupOf(c) === 'oil') && mods.length < MAX_MODS
+  return want ? normalizeMods([...mods, 'oil:normal'], f) : mods
 }
 
 export const hasMods = (f: ModTarget): boolean => groupsFor(f).length > 0
@@ -197,18 +302,24 @@ export function modsInText(text: string, f: ModTarget): { mods: string[]; clear:
 
 /** 各組的選項（給畫面排鈕）。 */
 export function optionsOf(group: Group): { code: string; label: string }[] {
-  return DEFS.filter((d) => d.group === group).map(({ code, label }) => ({ code, label }))
+  return [...DEFS, ...OIL_DEFS].filter((d) => d.group === group).map(({ code, label }) => ({ code, label }))
 }
 
-/** 單選的組：同組只留最後一個。配料與加主菜可複選；去皮是開關。 */
-const SINGLE: Group[] = ['cup', 'sweet', 'rice', 'noodle', 'skin']
+/** 單選的組：同組只留最後一個。配料與加主菜可複選；去皮是開關；挑料一樣料一個代碼（份數寫在代碼裡）。 */
+const SINGLE: Group[] = ['cup', 'sweet', 'rice', 'noodle', 'skin', 'oil']
 
-/** 清掉不認得的、這樣食物不適用的、重複的；單選組只留最後一個；照固定順序排（存進 DB 的順序穩定，比對才準）。 */
+/** 清掉不認得的、這樣食物不適用的、重複的；單選組只留最後一個；照固定順序排（存進 DB 的順序穩定，比對才準）。
+ *  挑料：同一樣料只留最後一個代碼，照料單順序，排在別的組之後、調味之前；整串最多 12 個代碼（schema），超過的料從料單後面拿掉。 */
 export function normalizeMods(codes: readonly unknown[], f: ModTarget): string[] {
   const groups = groupsFor(f)
   const picked = new Map<Group, string[]>()
+  const pickCodes: string[] = []
   for (const c of codes) {
     if (typeof c !== 'string') continue
+    if (parsePick(c)) {
+      if (groups.includes('pick')) pickCodes.push(c)
+      continue
+    }
     const d = DEF.get(c)
     if (!d || !groups.includes(d.group)) continue
     const list = picked.get(d.group) ?? []
@@ -216,15 +327,18 @@ export function normalizeMods(codes: readonly unknown[], f: ModTarget): string[]
     else if (!list.includes(c)) picked.set(d.group, [...list, c])
   }
   const all = [...picked.values()].flat()
-  return DEFS.map((d) => d.code).filter((c) => all.includes(c))
+  const head = DEFS.map((d) => d.code).filter((c) => all.includes(c))
+  const oil = OIL_DEFS.map((d) => d.code).filter((c) => all.includes(c))
+  const picks = picksOf(pickCodes).map((p) => pickCode(p.item.id, p.n)).slice(0, Math.max(0, MAX_MODS - head.length - oil.length))
+  return [...head, ...picks, ...oil]
 }
 
-/** 切換一顆鈕：單選組按同一顆＝取消、按別顆＝換；配料與去皮是開關。 */
+/** 切換一顆鈕：單選組按同一顆＝取消、按別顆＝換；配料與去皮是開關。挑料不走這裡（addPick／dropPick）。 */
 export function toggleMod(current: readonly string[], code: string, f: ModTarget): string[] {
   const d = DEF.get(code)
   if (!d) return [...current]
   if (current.includes(code)) return current.filter((c) => c !== code)
-  const rest = SINGLE.includes(d.group) ? current.filter((c) => DEF.get(c)?.group !== d.group) : [...current]
+  const rest = SINGLE.includes(d.group) ? current.filter((c) => groupOf(c) !== d.group) : [...current]
   return normalizeMods([...rest, code], f)
 }
 
@@ -257,7 +371,7 @@ export interface ModStep {
   sugarG?: number
 }
 
-/** 套用微調：順序固定——杯型（整筆乘）→ 甜度（加糖）→ 配料（加，不縮）→ 飯量 → 麵量 → 加主菜 → 去皮。結果不低於 0、取到一位小數。 */
+/** 套用微調：順序固定——杯型（整筆乘）→ 甜度（加糖）→ 配料（加，不縮）→ 飯量 → 麵量 → 加主菜 → 去皮 → 挑料（每樣×份數）→ 調味。結果不低於 0、取到一位小數。 */
 export function applyMods(base: Macros, codes: readonly string[], f: ModTarget): { result: Macros; steps: ModStep[] } {
   const { value, steps } = applyRaw(base, normalizeMods(codes, f), riceMaxOf(f))
   return { result: clamp(value), steps }
@@ -303,6 +417,16 @@ function applyRaw(base: Macros, mods: readonly string[], riceMax: number): { val
   if (mods.includes('skin:off')) {
     v = add(v, SKIN_OFF)
     steps.push({ label: '去皮', kind: 'add', value: SKIN_OFF.kcal })
+  }
+  const picks = picksOf(mods)
+  for (const { item, n } of picks) {
+    v = add(v, item.m, n)
+    steps.push({ label: n > 1 ? `${item.label}×${n}` : item.label, kind: 'add', value: item.m.kcal * n })
+  }
+  // 調味淋在挑的料上：沒挑料時不算（只剩一個調味代碼不會憑空多 45 卡）
+  if (picks.length && mods.includes('oil:normal')) {
+    v = add(v, OIL_NORMAL)
+    steps.push({ label: '調味一般', kind: 'add', value: OIL_NORMAL.kcal })
   }
   return { value: v, steps }
 }
@@ -368,7 +492,7 @@ export function invertModsClamped(result: Macros, codes: readonly string[], f: M
 }
 
 /** 各組的名字（讀屏「甜度：全糖」、選項那一排的組名）。 */
-export const GROUP_LABEL: Record<Group, string> = { cup: '杯型', sweet: '甜度', top: '配料', rice: '飯量', noodle: '麵量', main: '加主菜', skin: '雞皮' }
+export const GROUP_LABEL: Record<Group, string> = { cup: '杯型', sweet: '甜度', top: '配料', rice: '飯量', noodle: '麵量', main: '加主菜', skin: '雞皮', pick: '料', oil: '調味' }
 /** 單選組「沒調」那一格的字。 */
 export const GROUP_DEFAULT: Partial<Record<Group, string>> = { cup: '大杯', sweet: '無糖', rice: '正常飯量', noodle: '正常麵量', skin: '帶皮' }
 
@@ -382,11 +506,15 @@ export interface ModToken {
 }
 
 /** 一句話：每一組一顆字，照 groupsFor 的順序。單選組寫現在選的（沒選寫「大杯」「無糖」「正常飯量」…），
- *  可複選的組選了寫「＋珍珠＋寒天」、沒選是 ghost「＋配料」「＋主菜」。 */
+ *  可複選的組選了寫「＋珍珠＋寒天」、沒選是 ghost「＋配料」「＋主菜」。
+ *  挑料一顆「料 N 樣」（N＝挑了幾樣，沒挑是 ghost「＋料」）；調味不另出一顆，在料格下面那一排。 */
 export function modTokens(codes: readonly string[], f: ModTarget): ModToken[] {
   const mods = normalizeMods(codes, f)
-  return groupsFor(f).map((g) => {
-    const picked = mods.filter((c) => DEF.get(c)!.group === g)
+  return groupsFor(f).filter((g) => g !== 'oil').map((g) => {
+    const picked = mods.filter((c) => groupOf(c) === g)
+    if (g === 'pick') {
+      return picked.length ? { group: g, label: `料 ${picked.length} 樣`, ghost: false, codes: picked } : { group: g, label: '＋料', ghost: true, codes: [] }
+    }
     if (g === 'top' || g === 'main') {
       return picked.length
         ? { group: g, label: picked.map((c) => `＋${DEF.get(c)!.label}`).join(''), ghost: false, codes: picked }
@@ -398,7 +526,7 @@ export function modTokens(codes: readonly string[], f: ModTarget): ModToken[] {
 
 /** 兩組條件在這一組是不是一樣（AI 估計的小太陽點：現在選的跟 AI 假設的一樣才標）。 */
 export function sameInGroup(a: readonly string[], b: readonly string[], g: Group): boolean {
-  const pick = (xs: readonly string[]) => xs.filter((c) => DEF.get(c)?.group === g).sort().join()
+  const pick = (xs: readonly string[]) => xs.filter((c) => groupOf(c) === g).sort().join()
   return pick(a) === pick(b)
 }
 
@@ -407,18 +535,25 @@ export const aiMarked = (t: ModToken, mods: readonly string[], aiMods: readonly 
 
 /** 單選組選一格（null＝「沒調」那一格）：同組換掉，其他組不動。 */
 export function pickInGroup(current: readonly string[], g: Group, code: string | null, f: ModTarget): string[] {
-  const rest = current.filter((c) => DEF.get(c)?.group !== g)
+  const rest = current.filter((c) => groupOf(c) !== g)
   return normalizeMods(code ? [...rest, code] : rest, f)
 }
+
+/** 挑料那幾段：「豆干×3」「王子麵」（一份不寫 ×1），照料單順序。 */
+const pickParts = (mods: readonly string[]): string[] => picksOf(mods).map(({ item, n }) => (n > 1 ? `${item.label}×${n}` : item.label))
 
 /** 摘要那一行：永遠寫現在的狀態（使用者 2026-11-23：沒調過也寫「大杯・無糖」「正常飯量」）。 */
 export function summaryOf(codes: readonly string[], f: ModTarget): string {
   const mods = normalizeMods(codes, f)
   const label = (c: string) => DEF.get(c)!.label
   const parts: string[] = []
+  const picked = pickParts(mods)
   for (const g of groupsFor(f)) {
-    const inGroup = mods.filter((c) => DEF.get(c)!.group === g)
-    if (g === 'cup') parts.push(inGroup.length ? label(inGroup[0]) : '大杯')
+    const inGroup = mods.filter((c) => groupOf(c) === g)
+    if (g === 'pick') parts.push(...(picked.length ? picked : ['沒挑料']))
+    // 調味只在有挑料時寫（沒挑料時不算）
+    else if (g === 'oil') parts.push(...(picked.length && inGroup.length ? [label(inGroup[0])] : []))
+    else if (g === 'cup') parts.push(inGroup.length ? label(inGroup[0]) : '大杯')
     else if (g === 'sweet') parts.push(inGroup.length ? label(inGroup[0]) : '無糖')
     else if (g === 'top') parts.push(...inGroup.map((c) => `＋${label(c)}`))
     else if (g === 'main') parts.push(...(inGroup.length ? inGroup.map((c) => `＋${label(c)}`) : ['沒加主菜']))
@@ -429,13 +564,19 @@ export function summaryOf(codes: readonly string[], f: ModTarget): string {
   return parts.length ? parts.join('・') : '帶皮'
 }
 
-/** 紀錄品名後面的括號：只寫有調的；沒調就空字串。 */
+/** 紀錄品名後面的括號：只寫有調的；沒調就空字串。
+ *  挑料寫「豆干×3・王子麵」（一份不寫 ×1）；調味只寫「少油」——「一般」是預設、每碗都有，寫了只是把括號拉長；沒挑料時調味不算、也不寫。 */
 export function suffixOf(codes: readonly string[], f: ModTarget): string {
   const mods = normalizeMods(codes, f)
-  if (!mods.length) return ''
-  const label = (c: string) => DEF.get(c)!.label
-  const plus = (c: string) => DEF.get(c)!.group === 'top' || DEF.get(c)!.group === 'main'
-  return `（${mods.map((c) => (plus(c) ? `＋${label(c)}` : label(c))).join('・')}）`
+  const hasPick = picksOf(mods).length > 0
+  // normalizeMods 的順序：別的條件 → 料 → 調味
+  const parts = mods.flatMap((c): string[] => {
+    const g = groupOf(c)
+    if (g === 'pick') return pickParts([c])
+    if (g === 'oil') return hasPick && c === 'oil:less' ? [DEF.get(c)!.label] : []
+    return [g === 'top' || g === 'main' ? `＋${DEF.get(c)!.label}` : DEF.get(c)!.label]
+  })
+  return parts.length ? `（${parts.join('・')}）` : ''
 }
 
 /** 展開後最下面的算式：「165 × 0.7 ＋ 微糖 11 g ＝ 160 卡」。沒調就 null。 */

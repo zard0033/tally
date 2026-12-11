@@ -7,6 +7,7 @@ import { SheetGrabZone } from '@/components/SpringSheet'
 import type { Food } from '@/lib/api'
 import { categoryOf, FOOD_CATEGORIES, type FoodCategory } from '@/lib/categories'
 import { searchFoods } from '@/lib/logFind'
+import { isPickBase } from '@/lib/portionMods'
 import FindRow from './FindRow'
 
 interface Props {
@@ -43,6 +44,7 @@ export default function LogLibrary({ close, mealLabel, foods, oldNames, inMealFo
       vendor={f.vendor}
       sub={`蛋白 ${Math.round(Number(f.protein))}g${aka ? ` · 也叫 ${aka}` : ''}`}
       kcal={Number(f.kcal)}
+      pick={isPickBase(f, Number(f.kcal))}
       added={inMealFoods.has(f.id)}
       onToggle={() => onToggle(f)}
     />

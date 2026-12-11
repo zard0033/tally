@@ -11,7 +11,7 @@ import { num } from './formulas'
 import { foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
 import { clampVendor } from './mealVendor'
 import type { MealKey } from './meals'
-import { applyMods, modsInText, normalizeMods, type Group, type Macros } from './portionMods'
+import { applyMods, isPickBase, modsInText, normalizeMods, picksOf, withPickOil, type Group, type Macros } from './portionMods'
 import { normalizeQty } from './quantity'
 
 /** 這一餐用到的食物欄位（Food 的子集，測試不用造整筆）。 */
@@ -99,7 +99,8 @@ export function libItem(
     foodId: food.id,
     qty,
     qtyDraft: String(qty),
-    mods: normalizeMods(opts.mods ?? [], food),
+    // 空的底有料沒調味（底還不是 0 時記的）帶上預設「一般」：畫面按著一般、數字也算（withPickOil）
+    mods: withPickOil(opts.mods ?? [], food, isPickBase(food, num(food.kcal))),
     name,
     vendor,
     alias: opts.alias ?? null,
@@ -163,8 +164,19 @@ export function adoptMods(d: Pick<EstimateDraft, 'mods'>, food: MealFood): strin
   return c !== null && MOD_CATEGORIES.includes(c) ? normalizeMods(d.mods, food) : []
 }
 
-/** 單份的數字：食品庫那一筆套上微調。 */
-export function perServing(food: MealFood, mods: readonly string[]): Macros {
+/** 挑料的底（品名出挑料、食品庫現值 0 卡）而且還沒挑料：記不下（「還沒挑料」）、加進來直接打開料格。 */
+export const needsPick = (food: MealFood, mods: readonly string[]): boolean => isPickBase(food, num(food.kcal)) && picksOf(mods).length === 0
+
+/** 列上沒有數字可寫（要挑料才有）：挑料的底、沒挑料、也沒有紀錄的快照（沒記過、食品庫那一筆）——列上寫「挑料」不寫「0 卡」。 */
+export const pickUnpriced = (r: { food: MealFood; mods: readonly string[]; snap?: Macros | null }): boolean => !r.snap && needsPick(r.food, r.mods)
+
+/**
+ * 單份的數字：食品庫那一筆套上微調。
+ * snap＝那筆紀錄當時存的單份值（從紀錄來的列才有）：挑料的底而那筆沒有挑料代碼（底改成 0 卡以前記的舊滷味）→ 照 snap，
+ * 吃什麼、晚餐建議、常吃、照上次的數字才跟以前一樣（spec「挑料」舊紀錄那條）。要記下時不帶 snap：那一列從 0 挑起。
+ */
+export function perServing(food: MealFood, mods: readonly string[], snap: Macros | null = null): Macros {
+  if (snap && needsPick(food, mods)) return snap
   const base = { kcal: num(food.kcal), protein: num(food.protein), fat: num(food.fat), carb: num(food.carb) }
   return mods.length ? applyMods(base, mods, food).result : base
 }
@@ -301,12 +313,16 @@ export interface RecordRow {
   mods: string[]
   /** 最近一次的日期（舊資料沒有日期時是 null）。 */
   date: string | null
+  /** 那筆紀錄存的單份快照（perServing 的 snap）；紀錄沒帶數字時是 null。 */
+  snap: Macros | null
 }
 
 /** 一筆紀錄 → 找東西的列（品名、店家跟食物一樣的收成 null；份量、微調正規化）。 */
 export function rowOf(r: LogRecord, food: MealFood): RecordRow {
   const { name, vendor } = own(food, r.name, r.vendor)
-  return { key: pickKey(food, name, vendor), food, name, vendor, qty: normalizeQty(r.qty), mods: normalizeMods(r.mods ?? [], food), date: r.eaten_on ?? null }
+  const s = { kcal: num(r.kcal), protein: num(r.protein), fat: num(r.fat), carb: num(r.carb) }
+  const snap = Object.values(s).every(Number.isFinite) ? s : null
+  return { key: pickKey(food, name, vendor), food, name, vendor, qty: normalizeQty(r.qty), mods: withPickOil(r.mods ?? [], food, isPickBase(food, num(food.kcal))), date: r.eaten_on ?? null, snap }
 }
 
 /** {餐別}常吃（spec 情境一）：這一餐近 60 天出現次數最多的單品，最多 max 樣，帶最近一次的份量與微調。records 由新到舊。 */
@@ -405,7 +421,7 @@ export function pairCandidates(
   return [...tally.values()]
     .sort((a, b) => b.n - a.n)
     .map((x) => x.row)
-    .filter((r) => !opts.exclude.has(r.key) && perServing(r.food, r.mods).kcal * r.qty <= opts.room)
+    .filter((r) => !opts.exclude.has(r.key) && perServing(r.food, r.mods, r.snap).kcal * r.qty <= opts.room)
     .slice(0, opts.max ?? 4)
 }
 

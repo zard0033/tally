@@ -21,7 +21,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const FOOD = [
   'tally', 'interaction', 'quota-warning', 'food-library', 'vendor-autocomplete',
   'inline-edit', 'intake-detail', 'meal-exit-animation', 'form-macros-align', 'meal-suggest', 'portion-mods',
-  'log-sheet', 'estimate', 'meal-vendor', 'decide-meal', 'log-pick',
+  'log-sheet', 'estimate', 'meal-vendor', 'decide-meal', 'log-pick', 'pick-items',
 ]
 const SETTINGS = ['settings-nav', 'daily-goal', 'weight-trend', 'weekly-compare']
 /* spring-sheet 的元件行為測試用記一筆 sheet 驗（v2.182 訓練移除後） */
@@ -62,6 +62,8 @@ const FILES = {
   // 份量微調：記一筆已選與今日頁就地編輯共用（v2.156）
   'src/lib/portionMods.ts': FOOD,
   'src/components/PortionMods.tsx': FOOD,
+  // 挑料的料格（v2.191）：記一筆的 ModTokens 與今日頁的 PortionMods 共用
+  'src/components/PickGrid.tsx': FOOD,
 }
 
 /* 不影響任何 e2e 的路徑：文件、狀態、腳本、建置產物、後端定義（e2e 的 fetch 全 stub）、

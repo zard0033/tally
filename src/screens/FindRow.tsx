@@ -15,6 +15,8 @@ export interface FindRowProps {
   lead?: string
   sub: string
   kcal: number
+  /** 挑料的底（0 卡的滷味）：熱量那格寫「挑料」不寫 0。 */
+  pick?: boolean
   /** 已經在這一餐：✓。 */
   added: boolean
   /** 加進去會超標：熱量轉紅，下面一行「+N 卡」之類（逐筆超標預警，v2.10）。 */
@@ -27,7 +29,7 @@ export function NameRuns({ name, hits }: { name: string; hits?: readonly number[
   return highlightRuns(name, hits).map((r, i) => (r.hit ? <b key={i} className="hl">{r.text}</b> : <span key={i}>{r.text}</span>))
 }
 
-export default function FindRow({ rowKey, name, hits, vendor, lead, sub, kcal, added, over, onToggle }: FindRowProps) {
+export default function FindRow({ rowKey, name, hits, vendor, lead, sub, kcal, pick = false, added, over, onToggle }: FindRowProps) {
   const k = Math.round(kcal)
   return (
     <li>
@@ -36,7 +38,7 @@ export default function FindRow({ rowKey, name, hits, vendor, lead, sub, kcal, a
         type="button"
         data-key={rowKey}
         aria-pressed={added}
-        aria-label={`${lead ? `${lead}，` : ''}${name}${vendor ? `，${vendor}` : ''}${sub ? `，${sub}` : ''}，${k} 大卡${over && !added ? `，加入後${over.aria}` : ''}`}
+        aria-label={`${lead ? `${lead}，` : ''}${name}${vendor ? `，${vendor}` : ''}${sub ? `，${sub}` : ''}，${pick ? '挑料' : `${k} 大卡`}${over && !added ? `，加入後${over.aria}` : ''}`}
         onClick={onToggle}
       >
         <span className="fr-tx" aria-hidden="true">
@@ -48,7 +50,7 @@ export default function FindRow({ rowKey, name, hits, vendor, lead, sub, kcal, a
           {sub && <span className="fr-sub">{sub}</span>}
         </span>
         <span className="fr-kc-wrap" aria-hidden="true">
-          <span className={over && !added ? 'fr-kc num over' : 'fr-kc num'}>{k}</span>
+          {pick ? <span className="fr-kc">挑料</span> : <span className={over && !added ? 'fr-kc num over' : 'fr-kc num'}>{k}</span>}
           {over && !added && over.delta && <span className="kc-delta">{over.delta}</span>}
         </span>
         <span className="fr-add" aria-hidden="true">

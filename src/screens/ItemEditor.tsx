@@ -7,7 +7,7 @@ import SegmentedControl from '@/components/SegmentedControl'
 import { num } from '@/lib/formulas'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
 import { MACRO_MAX } from '@/lib/foodForm'
-import { applyMods, normalizeMods, type Macros, type ModTarget } from '@/lib/portionMods'
+import { applyMods, isPickBase, normalizeMods, picksOf, type Macros, type ModTarget } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
 
 /* 就地編輯區的數字欄標籤。與新增食物表單同一組字（DESIGN.md「新增食物表單欄位」），
@@ -160,6 +160,8 @@ export default function ItemEditor({
     try {
       await onDetail({ [key]: rounded })
       setDetail((d) => ({ ...d, [key]: String(rounded) }))
+      // 沒有料時手改的數字：之後挑了料又全拿掉要回到手改的這個
+      if (!picksOf(localMods).length) setUnpickedMacros((u) => (u ? { ...u, [key]: rounded } : u))
       setSaid(`${DETAIL_LABEL[key]} 已改為 ${rounded}`)
     } catch {
       setDetail((d) => ({ ...d, [key]: String(prev) }))
@@ -186,11 +188,18 @@ export default function ItemEditor({
   const [modsOpen, setModsOpen] = useState(false)
   /* 送出中鎖住微調（v2.156 review）：連按兩下時第一筆失敗、第二筆成功，回滾會把畫面退回比資料庫還舊的狀態 */
   const [modsBusy, setModsBusy] = useState(false)
+  /** 沒有料時這一筆的數字（沒挑料的舊滷味 384、或手改過的）：挑料的底挑了料又全拿掉時回到它（照重算會寫成 0 卡）。
+   *  點開時就有料的是 null：沒有「沒料時的數字」可回，最後一份料拿不掉（PickGrid keepOne），不要了就刪掉這筆（review）。 */
+  const [unpickedMacros, setUnpickedMacros] = useState<Macros | null>(() =>
+    picksOf(row.mods).length ? null : { kcal: num(row.kcal), protein: num(row.protein), fat: num(row.fat), carb: num(row.carb) },
+  )
   async function commitMods(next: string[]) {
     if (!modBase || modsBusy) return
     const prev = localMods
     const m = normalizeMods(next, modBase.target)
-    const v = applyMods(modBase.base, m, modBase.target).result
+    const unpicked = isPickBase(modBase.target, modBase.base.kcal) && picksOf(m).length === 0
+    if (unpicked && !unpickedMacros) return
+    const v = unpicked && unpickedMacros ? unpickedMacros : applyMods(modBase.base, m, modBase.target).result
     setLocalMods(m)
     setModsBusy(true)
     try {
@@ -263,6 +272,7 @@ export default function ItemEditor({
           onChange={(m) => void commitMods(m)}
           note="用食品庫現在的數字重算"
           disabled={modsBusy}
+          keepOnePick={isPickBase(modBase.target, modBase.base.kcal) && !unpickedMacros}
         />
       )}
       <button

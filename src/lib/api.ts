@@ -352,6 +352,11 @@ export interface RecentIntakeRow {
   /** 品名快照與這一餐的店家：接回記一筆的別名列用（listRows.rowKeyOfIntake）。 */
   name: string | null
   vendor: string | null
+  /** 單份快照：挑料的底（0 卡）沒挑料的舊紀錄，吃什麼、晚餐建議、常吃、照上次照它算（logMeal.perServing）。 */
+  kcal: number
+  protein: number
+  fat: number
+  carb: number
 }
 
 /** listRecentIntake 的回看天數（spec：常吃、搭配卡都是「近 60 天」）。今日頁晚餐建議（幫我想最剛好，v2.173）撈同一份。 */
@@ -362,7 +367,7 @@ export const RECENT_INTAKE_DAYS = 60
 export async function listRecentIntake(from: string, to: string, limit = 1500): Promise<RecentIntakeRow[]> {
   return unwrap(await supabase
     .from('intake')
-    .select<'eaten_on,meal,food_id,qty,mods,name,vendor', RecentIntakeRow>('eaten_on,meal,food_id,qty,mods,name,vendor')
+    .select<'eaten_on,meal,food_id,qty,mods,name,vendor,kcal,protein,fat,carb', RecentIntakeRow>('eaten_on,meal,food_id,qty,mods,name,vendor,kcal,protein,fat,carb')
     .gte('eaten_on', from)
     .lte('eaten_on', to)
     .order('eaten_on', { ascending: false })

@@ -77,12 +77,23 @@ export interface TodayProps {
   onSetSkip: (date: string, meal: MainMeal, on: boolean) => Promise<void>
 }
 
+/** 打開記一筆時先放進已加的一樣（照來源那筆的品名、店家、份數、微調）。 */
+export interface SheetPreload {
+  foodId: number
+  qty: number
+  mods: readonly string[]
+  name: string | null
+  vendor: string | null
+}
+
 export interface LogSheetProps {
   open: boolean
   /** 目前選中的餐別 chip；null 代表尚未決定（理論上 open=false 時才會是 null）。 */
   meal: MealKey | null
   /** 打開時直接在吃什麼（今日頁底部「吃什麼」、晚餐建議的燈泡，v2.187）；false＝記一筆主畫面。 */
   decide: boolean
+  /** 打開時先放進「已加」的（今日頁一鍵加入的那一組裡有還沒挑料的滷味：不直接寫，開記一筆讓那一列挑料，spec「挑料」）；null＝空的。 */
+  preload?: readonly SheetPreload[] | null
   /** 食品庫。App 開機時與 profile／weight 一起撈，`ready` 把它算進去，所以 sheet 掛載時一定有值（理由見 App.tsx 內註記）。 */
   foods: Food[]
   dayData: DayData

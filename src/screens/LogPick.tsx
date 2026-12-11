@@ -63,13 +63,15 @@ interface RowProps {
   vendor?: string | null
   aka?: string | null
   kcal: number
+  /** 挑料的底、沒有數字（logMeal.pickUnpriced）：熱量那格寫「挑料」不寫 0。 */
+  pick?: boolean
   over?: boolean
   added: boolean
   disabled?: boolean
   onPick: () => void
 }
 
-export function PickRow({ rowKey, name, hits, lead, sub, vendor, aka, kcal, over = false, added, disabled = false, onPick }: RowProps) {
+export function PickRow({ rowKey, name, hits, lead, sub, vendor, aka, kcal, pick = false, over = false, added, disabled = false, onPick }: RowProps) {
   const k = Math.round(kcal)
   const small = [sub, aka ? `也叫 ${aka}` : ''].filter(Boolean).join(' · ')
   return (
@@ -79,7 +81,7 @@ export function PickRow({ rowKey, name, hits, lead, sub, vendor, aka, kcal, over
         type="button"
         data-key={rowKey}
         disabled={added || disabled}
-        aria-label={`${lead ? `${lead}，` : ''}${name}${vendor ? `，${vendor}` : ''}${small ? `，${small}` : ''}，${added ? '已加' : `${k} 大卡${over ? '，會超過' : ''}，選這個`}`}
+        aria-label={`${lead ? `${lead}，` : ''}${name}${vendor ? `，${vendor}` : ''}${small ? `，${small}` : ''}，${added ? '已加' : `${pick ? '挑料' : `${k} 大卡`}${over ? '，會超過' : ''}，選這個`}`}
         onClick={onPick}
       >
         <span className="pr-radio" aria-hidden="true" />
@@ -93,7 +95,7 @@ export function PickRow({ rowKey, name, hits, lead, sub, vendor, aka, kcal, over
           {small && <span className="fr-sub">{small}</span>}
         </span>
         <span className="fr-kc-wrap" aria-hidden="true">
-          {added ? <span className="pr-added">已加</span> : vendor ? <span className={over ? 'fr-kc over' : 'fr-kc'}>{vendor}</span> : <span className={over ? 'fr-kc num over' : 'fr-kc num'}>{k}</span>}
+          {added ? <span className="pr-added">已加</span> : vendor ? <span className={over ? 'fr-kc over' : 'fr-kc'}>{vendor}</span> : pick ? <span className="fr-kc">挑料</span> : <span className={over ? 'fr-kc num over' : 'fr-kc num'}>{k}</span>}
         </span>
       </button>
     </li>

@@ -9,6 +9,7 @@ import { FALLBACK_CATEGORY, MEAL_TYPE_CATEGORIES, categoryOf, type FoodCategory 
 import { comboKind, kindTiles, leadFood, shopGroups, type DecideRow, type ShopGroup } from '@/lib/decideMeal'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { comboLabel, type Combo } from '@/lib/helpPick'
+import { pickUnpriced } from '@/lib/logMeal'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
 
 /** q＝搜尋框裡的字；find＝拿來找的字（注音組字中不跟著變）。 */
@@ -136,6 +137,8 @@ export default function DecideMeal(props: Props) {
     const p = Math.round(c.protein)
     const lead = leadFood(c)
     const cat = catBusy?.id === lead.id ? catBusy.category : categoryOf(lead.category)
+    // 食品庫裡沒吃過的挑料的底（0 卡的滷味）：沒有數字可寫，熱量那格寫「挑料」、不寫剩幾卡與蛋白
+    const pick = c.rows.some(pickUnpriced)
     return (
       <li key={c.key} className={other ? 'dm-item' : undefined} data-food={other ? lead.id : undefined}>
         {/* 「其他」那一格：每列的類型圖示可以改（同食品庫那支），改的是代表那一樣；改完那組離開「其他」 */}
@@ -143,7 +146,7 @@ export default function DecideMeal(props: Props) {
         <button
           className="dm-row"
           type="button"
-          aria-label={`${label}，${kc} 卡，${x.over > 0 ? `超 ${x.over} 卡` : `吃完剩 ${x.rem} 卡`}，蛋白質 ${p} 克，選這個`}
+          aria-label={pick ? `${label}，挑料，選這個` : `${label}，${kc} 卡，${x.over > 0 ? `超 ${x.over} 卡` : `吃完剩 ${x.rem} 卡`}，蛋白質 ${p} 克，選這個`}
           onClick={() => onPick(c)}
         >
           <span className="dm-tx">
@@ -154,20 +157,20 @@ export default function DecideMeal(props: Props) {
                 吃過 {c.count} 次 · {x.daysAgo} 天前
               </span>
             )}
-            <span className="dm-ln">
-              {x.short === 0 ? <span className="ok">蛋白 {p} g 夠</span> : <span>蛋白 {p} g，差 {x.short} g</span>}
-              {x.over > 0 ? (
-                <span className="ov">超 {x.over} 卡</span>
-              ) : (
-                <span>
-                  吃完剩 <b>{x.rem}</b> 卡
-                </span>
-              )}
-            </span>
+            {!pick && (
+              <span className="dm-ln">
+                {x.short === 0 ? <span className="ok">蛋白 {p} g 夠</span> : <span>蛋白 {p} g，差 {x.short} g</span>}
+                {x.over > 0 ? (
+                  <span className="ov">超 {x.over} 卡</span>
+                ) : (
+                  <span>
+                    吃完剩 <b>{x.rem}</b> 卡
+                  </span>
+                )}
+              </span>
+            )}
           </span>
-          <span className="dm-kc">
-            <b>{kc}</b>卡
-          </span>
+          <span className="dm-kc">{pick ? '挑料' : <><b>{kc}</b>卡</>}</span>
           {PLUS}
         </button>
         {catErr?.id === lead.id && (

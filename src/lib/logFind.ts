@@ -304,6 +304,11 @@ export interface LogRecord {
   mods: string[]
   name: string | null
   vendor: string | null
+  /** 那筆存的單份快照（挑料的底沒挑料的舊紀錄照它算，logMeal.perServing）；舊的測試資料沒有。 */
+  kcal?: number
+  protein?: number
+  fat?: number
+  carb?: number
 }
 
 /** 在那家記過的食物：紀錄記的店家，沒記就看食物本身的店家。食物已不在食品庫的略過。 */

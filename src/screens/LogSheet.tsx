@@ -31,7 +31,7 @@ import { errMsg, friendlyError } from '@/lib/errors'
 import { BLANK_FOOD_FORM, byFoodName, validateFoodForm, vendorOptionsOf, type FoodForm } from '@/lib/foodForm'
 import { duplicateCheck, foodLabel, recencyRank } from '@/lib/foodMatch'
 import { byQuotaFit, overQuotaAmounts } from '@/lib/foodPicks'
-import { formatOverAria, formatOverDelta, macroExceeds, pickBarRight, roundTo1, rowOverage, sumIntake, type IntakeTotals } from '@/lib/formulas'
+import { formatOverAria, formatOverDelta, macroExceeds, num, pickBarRight, roundTo1, rowOverage, sumIntake, type IntakeTotals } from '@/lib/formulas'
 import { aiText, foldKey, hasHalfQty, knownStores, parseBox, recordNames, searchFoods, storeFoodIds, stripQty, type BoxQuery } from '@/lib/logFind'
 import {
   adoptMods,
@@ -48,6 +48,8 @@ import {
   libItem,
   newItemId,
   pairCandidates,
+  needsPick,
+  pickUnpriced,
   perServing,
   pickKey,
   savePlan,
@@ -66,7 +68,7 @@ import { allMealCombos, comboKind, eatenAtMeal, searchCombos } from '@/lib/decid
 import { bestNeed, daysBetween, helpCandidates, mealCombos, otherMealAnchors, type Combo, type MealAnchor } from '@/lib/helpPick'
 import { effectivePick, LAST_COMBO, OFTEN_COMBO, oftenCombo, preselect, vendorKeys } from '@/lib/logPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
-import { normalizeMods, pickInGroup, stripModWords } from '@/lib/portionMods'
+import { isPickBase, normalizeMods, pickInGroup, stripModWords } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
 import { foodStores, kindFoodIds, learnStoreKinds, searchKind, storeKinds, type StoreRow } from '@/lib/storeKind'
 import DecideMeal, { type DecidePage, type OffWhy } from './DecideMeal'
@@ -82,7 +84,7 @@ const FIX_IDLE: FixState = { open: false, text: '', status: 'idle' }
 const BOX_LABEL = '找食物'
 
 export default function LogSheet(props: LogSheetProps) {
-  const { open, meal: initialMeal, decide: initialDecide, foods, dayData, targets, weightKg, onClose, onCreateIntake, onCreateFood, onCreateEstimateFood, onUpdateFood, onSetCategory } = props
+  const { open, meal: initialMeal, decide: initialDecide, preload, foods, dayData, targets, weightKg, onClose, onCreateIntake, onCreateFood, onCreateEstimateFood, onUpdateFood, onSetCategory } = props
 
   const [meal, setMeal] = useState<MealKey | null>(initialMeal)
   const [view, setView] = useState<View>('main')
@@ -164,8 +166,13 @@ export default function LogSheet(props: LogSheetProps) {
     setMoreFor(null)
     setQuery('')
     setFilterQuery('')
-    setItems([])
-    setOpenId(null)
+    // 今日頁一鍵加入的那一組有還沒挑料的滷味：整組先放進已加，那一列展開、料格打開（spec「挑料」：要挑了才能記下）
+    const pre = (preload ?? []).flatMap((x) => {
+      const f = libById.get(x.foodId)
+      return f ? [libItem(f, { name: x.name, vendor: x.vendor, qty: x.qty, mods: x.mods })] : []
+    })
+    setItems(pre)
+    setOpenId(pre.find((i) => needsPick(libById.get(i.foodId)!, i.mods))?.id ?? null)
     setKcalOpen(false)
     setOwnKcal('')
     setBusy(false)
@@ -254,6 +261,16 @@ export default function LogSheet(props: LogSheetProps) {
   const add = (...next: MealItem[]) => {
     setErr(null)
     setItems((prev) => [...prev, ...next])
+  }
+
+  /** 剛加進來的裡面有挑料的底還沒挑料（從吃什麼、常吃組合帶來的舊滷味）：那一列直接展開，料格跟著打開（ModTokens），要挑了才能記下 */
+  function openUnpicked(added: readonly LibItem[]): string | null {
+    const first = added.find((i) => {
+      const f = libById.get(i.foodId)
+      return !!f && needsPick(f, i.mods)
+    })
+    if (first) setOpenId(first.id)
+    return first?.id ?? null
   }
 
   function removeItem(id: string) {
@@ -354,7 +371,8 @@ export default function LogSheet(props: LogSheetProps) {
     // 份數照那一列（AI 回的「兩杯」，或使用者改過的）；條件照那一列現在選的，換成那一筆能用的（logMeal.adoptMods）
     const item = { ...libItem(f, { vendor: it.vendor, qty: it.qty, mods: adoptMods(it.draft, f) }), qtyDraft: it.qtyDraft }
     setItems((prev) => prev.map((x) => (x.id === id ? item : x)))
-    setOpenId((o) => (o === id ? null : o))
+    // 改用的是挑料的底（0 卡的滷味）：那一列打開、料格跟著開，要挑了才能記下
+    setOpenId((o) => (needsPick(f, item.mods) ? item.id : o === id ? null : o))
     focusLater(headOf(item.id))
   }
 
@@ -400,7 +418,7 @@ export default function LogSheet(props: LogSheetProps) {
      中途失敗按重試：已經存好的不再存一次（DraftItem.saved），不會在食品庫留下重複的列。
      加入成功後才把叫法記成別名（背景，畫面上不出現）。 */
   async function submit() {
-    if (allItems.length === 0 || busy || !meal || addBlocked) return
+    if (allItems.length === 0 || busy || !meal || addBlocked || pickMissing) return
     setBusy(true)
     setErr(null)
     try {
@@ -475,7 +493,10 @@ export default function LogSheet(props: LogSheetProps) {
         return n
       })
     } else {
-      add(libItem(f))
+      const it = libItem(f)
+      add(it)
+      // 挑料的底：回記一筆時那一列已經打開、料格開著
+      openUnpicked([it])
       setLibKeys((s) => new Set(s).add(key))
     }
   }
@@ -493,6 +514,7 @@ export default function LogSheet(props: LogSheetProps) {
   function pickCombo(c: Combo) {
     const added = c.rows.filter((r) => !inMealFoods.has(r.food.id)).map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods }))
     if (added.length) add(...added)
+    openUnpicked(added)
     setDecidePick(added.map((a) => a.id))
     setSwapped(null)
     setView('main')
@@ -598,8 +620,9 @@ export default function LogSheet(props: LogSheetProps) {
     const delta = formatOverDelta(o)
     return o.kcal > 0 || delta ? { delta, aria: formatOverAria(o) } : null
   }
-  const unitOf = (r: { food: MealFood; mods: readonly string[]; qty: number }) => {
-    const u = perServing(r.food, r.mods)
+  /** snap＝從紀錄來的列（常吃、整組、照上次）那筆存的單份值：挑料的底沒挑料的舊紀錄照它顯示（logMeal.perServing）；頂端卡上要記下的不帶 */
+  const unitOf = (r: { food: MealFood; mods: readonly string[]; qty: number; snap?: RecordRow['snap'] }) => {
+    const u = perServing(r.food, r.mods, r.snap)
     return { kcal: u.kcal * r.qty, protein: u.protein * r.qty, fat: u.fat * r.qty, carb: u.carb * r.qty }
   }
   /* 軟性排序（v2.15）：吃得下的排前面，基準是今日已吃（不含這一餐，勾一樣整張不重排）；搜尋結果在完全符合之後才看它 */
@@ -654,7 +677,7 @@ export default function LogSheet(props: LogSheetProps) {
       const kept = clear.reduce((acc, g) => pickInGroup(acc, g, null, h.food), prev?.mods ?? [])
       const mods = normalizeMods([...kept, ...it.mods], h.food)
       // 條件不再寫成列上小字（v2.188：列只放品名＋店家或熱量），選上頂端卡後看微調那一句
-      return { h, item: { ...it, mods } }
+      return { h, item: { ...it, mods }, snap: prev?.snap ?? null }
     })
   }, [bq, hitsFor, last])
 
@@ -716,8 +739,9 @@ export default function LogSheet(props: LogSheetProps) {
         hits: undefined as readonly number[] | undefined,
         aka: null as string | null,
         date: r.date,
+        snap: r.snap,
       }))
-    : found.map(({ h, item }) => ({
+    : found.map(({ h, item, snap }) => ({
         key: item.key,
         // 已加：沒打店名＝這一餐有這樣就算；打了店名只看記成那家的（spec「搜尋」已加那條）
         added: bq.store ? inMeal.has(item.key) : inMealFoods.has(h.food.id),
@@ -728,8 +752,11 @@ export default function LogSheet(props: LogSheetProps) {
         hits: h.hits as readonly number[] | undefined,
         aka: h.aka ?? null,
         date: (last.get(item.key) ?? last.get(pickKey(h.food, null, null)))?.date ?? null,
+        snap,
       }))
-  const autoPick = preselect({ boxEmpty, cartEmpty: items.length === 0, rows: cands, hasLastCombo: comboLeft.length > 0 })
+  /** 整組裡有還沒挑料的滷味（底還不是 0 時記的）：卡上沒有料格，選了就整組放進已加、那一列打開料格（pick）；也不預選它。 */
+  const comboUnpicked = (rows: readonly RecordRow[]) => rows.some((r) => needsPick(r.food, r.mods))
+  const autoPick = preselect({ boxEmpty, cartEmpty: items.length === 0, rows: cands, hasLastCombo: comboLeft.length > 0 && !comboUnpicked(comboLeft) })
   const pickable = (id: string) =>
     id === LAST_COMBO ? boxEmpty && comboLeft.length > 0 : id === OFTEN_COMBO ? boxEmpty && oftenLeft.length > 0 : cands.some((c) => c.key === id && !c.added)
   const selId = effectivePick(chosen && chosen.q === pickQ ? chosen.id : null, autoPick, pickable)
@@ -746,11 +773,30 @@ export default function LogSheet(props: LogSheetProps) {
   const typing = query !== deferredQuery
   /** 記下的是這些：已加的＋頂端卡選的。 */
   const allItems: MealItem[] = [...items, ...selItems]
+  /** 挑料的底（0 卡的滷味）還沒挑料：記不下（spec「挑料」） */
+  const pickMissing = allItems.some((i) => {
+    const f = i.kind === 'lib' ? libById.get(i.foodId) : undefined
+    return i.kind === 'lib' && !!f && needsPick(f, i.mods)
+  })
   const totals = sumItems(allItems)
   const combined = addOn(totals)
 
-  /** 點一列：換上頂端卡（原本卡上那樣回清單原位）；焦點接到卡上，按的那列跟著不見了。 */
+  /** 點一列：換上頂端卡（原本卡上那樣回清單原位）；焦點接到卡上，按的那列跟著不見了。
+   *  整組裡有還沒挑料的滷味：直接整組放進已加、那一列打開料格，焦點接到那一列（卡上沒有料格，放上卡只會卡在「還沒挑料」）。 */
   function pick(id: string) {
+    const rows = id === LAST_COMBO ? comboLeft : id === OFTEN_COMBO ? oftenLeft : null
+    if (rows && comboUnpicked(rows)) {
+      const moved = comboItems(rows)
+      add(...moved)
+      const oid = openUnpicked(moved)
+      const openRow = moved.find((i) => i.id === oid) ?? moved[0]
+      setChosen(null)
+      setSelEdit(null)
+      const nm = (i: LibItem) => i.name ?? foodOf(i.foodId)?.name ?? ''
+      setSaid(`已加${moved.map(nm).join('、')}，${nm(openRow)}要挑料`)
+      focusLater(headOf(openRow.id))
+      return
+    }
     setChosen({ q: pickQ, id })
     focusLater('.pick-card')
   }
@@ -769,6 +815,7 @@ export default function LogSheet(props: LogSheetProps) {
     if (busy || selItems.length === 0) return
     const moved = selItems.map((i) => ({ ...i, id: newItemId() }))
     add(...moved)
+    openUnpicked(moved)
     setChosen(null)
     setSelEdit(null)
     setMoreFor(null)
@@ -812,6 +859,7 @@ export default function LogSheet(props: LogSheetProps) {
           key={selCand.key}
           rowId="pick"
           target={selCand.food}
+          pickBase={isPickBase(selCand.food, num(selCand.food.kcal))}
           mods={selItem.mods}
           showMods
           aiMods={null}
@@ -838,7 +886,7 @@ export default function LogSheet(props: LogSheetProps) {
   const others = cands.filter((c) => c.key !== selId)
   const showVendor = vendorKeys(cands)
   const pickRow = (c: (typeof cands)[number]) => {
-    const u = unitOf({ food: c.food, mods: c.item.mods, qty: c.item.qty })
+    const u = unitOf({ food: c.food, mods: c.item.mods, qty: c.item.qty, snap: c.snap })
     return (
       <PickRow
         key={c.key}
@@ -848,6 +896,7 @@ export default function LogSheet(props: LogSheetProps) {
         vendor={showVendor.has(c.key) ? c.vendor : null}
         aka={c.aka}
         kcal={u.kcal}
+        pick={pickUnpriced({ food: c.food, mods: c.item.mods, snap: c.snap })}
         over={!!overOf(u)}
         added={c.added}
         disabled={busy}
@@ -927,7 +976,7 @@ export default function LogSheet(props: LogSheetProps) {
   /* ── 底部確認列 ── */
 
   const waitingN = unsettled(items)
-  const reason = waitingN > 0 ? `還有 ${waitingN} 樣沒估好` : fixBusy ? '正在跟 AI 說，好了才能記下' : !meal ? '先選是哪一餐' : null
+  const reason = waitingN > 0 ? `還有 ${waitingN} 樣沒估好` : fixBusy ? '正在跟 AI 說，好了才能記下' : !meal ? '先選是哪一餐' : pickMissing ? '還沒挑料' : null
   function renderPickBar() {
     const t = totals
     const right = pickBarRight(plannable, eaten.kcal, targets.kcal, t.kcal)
@@ -980,7 +1029,7 @@ export default function LogSheet(props: LogSheetProps) {
               再加一樣
             </button>
           )}
-          <button className="pick-bar-btn" type="button" disabled={busy || addBlocked || typing} onClick={() => void submit()}>
+          <button className="pick-bar-btn" type="button" disabled={busy || addBlocked || pickMissing || typing} onClick={() => void submit()}>
             {busy ? '記下中…' : err ? '重試' : (
               <>
                 記下{label} · <span className="num">{Math.round(t.kcal)}</span>

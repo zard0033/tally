@@ -247,7 +247,7 @@ function bestSuggestion(p: HelpPick, meal: MealKey, room: number): RepeatSuggest
     items: c.rows.map((r) => ({
       food_id: r.food.id,
       qty: r.qty,
-      ...perServing(r.food, r.mods),
+      ...perServing(r.food, r.mods, r.snap),
       name: r.name,
       label: (r.name ?? r.food.name) + suffixOf(r.mods, r.food),
       mods: r.mods,

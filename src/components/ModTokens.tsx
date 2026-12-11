@@ -2,16 +2,21 @@
    每一組微調一顆可點的字（大杯　全糖　＋配料），最後一顆「N 份」；點一顆在句子下面出那一組的一排選項，一次只開一排，
    再點同一顆收起。單選的組選了就收起、焦點回那顆字；可複選的（配料、加主菜）留著讓你再點。份數那顆打開是原本的步進器。
    AI 的列：現在選的跟 AI 假設的一樣的那顆字帶小太陽點（「AI 估計」，圖例在呼叫端的底部那一行）。
+   挑料（v2.191）：一顆「料 N 樣」，打開是料格（PickGrid，跟今日頁的 PortionMods 同一份），可複選、不收；
+   空的底還沒挑料時一掛上就打開料格（spec：加進來直接打開料格），但不搶焦點（頂端卡跟著打字換，焦點要留在框裡）。
    今日頁就地編輯照舊用 PortionMods，不用這個。狀態（選了什麼）留在呼叫端；這裡只記哪一排開著。 */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import PickGrid from '@/components/PickGrid'
 import QtyPicker from '@/components/QtyPicker'
 import { qtyChoices } from '@/lib/quantity'
-import { aiMarked, GROUP_DEFAULT, GROUP_LABEL, modTokens, optionsOf, pickInGroup, toggleMod, type ModTarget } from '@/lib/portionMods'
+import { aiMarked, GROUP_DEFAULT, GROUP_LABEL, modTokens, optionsOf, pickInGroup, picksOf, toggleMod, type ModTarget } from '@/lib/portionMods'
 
 interface ModTokensProps {
   /** 那一列的 id：選項那一排的 id 用它組（aria-controls）。 */
   rowId: string
   target: ModTarget
+  /** 挑料的空的底（品名出挑料、食品庫那一筆 0 卡）：料格出調味那一排；還沒挑料時料格一開始就打開。 */
+  pickBase?: boolean
   mods: readonly string[]
   /** 出不出微調的字（AI 的列要有反推基準、食品庫的列要有適用的組）；不出時只剩份數那顆。 */
   showMods: boolean
@@ -30,21 +35,26 @@ interface ModTokensProps {
 }
 
 const QTY = 'qty'
+const PICK = 'pick'
 
 export default function ModTokens(p: ModTokensProps) {
-  const [open, setOpen] = useState<string | null>(null)
+  const tokens = p.showMods ? modTokens(p.mods, p.target) : []
+  const [open, setOpen] = useState<string | null>(() => (p.pickBase && tokens.some((t) => t.group === PICK) && picksOf(p.mods).length === 0 ? PICK : null))
+  /** 上一次的 open：一掛上就打開的那一排不搶焦點，只有點字換了一排才把焦點送進去（StrictMode 重跑 effect 也一樣） */
+  const prevOpen = useRef(open)
   const tokRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const tokens = p.showMods ? modTokens(p.mods, p.target) : []
   const { unit } = qtyChoices(p.target.name)
   const panelId = (key: string) => `mt-${p.rowId}-${key}`
 
   /* 打開一排時焦點移到那一排：選中的那格（沒有就第一格）；份數那排也是膠囊，不落在數字框（會跳鍵盤）。
-     不然鍵盤與讀屏要一路 tab 過句子剩下的字才到得了選項 */
+     不然鍵盤與讀屏要一路 tab 過句子剩下的字才到得了選項。料格跳第一格料（選中的是最下面的調味） */
   useEffect(() => {
-    if (open === null) return
+    const was = prevOpen.current
+    prevOpen.current = open
+    if (open === null || open === was) return
     const panel = panelRef.current
-    const target = panel?.querySelector('[aria-pressed="true"]') ?? panel?.querySelector('button')
+    const target = open === PICK ? panel?.querySelector('.pk-add:not(:disabled)') : (panel?.querySelector('[aria-pressed="true"]') ?? panel?.querySelector('button'))
     if (target instanceof HTMLElement) target.focus({ preventScroll: true })
   }, [open])
 
@@ -96,7 +106,7 @@ export default function ModTokens(p: ModTokensProps) {
     )
   }
 
-  const openTok = tokens.find((t) => t.group === open)
+  const openTok = tokens.find((t) => t.group === open && t.group !== PICK)
   return (
     <>
       <div className="mt-sent">
@@ -142,6 +152,11 @@ export default function ModTokens(p: ModTokensProps) {
                   </button>
                 )
               })}
+        </div>
+      )}
+      {open === PICK && tokens.some((t) => t.group === PICK) && (
+        <div className="mt-pick" ref={panelRef} id={panelId(PICK)} role="group" aria-label={GROUP_LABEL.pick} onKeyDown={(e) => onEsc(e, PICK)}>
+          <PickGrid target={p.target} mods={p.mods} pickBase={!!p.pickBase} disabled={p.disabled} onMods={p.onMods} />
         </div>
       )}
       {open === QTY && (

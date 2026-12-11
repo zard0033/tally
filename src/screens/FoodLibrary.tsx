@@ -23,6 +23,7 @@ import { errMsg, friendlyError } from '@/lib/errors'
 import { BLANK_FOOD_FORM, foodMatches, foodToForm, groupByVendor, validateFoodForm, vendorOptionsOf, type FoodForm } from '@/lib/foodForm'
 import { countByFood, kcalByFood, rankUnverified, sourceTag } from '@/lib/foodSource'
 import { duplicateCheck, foodLabel, type DuplicateCheck } from '@/lib/foodMatch'
+import { isPickBase } from '@/lib/portionMods'
 
 export interface FoodLibraryProps {
   /** 食品庫（App 既有 state）。 */
@@ -377,7 +378,8 @@ export default function FoodLibrary(props: FoodLibraryProps) {
                             </span>
                           </span>
                         </span>
-                        <span className="lib-kcal">{Math.round(f.kcal)}<small> 卡</small></span>
+                        {/* 挑料的底（0 卡的滷味）寫「挑料」：0 卡是「料從 0 加起」，不是它沒熱量 */}
+                        {isPickBase(f, Number(f.kcal)) ? <span className="lib-kcal"><small>挑料</small></span> : <span className="lib-kcal">{Math.round(f.kcal)}<small> 卡</small></span>}
                         {CHEV}
                       </button>
                     </div>

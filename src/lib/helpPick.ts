@@ -64,7 +64,7 @@ export function mealCombos(records: readonly LogRecord[], meal: string, viewDate
 function totalsOf(rows: readonly RecordRow[]) {
   return rows.reduce(
     (a, x) => {
-      const u = perServing(x.food, x.mods)
+      const u = perServing(x.food, x.mods, x.snap)
       return { kcal: a.kcal + u.kcal * x.qty, protein: a.protein + u.protein * x.qty, fat: a.fat + u.fat * x.qty, carb: a.carb + u.carb * x.qty }
     },
     { kcal: 0, protein: 0, fat: 0, carb: 0 },

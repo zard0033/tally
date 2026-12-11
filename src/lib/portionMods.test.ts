@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiMarked, applyMods, isModOnly, modsInText, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, type Macros, type ModTarget } from './portionMods'
+import { addPick, aiMarked, applyMods, dropPick, isModOnly, isPickBase, MAX_MODS, modsInText, PICK_GROUPS, PICK_MAX_QTY, pickCount, pickLimit, PICKS, picksOf, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, withPickOil, type Macros, type ModTarget } from './portionMods'
 
 const drink = { name: '手搖飲（無糖純茶＋珍珠，大杯）', category: '飲料' }
 const pearlTea = { kcal: 165, protein: 0, fat: 0, carb: 41 }
@@ -382,5 +382,133 @@ describe('打的字裡的條件字（使用者 2026-12-04）', () => {
     for (const t of ['半糖少冰', '半糖 去冰', '無糖 熱', '半糖 加珍珠', '去皮']) expect(isModOnly(t), t).toBe(true)
     for (const t of ['熱狗', '冰淇淋', '珍珠奶茶']) expect(isModOnly(t), t).toBe(false)
     expect(isModOnly('')).toBe(false)
+  })
+})
+
+describe('挑料（spec「挑料：滷味、鹽水雞、麻辣燙」）', () => {
+  const luwei = { name: '滷味', category: '小吃' }
+  const zero: Macros = { kcal: 0, protein: 0, fat: 0, carb: 0 }
+  const SET: Macros = { kcal: 450, protein: 40, fat: 15, carb: 30 } // 鹽水雞套餐：固定組合，本來的數字已含調味
+  const set = { name: '鹽水雞套餐', category: '小吃' }
+
+  it('看品名出（滷味、鹽水雞、麻辣燙），不看類型；調味跟著挑料出', () => {
+    expect(groupsFor(luwei)).toEqual(['pick', 'oil'])
+    expect(groupsFor({ name: '麻辣燙', category: null })).toEqual(['pick', 'oil'])
+    expect(groupsFor(set)).toEqual(['pick', 'oil'])
+    expect(groupsFor({ name: '臭豆腐', category: '小吃' })).toEqual([])
+    expect(groupsFor({ name: '麻辣鴨血臭豆腐', category: '小吃' })).toEqual([])
+  })
+
+  it('空的底＝品名出挑料而且食品庫那一筆是 0 卡；套餐、還沒改成 0 的舊滷味不是', () => {
+    expect(isPickBase(luwei, 0)).toBe(true)
+    expect(isPickBase(luwei, 384)).toBe(false)
+    expect(isPickBase({ name: '乳清', category: null }, 0)).toBe(false)
+  })
+
+  it('代碼：份數寫在代碼裡、同一樣料只留最後一個、照料單順序排在調味前；份數 1–9、不認得的料、不適用的食物都清掉', () => {
+    expect(normalizeMods(['oil:normal', 'pick:instant-noodle:1', 'pick:tofu-sq:3', 'pick:tofu-sq:2'], luwei)).toEqual(['pick:tofu-sq:2', 'pick:instant-noodle:1', 'oil:normal'])
+    expect(normalizeMods(['pick:tofu-sq:0', 'pick:tofu-sq:10', 'pick:tofu:1', 'pick:TOFU-SQ:1', 'oil:less', 'oil:normal'], luwei)).toEqual(['oil:normal'])
+    expect(normalizeMods(['pick:tofu-sq:1', 'oil:normal'], { name: '雞腿便當', category: '便當' })).toEqual([])
+    // 別的組照舊排前面（品名有雞腿的鹽水雞出去皮）
+    expect(normalizeMods(['pick:broccoli:1', 'skin:off'], { name: '鹽水雞腿', category: '小吃' })).toEqual(['skin:off', 'pick:broccoli:1'])
+  })
+
+  it('不給 AI：挑料與調味不在 MOD_CODES', () => {
+    expect(MOD_CODES.some((c) => c.startsWith('pick:') || c.startsWith('oil:'))).toBe(false)
+  })
+
+  it('點一下加一份、再點再加，最多 9 份；「−」拿掉一份，到 0 整樣拿掉', () => {
+    let m = addPick([], 'tofu-sq', luwei, true)
+    expect(m).toEqual(['pick:tofu-sq:1', 'oil:normal'])
+    m = addPick(m, 'tofu-sq', luwei, true)
+    expect(pickCount(m, 'tofu-sq')).toBe(2)
+    for (let i = 0; i < 10; i++) m = addPick(m, 'tofu-sq', luwei, true)
+    expect(pickCount(m, 'tofu-sq')).toBe(PICK_MAX_QTY)
+    m = dropPick(['pick:tofu-sq:2', 'oil:less'], 'tofu-sq', luwei)
+    expect(m).toEqual(['pick:tofu-sq:1', 'oil:less'])
+    // 料全拿掉時調味一起拿掉（沒挑料調味不算，不留一個沒意義的代碼）
+    expect(dropPick(m, 'tofu-sq', luwei)).toEqual([])
+    expect(dropPick(['skin:off', 'pick:broccoli:1', 'oil:normal'], 'broccoli', { name: '鹽水雞腿', category: '小吃' })).toEqual(['skin:off'])
+  })
+
+  it('有料沒調味的（底還不是 0 時記的）帶上預設一般（withPickOil）：只有空的底、有料、還沒調味、12 個代碼沒滿才加', () => {
+    expect(withPickOil(['pick:tofu-sq:1'], luwei, true)).toEqual(['pick:tofu-sq:1', 'oil:normal'])
+    expect(withPickOil(['pick:tofu-sq:1', 'oil:less'], luwei, true)).toEqual(['pick:tofu-sq:1', 'oil:less'])
+    expect(withPickOil([], luwei, true)).toEqual([])
+    expect(withPickOil(['pick:broccoli:1'], set, false)).toEqual(['pick:broccoli:1'])
+    // 12 樣料、沒有調味（底還是 384 時挑滿的）：加了會擠掉一樣料，不加
+    const twelve = PICKS.slice(0, 12).map((p) => `pick:${p.id}:1`)
+    expect(withPickOil(twelve, luwei, true)).toEqual(twelve)
+    // 這時再加份數也不擠掉料（調味加不進去就不加）
+    const more = addPick(twelve, PICKS[0].id, luwei, true)
+    expect(picksOf(more)).toHaveLength(12)
+    expect(pickCount(more, PICKS[0].id)).toBe(2)
+    expect(more).not.toContain('oil:normal')
+  })
+
+  it('調味預設一般：空的底第一次挑才帶上「一般」；已經選了少油不換；底不是 0 的（套餐）不帶', () => {
+    expect(addPick(['oil:less'], 'tofu-sq', luwei, true)).toEqual(['pick:tofu-sq:1', 'oil:less'])
+    expect(addPick([], 'broccoli', set, false)).toEqual(['pick:broccoli:1'])
+  })
+
+  it('驗收算例：豆干×3＋王子麵＋一般＝486 卡；改成豆干×2＝422 卡', () => {
+    const mods = ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal']
+    expect(applyMods(zero, mods, luwei).result).toEqual({ kcal: 486, protein: 25.2, fat: 26.5, carb: 36.8 })
+    expect(applyMods(zero, dropPick(mods, 'tofu-sq', luwei), luwei).result.kcal).toBe(422)
+    expect(applyMods(zero, ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:less'], luwei).result.kcal).toBe(441)
+  })
+
+  it('調味只淋在料上：沒挑料時一般也是 0；套餐加一份綠花椰只加花椰（不多 45 卡）', () => {
+    expect(applyMods(zero, ['oil:normal'], luwei).result.kcal).toBe(0)
+    expect(applyMods(SET, addPick([], 'broccoli', set, false), set).result).toEqual({ kcal: 492, protein: 43.7, fat: 15.4, carb: 37.2 })
+  })
+
+  it('料單 21 樣、五組；數字照 spec 那張表', () => {
+    expect(PICKS).toHaveLength(21)
+    expect(PICK_GROUPS.map((g) => PICKS.filter((p) => p.group === g).length)).toEqual([5, 7, 2, 5, 2])
+    expect(new Set(PICKS.map((p) => p.id)).size).toBe(21)
+    expect(PICKS.find((p) => p.id === 'chicken-breast')!.m).toEqual({ kcal: 166, protein: 33.1, fat: 2.7, carb: 0.9 })
+  })
+
+  it('一次最多 12 個代碼：空的底扣掉調味那一格＝最多挑 11 樣，挑滿了再點沒挑的不動；套餐沒有調味＝12 樣', () => {
+    const ids = PICKS.map((p) => p.id)
+    let m: string[] = []
+    for (const id of ids.slice(0, 13)) m = addPick(m, id, luwei, true)
+    expect(m).toHaveLength(MAX_MODS)
+    expect(picksOf(m)).toHaveLength(11)
+    expect(pickLimit(m, luwei, true)).toBe(11)
+    // 已挑的照樣能加份數
+    expect(pickCount(addPick(m, ids[0], luwei, true), ids[0])).toBe(2)
+    expect(pickLimit([], set, false)).toBe(12)
+    // 還沒選調味：挑第一樣會帶上一般，先扣那一格（不然挑到第 12 樣時一般擠掉一樣料）
+    expect(pickLimit([], luwei, true)).toBe(11)
+    expect(pickLimit(['pick:tofu-sq:1'], luwei, true)).toBe(11)
+    // 存進 DB 前也擋：超過 12 個代碼從料單後面拿掉
+    expect(normalizeMods([...ids.map((id) => `pick:${id}:1`), 'oil:less'], luwei)).toHaveLength(MAX_MODS)
+  })
+
+  it('後綴「（豆干×3・王子麵・少油）」：一份不寫 ×1、一般不寫；摘要寫一般、沒挑料寫「沒挑料」', () => {
+    expect(suffixOf(['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:less'], luwei)).toBe('（豆干×3・王子麵・少油）')
+    expect(suffixOf(['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'], luwei)).toBe('（豆干×3・王子麵）')
+    expect(suffixOf(['oil:less'], luwei)).toBe('')
+    expect(suffixOf(['skin:off', 'pick:broccoli:1'], { name: '鹽水雞腿', category: '小吃' })).toBe('（去皮・綠花椰）')
+    expect(summaryOf(['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'], luwei)).toBe('豆干×3・王子麵・一般')
+    expect(summaryOf([], luwei)).toBe('沒挑料')
+  })
+
+  it('一句話：一顆「料 N 樣」（沒挑是 ghost「＋料」），調味不另出一顆', () => {
+    expect(modTokens(['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'], luwei).map((t) => [t.group, t.label, t.ghost])).toEqual([['pick', '料 2 樣', false]])
+    expect(modTokens([], luwei).map((t) => [t.label, t.ghost])).toEqual([['＋料', true]])
+  })
+
+  it('算式：0 ＋ 豆干×3 192 ＋ 王子麵 249 ＋ 調味一般 45 ＝ 486 卡', () => {
+    expect(calcLineOf(zero, ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'], luwei)).toBe('0 ＋ 豆干×3 192 ＋ 王子麵 249 ＋ 調味一般 45 ＝ 486 卡')
+  })
+
+  it('倒推：有挑料代碼也算得回基準（料與調味都是加常數）', () => {
+    const mods = ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal']
+    const back = invertMods({ kcal: 486, protein: 25.2, fat: 26.5, carb: 36.8 }, mods, luwei)!
+    expect(back).toEqual(zero)
+    expect(invertMods(applyMods(SET, ['pick:broccoli:2'], set).result, ['pick:broccoli:2'], set)).toEqual(SET)
   })
 })

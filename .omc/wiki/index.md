@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 55 pages | Last updated: 2026-12-10T15:41:17.753Z
+> 69 pages | Last updated: 2026-12-11T05:35:22.876Z
 
 ## debugging
 
@@ -14,6 +14,7 @@
 
 ## pattern
 
+- [lesson-absence-marks-legacy 用「沒有某個標記」認舊資料，新資料不能走到同一個狀態（2026-12-11）](lesson-absence-marks-legacy-2026-12-11.md) — # lesson-absence-marks-legacy 用「沒有某個標記」認舊資料，新資料不能走到同一個狀態（2026-12-11）
 - [lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）](lesson-ai-accuracy-tests-ai-2026-11-22.md) — # lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）
 - [lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）](lesson-b2-sort-and-mutation-b2-mutation-2026-10-17.md) — # lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）
 - [lesson-background-learning 背景推斷寫入要等輸入讀齊（2026-12-09）](lesson-background-learning-2026-12-09.md) — # lesson-background-learning 背景推斷寫入要等輸入讀齊（2026-12-09）
@@ -68,6 +69,19 @@
 ## session-log
 
 - [phase2-round1-log 階段 2 訓練記錄第一輪施工紀錄（2026-10-13～14）](phase2-round1-log-2-2026-10-13-14.md) — # phase2-round1-log 階段 2 訓練記錄第一輪施工紀錄（2026-10-13～14）
-- [Session Log 2026-11-11](session-log-2026-11-11-b5c81c69.md) — # Session Log 2026-11-11
-- [Session Log 2026-11-20](session-log-2026-11-20-be19c4b2.md) — # Session Log 2026-11-20
-- [Session Log 2026-11-23](session-log-2026-11-23-d9369400.md) — # Session Log 2026-11-23
+- [Session Log 2026-10-14](session-log-2026-10-14-66cbedf6.md) — # Session Log 2026-10-14
+- [Session Log 2026-10-19](session-log-2026-10-19-d5690309.md) — # Session Log 2026-10-19
+- [Session Log 2026-10-20](session-log-2026-10-20-0854adfe.md) — # Session Log 2026-10-20
+- [Session Log 2026-10-20](session-log-2026-10-20-498d8f5d.md) — # Session Log 2026-10-20
+- [Session Log 2026-10-20](session-log-2026-10-20-7de39221.md) — # Session Log 2026-10-20
+- [Session Log 2026-10-20](session-log-2026-10-20-b467eaf1.md) — # Session Log 2026-10-20
+- [Session Log 2026-10-21](session-log-2026-10-21-537aa75a.md) — # Session Log 2026-10-21
+- [Session Log 2026-10-22](session-log-2026-10-22-418f2a9c.md) — # Session Log 2026-10-22
+- [Session Log 2026-10-22](session-log-2026-10-22-ab471733.md) — # Session Log 2026-10-22
+- [Session Log 2026-10-27](session-log-2026-10-27-747b4e11.md) — # Session Log 2026-10-27
+- [Session Log 2026-10-27](session-log-2026-10-27-a6571a6a.md) — # Session Log 2026-10-27
+- [Session Log 2026-10-27](session-log-2026-10-27-d85a8454.md) — # Session Log 2026-10-27
+- [Session Log 2026-10-28](session-log-2026-10-28-193d7204.md) — # Session Log 2026-10-28
+- [Session Log 2026-10-28](session-log-2026-10-28-802b4059.md) — # Session Log 2026-10-28
+- [Session Log 2026-11-23](session-log-2026-11-23-331e5faa.md) — # Session Log 2026-11-23
+- [Session Log 2026-11-23](session-log-2026-11-23-a77f3525.md) — # Session Log 2026-11-23

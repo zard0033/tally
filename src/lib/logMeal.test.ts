@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
 import { applyFix, draftFromTier, draftsFromItems, settleKcal, withDraftMods, withKcalInput } from './estimate'
 import { hasHalfQty, parseBox, searchFoods, type LogRecord } from './logFind'
-import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, fillMods, libItem, onceIntake, pairCandidates, pickKey, savePlan, typedMods, unsettled, wantsPair, type DraftItem, type MealItem, type SavePlan } from './logMeal'
+import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, fillMods, libItem, needsPick, onceIntake, pairCandidates, perServing, pickKey, pickUnpriced, rowOf, savePlan, typedMods, unsettled, wantsPair, type DraftItem, type MealItem, type SavePlan } from './logMeal'
+import { mealCombos } from './helpPick'
 import { modsInText } from './portionMods'
 
 /** 紀錄要記的條件：不建食物的（once）不記。 */
@@ -424,5 +425,69 @@ describe('fillMods：批次 insert 的 mods 是 not null', () => {
     expect(fillMods(none)).toBe(none)
     expect(fillMods(all)).toBe(all)
     expect(fillMods(none).every((r) => !('mods' in r))).toBe(true)
+  })
+})
+
+describe('挑料：舊紀錄照當時存的數字（spec「挑料」舊紀錄那條）', () => {
+  // 滷味（id 89）改成 0 卡的空的底之後；以前記的是 384 卡、沒有挑料代碼
+  const LUWEI = { ...food(89, '滷味', 0, '小吃'), fat: 0, carb: 0 }
+  const LUWEI_OLD = food(89, '滷味', 384, '小吃')
+  const OLD = { kcal: 384, protein: 19.2, fat: 1, carb: 2 }
+  const rec = (eaten_on: string, extra: Partial<LogRecord> = {}): LogRecord => ({ eaten_on, meal: 'dinner', food_id: 89, qty: 1, mods: [], name: null, vendor: null, ...OLD, ...extra })
+
+  it('0 卡的底、紀錄沒有挑料代碼 → 照那筆的單份快照；有料就照料重算；不帶快照（要記下的那一列）＝0', () => {
+    expect(perServing(LUWEI, [], OLD)).toEqual(OLD)
+    expect(perServing(LUWEI, ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'], OLD).kcal).toBe(486)
+    expect(perServing(LUWEI, []).kcal).toBe(0)
+  })
+
+  it('底還不是 0（資料還沒改）、或不是挑料的食物：照食品庫現值，不看快照', () => {
+    expect(perServing(LUWEI_OLD, [], { ...OLD, kcal: 300 }).kcal).toBe(384)
+    expect(perServing(EGG, [], { ...OLD, kcal: 300 }).kcal).toBe(70)
+  })
+
+  it('紀錄 → 列帶著快照；紀錄沒有數字（舊測試資料）是 null', () => {
+    expect(rowOf(rec('2026-12-08'), LUWEI).snap).toEqual(OLD)
+    expect(rowOf({ meal: 'dinner', food_id: 89, qty: 1, mods: [], name: null, vendor: null }, LUWEI).snap).toBeNull()
+  })
+
+  it('吃什麼、晚餐建議的整餐（mealCombos）：沒挑料的舊滷味照 384 算；挑過料的照料算', () => {
+    const fo = (id: number) => (id === 89 ? LUWEI : foodOf(id))
+    // 蛋的紀錄存 999：不是挑料的食物照食品庫現值 70，快照漏進來就會被抓到
+    const combos = mealCombos([rec('2026-12-08', { qty: 2 }), rec('2026-12-08', { meal: 'dinner', food_id: 5, kcal: 999 })], 'dinner', '2026-12-11', fo)
+    expect(combos[0].kcal).toBe(384 * 2 + 70)
+    const picked = mealCombos([rec('2026-12-09', { mods: ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'], kcal: 486 })], 'dinner', '2026-12-11', fo)
+    expect(picked[0].kcal).toBe(486)
+  })
+
+  it('還沒挑料（needsPick）：只有 0 卡的底而且沒有挑料代碼', () => {
+    expect(needsPick(LUWEI, [])).toBe(true)
+    expect(needsPick(LUWEI, ['oil:less'])).toBe(true)
+    expect(needsPick(LUWEI, ['pick:tofu-sq:1'])).toBe(false)
+    expect(needsPick(LUWEI_OLD, [])).toBe(false)
+  })
+
+  it('底還不是 0 時記的有料紀錄（沒有調味代碼）：進列（rowOf）與進這一餐（libItem）都帶上預設一般，畫面按著一般、數字也算 45', () => {
+    const win = rec('2026-12-10', { mods: ['pick:tofu-sq:1'], kcal: 448 })
+    const row = rowOf(win, LUWEI)
+    expect(row.mods).toEqual(['pick:tofu-sq:1', 'oil:normal'])
+    expect(perServing(row.food, row.mods, row.snap).kcal).toBe(64 + 45)
+    expect(libItem(LUWEI, { mods: ['pick:tofu-sq:1'] }).mods).toEqual(['pick:tofu-sq:1', 'oil:normal'])
+    // 底還是 384（資料還沒改）：照舊不加
+    expect(rowOf(win, LUWEI_OLD).mods).toEqual(['pick:tofu-sq:1'])
+    expect(libItem(LUWEI_OLD, { mods: ['pick:tofu-sq:1'] }).mods).toEqual(['pick:tofu-sq:1'])
+  })
+
+  it('列上沒有數字可寫（pickUnpriced）：空的底、沒挑料、沒有紀錄快照；有快照或有料就有數字', () => {
+    expect(pickUnpriced({ food: LUWEI, mods: [], snap: null })).toBe(true)
+    expect(pickUnpriced({ food: LUWEI, mods: [] })).toBe(true)
+    expect(pickUnpriced({ food: LUWEI, mods: [], snap: OLD })).toBe(false)
+    expect(pickUnpriced({ food: LUWEI, mods: ['pick:tofu-sq:1'] })).toBe(false)
+    expect(pickUnpriced({ food: LUWEI_OLD, mods: [] })).toBe(false)
+  })
+
+  it('寫進 intake：單份快照存加完料的值、mods 存料的代碼', () => {
+    const it = libItem(LUWEI, { mods: ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'] })
+    expect(libIntake(it, LUWEI, 'dinner', '2026-12-11')).toMatchObject({ kcal: 486, protein: 25.2, fat: 26.5, carb: 36.8, mods: ['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'] })
   })
 })

@@ -41,11 +41,13 @@ import { errMsg, friendlyError } from '@/lib/errors'
 import { bestDinner, dinnerByBest, repeatToIntake, suggestMeals, type RepeatByMeal, type RepeatSuggestion } from '@/lib/mealSuggest'
 import { decideDefaultMeal, defaultMeal, mealLabel, MEALS, preMeal, type MealKey } from '@/lib/meals'
 import { mealMacroRatio } from '@/lib/estimate'
+import { needsPick } from '@/lib/logMeal'
 import { parseStoredSession } from '@/lib/session'
 import Gate from '@/components/Gate'
 import Login from '@/screens/Login'
 import Today from '@/screens/Today'
 import LogSheet from '@/screens/LogSheet'
+import type { SheetPreload } from '@/screens/types'
 import Settings from '@/screens/Settings'
 import BootScreen, { type BootStatus } from '@/screens/BootScreen'
 import TabBar, { type Tab } from '@/screens/TabBar'
@@ -157,6 +159,8 @@ export default function App() {
   const [sheetMeal, setSheetMeal] = useState<MealKey | null>(null)
   /** 這次打開直接在吃什麼（今日頁底部「吃什麼」、晚餐建議的燈泡，v2.187）。 */
   const [sheetDecide, setSheetDecide] = useState(false)
+  /** 這次打開先放進已加的（今日頁一鍵加入的那一組有還沒挑料的滷味，handleAddRepeat）。 */
+  const [sheetPreload, setSheetPreload] = useState<readonly SheetPreload[] | null>(null)
   const [justAddedIds, setJustAddedIds] = useState<Set<number>>(new Set())
   // 最後一次加入的那幾筆（不會被閃爍計時清掉）：今日頁「記完一餐」的提示要等重撈回來才判斷，網路慢時 justAddedIds 早就清空了
   const [lastAddedIds, setLastAddedIds] = useState<ReadonlySet<number>>(new Set())
@@ -501,12 +505,14 @@ export default function App() {
   const openSheet = useCallback((meal: MealKey) => {
     setSheetMeal(meal)
     setSheetDecide(false)
+    setSheetPreload(null)
     setSheetOpen(true)
   }, [])
   /** 今日頁底部「吃什麼」與晚餐建議的燈泡：打開記一筆、直接在這一餐的吃什麼（✕ 關回今日頁）。 */
   const openDecide = useCallback((meal: MealKey) => {
     setSheetMeal(meal)
     setSheetDecide(true)
+    setSheetPreload(null)
     setSheetOpen(true)
   }, [])
   const closeSheet = useCallback(() => setSheetOpen(false), [])
@@ -774,6 +780,15 @@ export default function App() {
   const handleAddRepeat = useCallback(
     async (date: string, s: RepeatSuggestion) => {
       if (repeatLockRef.current !== null) return
+      /* 那一組有還沒挑料的滷味（底改成 0 卡以前記的舊滷味）：不直接寫（會照舊快照寫進去、沒有料），
+         開記一筆、整組放進已加、那一列打開料格，要挑了才能記下（spec「挑料」：加進這一餐時那列沒有料、直接打開料格） */
+      if (s.items.some((i) => { const f = foodMap.get(i.food_id); return !!f && needsPick(f, i.mods) })) {
+        setSheetMeal(s.meal)
+        setSheetDecide(false)
+        setSheetPreload(s.items.map((i) => ({ foodId: i.food_id, qty: i.qty, mods: i.mods, name: i.name, vendor: i.intakeVendor })))
+        setSheetOpen(true)
+        return
+      }
       const key = `${date}|${s.meal}`
       setRepeatLock(key)
       setRepeatErr(null)
@@ -802,7 +817,7 @@ export default function App() {
         setRepeatLock(null)
       }
     },
-    [commitDelete, settleRepeat, invalidateRepeat, refreshDay, flashAdded, setRepeatLock, bumpDayGen],
+    [commitDelete, settleRepeat, invalidateRepeat, refreshDay, flashAdded, setRepeatLock, bumpDayGen, foodMap],
   )
 
   /* 單筆 intake 的就地編輯（份量、餐別）共用這一條：先送出再更新畫面，跟
@@ -1230,6 +1245,7 @@ export default function App() {
           open={sheetOpen}
           meal={sheetMeal}
           decide={sheetDecide}
+          preload={sheetPreload}
           foods={foods}
           dayData={{ date: currentDate, rows }}
           targets={targets}
