@@ -462,6 +462,7 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 /* ── 就地編輯區（v2.20） ──
    展開時品名列與編輯區連成一張卡：同 --raised 底、同寬，圓角只留在整組外緣，
    讀起來是「這一列長高了」而不是「上面一條、下面疊一塊」。 */
+/* 卡跟收著的列同寬（兩側各懸出 --s-3，x 38–385）：展開、收合時品名與熱量不跳位（v2.194 review：收回 20px 邊距會讓熱量來回跳 12px） */
 .item-row.is-edit { box-shadow: var(--shadow-1); }
 .item-row.is-edit .item-content { background-color: var(--card);
   border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
@@ -502,11 +503,11 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
    帶框的 stepper／分段器需要內距才不貼壁，無框的圖示不需要，兩者對齊基準本來就不同。 */
 /* 觸控區 44px 維持不變，但**圖示置中、整顆鈕往右推**，而不是「盒子不動、圖示靠右」——
    後者會讓 focus ring 圈出一個左側空了 24px 的方框，環沒有貼合它指涉的東西
-   （hallmark 抓到）。位移量＝容器內距 12px ＋ 圖示在盒內的左右留白 12px，圖示右緣
-   因此仍與上一行的熱量數字同線。 */
+   （hallmark 抓到）。位移量＝圖示在盒內的左右留白 12px，鈕右緣剛好落在卡的右緣（385）、圖示右緣與上一行的熱量數字同線（373）。
+   v2.194 前位移量多算了容器內距 12px：鈕懸出卡外 12px（到 397），被 .item-row 的 overflow:clip 切掉、還超出螢幕（F26） */
 .ed-del { width: 44px; height: 44px; border: none; background: none; color: var(--over);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  margin-left: auto; margin-right: calc((var(--s-3) + var(--s-3)) * -1); cursor: pointer;
+  margin-left: auto; margin-right: calc(var(--s-3) * -1); cursor: pointer;
   -webkit-appearance: none; appearance: none;
   transition: opacity var(--dur-base) var(--ease); }
 .ed-del svg { width: 20px; height: 20px; }

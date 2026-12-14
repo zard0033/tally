@@ -402,6 +402,27 @@ test('AI 估：食品庫已有同名的不另建，照 AI 數字記、打的叫�
   await expect.poll(() => writes(page, 'foods', 'PATCH')).toEqual([{ aliases: ['冬瓜檸檬特調'] }])
 })
 
+test('AI 估算中：標題、底部那行、停用原因是同一個數；卡數只算估好的，鈕不寫數字（v2.194 F18）', async ({ page }) => {
+  await open(page)
+  await box(page).fill('茶葉蛋')
+  await addFood(sheet(page), '茶葉蛋')
+  await setEstimate(page, { mode: 'ok', body: est('鹽酥雞', 500, 20), delayMs: 1500 })
+  await box(page).fill('鹽酥雞')
+  await aiBtn(page).click()
+  await expect(sheet(page).locator('.meal-sect h3')).toHaveText('晚餐已加 · 2 樣 估好的 70 卡（1 樣估算中）')
+  await expect(sheet(page).locator('.pick-line .sub')).toHaveText(/^2 樣 · 估好的 70 卡（1 樣估算中）/)
+  // 畫面寫「卡」、讀屏寫「大卡」（DESIGN「熱量單位」）
+  await expect(sheet(page).locator('.pick-line')).toHaveAttribute('aria-label', /^2 樣，估好的 70 大卡（1 樣估算中），/)
+  await expect(sheet(page).locator('.pick-hint')).toHaveText('還有 1 樣估算中')
+  await expect(addBtn(page)).toHaveText('記下晚餐')
+  await expect(addBtn(page)).toBeDisabled()
+  // 估好了：回到「N 樣 K 卡」
+  await expect(sheet(page).locator('.meal-sect h3')).toHaveText('晚餐已加 · 2 樣 570 卡')
+  await expect(sheet(page).locator('.pick-line')).toHaveAttribute('aria-label', /^2 樣，570 大卡，/)
+  await expect(sheet(page).locator('.pick-hint')).toHaveCount(0)
+  await expect(addBtn(page)).toHaveText('記下晚餐 · 570')
+})
+
 test('估不出來：那列寫原因＋重試；加入停用、底部寫「還有 1 樣沒估好」；重試成功就能加入（AC 6）', async ({ page }) => {
   await open(page)
   await setEstimate(page, { mode: 'fail' })

@@ -1204,6 +1204,22 @@ test('晚餐依缺口：一鍵加入送出中燈泡跟「加入」一起鎖，�
   expect(await sheetOf(page).count()).toBe(0)
 })
 
+test('晚餐依缺口：燈泡看起來 36、命中區 44×44、四邊沒被蓋住（v2.194 F28）', async ({ page }) => {
+  await openAppAt(page, MON, {}, dinnerFix(1800))
+  // 晚餐那一列開場在底部列底下：先捲到中間，量的是它自己的命中區、不是被底部列蓋住
+  const hit = await helpOf(page, '晚餐').evaluate((btn) => {
+    btn.scrollIntoView({ block: 'center' })
+    const r = btn.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const on = (px: number, py: number) => btn.contains(document.elementFromPoint(px, py))
+    // 命中區＝::before 的盒子；四邊外 3px 還點得到自己＝它沒被裁掉、沒被鄰居蓋住
+    const pseudo = getComputedStyle(btn, '::before')
+    return { h: r.height, w: r.width, hitH: parseFloat(pseudo.height), hitW: parseFloat(pseudo.width), above: on(x, r.top - 3), below: on(x, r.bottom + 3), left: on(r.left - 3, y), right: on(r.right + 3, y) }
+  })
+  expect(hit).toEqual({ h: 36, w: 36, hitH: 44, hitW: 44, above: true, below: true, left: true, right: true })
+})
+
 test('晚餐依缺口：刪掉午餐（條件不滿足）換回「常吃」，沒有燈泡', async ({ page }) => {
   await openAppAt(page, MON, {}, dinnerFix(1800))
   const card = cardOf(page, '晚餐')

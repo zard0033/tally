@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
 import { applyFix, draftFromTier, draftsFromItems, settleKcal, withDraftMods, withKcalInput } from './estimate'
 import { hasHalfQty, parseBox, searchFoods, type LogRecord } from './logFind'
-import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, fillMods, libItem, needsPick, onceIntake, pairCandidates, perServing, pickKey, pickUnpriced, rowOf, savePlan, typedMods, unsettled, wantsPair, type DraftItem, type MealItem, type SavePlan } from './logMeal'
+import { adoptMods, aiLibItem, aliasUpdates, lastRecords, draftIntake, foundItem, frequentRows, itemTotals, lastCombo, libIntake, fillMods, libItem, needsPick, onceIntake, pairCandidates, perServing, pickKey, pickUnpriced, rowOf, savePlan, typedMods, unsettled, waitWord, countLine, wantsPair, type DraftItem, type MealItem, type SavePlan } from './logMeal'
 import { mealCombos } from './helpPick'
 import { modsInText } from './portionMods'
 
@@ -207,6 +207,20 @@ describe('寫入', () => {
     expect(itemTotals(items[0], foodOf)?.kcal).toBe(140)
     expect(itemTotals(items[1], foodOf)).toBeNull()
     expect(unsettled(items)).toBe(1)
+  })
+  it('幾樣幾卡（F18）：還在估的算進樣數、不算進卡數；全部都在估不寫卡；有估不出來的叫「沒估好」', () => {
+    const busy: MealItem = { id: 'b', kind: 'est', text: '冬瓜檸檬', store: null, status: 'busy', startedAt: 0 }
+    const failed: MealItem = { id: 'f', kind: 'est', text: '雞排', store: null, status: 'error', startedAt: null }
+    const egg = libItem(EGG, { qty: 2 })
+    expect(countLine(1, 140, [egg], ' · ')).toBe('1 樣 · 140 卡')
+    expect(countLine(0, 0, [busy], ' · ')).toBe('1 樣估算中')
+    expect(countLine(1, 140.4, [egg, busy], ' · ')).toBe('2 樣 · 估好的 140 卡（1 樣估算中）')
+    expect(countLine(1, 140, [egg, busy, failed], ' ')).toBe('3 樣 估好的 140 卡（2 樣沒估好）')
+    // aria-label 寫「大卡」（DESIGN「熱量單位」）
+    expect(countLine(1, 140, [egg], '，', '大卡')).toBe('1 樣，140 大卡')
+    expect(countLine(1, 140, [egg, busy], '，', '大卡')).toBe('2 樣，估好的 140 大卡（1 樣估算中）')
+    expect(waitWord([egg, busy])).toBe('估算中')
+    expect(waitWord([busy, failed])).toBe('沒估好')
   })
 })
 

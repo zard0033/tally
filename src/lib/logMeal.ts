@@ -211,6 +211,23 @@ export function itemTotals(item: MealItem, foodOf: (id: number) => MealFood | un
 /** 還沒估好的（估算中、估不出來）：有這種列時不能加入。 */
 export const unsettled = (items: readonly MealItem[]): number => items.filter((i) => i.kind === 'est').length
 
+/** 還沒估好的那幾列怎麼叫：都還在估＝「估算中」，有估不出來的＝「沒估好」。標題、底部那行、停用原因用同一個詞（F18）。 */
+export const waitWord = (items: readonly MealItem[]): string => (items.every((i) => i.kind !== 'est' || i.status === 'busy') ? '估算中' : '沒估好')
+
+/**
+ * 「N 樣 K 卡」（F18）：還沒估好的算進樣數、不算進卡數。settled／kcal＝有數字的那幾樣與它們的卡數，items 看有幾樣還沒估好。
+ * 有還沒估好的：卡數寫成「估好的 K 卡」、後面括號寫幾樣還在估；全部都還沒估好就不寫卡（寫 0 卡會讀成這一餐 0 卡）。
+ * unit：畫面寫「卡」，aria-label 寫「大卡」（DESIGN「熱量單位」）。
+ */
+export function countLine(settled: number, kcal: number, items: readonly MealItem[], sep: string, unit = '卡'): string {
+  const k = Math.round(kcal)
+  const waiting = unsettled(items)
+  if (waiting === 0) return `${settled} 樣${sep}${k} ${unit}`
+  const n = settled + waiting
+  if (settled === 0) return `${n} 樣${waitWord(items)}`
+  return `${n} 樣${sep}估好的 ${k} ${unit}（${waiting} 樣${waitWord(items)}）`
+}
+
 /** 食品庫那一樣寫進 intake：單份快照（套過微調）、份數、紀錄的品名與店家。 */
 export function libIntake(item: LibItem, food: MealFood, meal: MealKey, date: string): NewIntake {
   const u = perServing(food, item.mods, item.snap ?? null)

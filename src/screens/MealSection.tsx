@@ -9,7 +9,7 @@ import ModTokens from '@/components/ModTokens'
 import type { Food } from '@/lib/api'
 import { asAiGave, canFix, draftName, fixTag, fixTextOk, isManualDraft, modTargetOf } from '@/lib/estimate'
 import { foodLabel } from '@/lib/foodMatch'
-import { adoptMods, itemTotals, needsPick, perServing, skippedNote, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
+import { adoptMods, countLine, itemTotals, needsPick, perServing, skippedNote, unsettled, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
 import type { MealKey } from '@/lib/meals'
 import { num } from '@/lib/formulas'
 import { aiMarked, hasMods, hasUnknownMods, isPickBase, modTokens } from '@/lib/portionMods'
@@ -438,9 +438,9 @@ export default function MealSection(p: Props) {
   if (p.items.length === 0) return null
   return (
     <section className="meal-sect" aria-label="這一餐">
-      {/* 記一筆「先選好一個」：標題寫已加幾樣幾卡（還在估的那列沒有數字，只算樣數） */}
+      {/* 記一筆「先選好一個」：標題寫已加幾樣幾卡；還在估的算進樣數、不算進卡數，寫明幾樣還在估（F18，跟底部那行同一支） */}
       <h3 className="sect-lb sect-strong">
-        {p.title} <span className="num">· {p.items.length} 樣 {Math.round(p.items.reduce((a, it) => a + (itemTotals(it, p.foodOf)?.kcal ?? 0), 0))} 卡</span>
+        {p.title} <span className="num">· {countLine(p.items.length - unsettled(p.items), p.items.reduce((a, it) => a + (itemTotals(it, p.foodOf)?.kcal ?? 0), 0), p.items, ' ')}</span>
       </h3>
       <ul className="meal-rows">
         {p.items.map((it) =>

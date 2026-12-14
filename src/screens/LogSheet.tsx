@@ -37,6 +37,7 @@ import {
   adoptMods,
   aiLibItem,
   aliasUpdates,
+  countLine,
   draftIntake,
   foundItem,
   frequentRows,
@@ -56,6 +57,7 @@ import {
   skippedNote,
   typedMods,
   unsettled,
+  waitWord,
   wantsPair,
   type DraftItem,
   type EstItem,
@@ -433,10 +435,19 @@ export default function LogSheet(props: LogSheetProps) {
   const ratio = meal ? (props.macroRatios[meal] ?? null) : null
   function addKcalDraft(tier: TierKey | null) {
     const kcal = parseKcal(ownKcal)
-    if (tier === null && kcal === null) return
+    // 框裡的字還沒反映到清單（typing）：卡上的還是舊的那樣，判斷不了是不是猜的，同記下、再加一樣先不給按
+    if ((tier === null && kcal === null) || typing) return
     const d = tier ? draftFromTier(tier, ratio) : draftFromKcal(kcal as number, ratio)
     const id = newItemId()
     add({ id, kind: 'draft', draft: d, qty: 1, qtyDraft: '1', vendor: null, typed: null, saved: null })
+    // 頂端卡上是預選猜的（沒點、沒改過）：只記熱量取代它，不跟著記下（F5）。框清空——框空著、這一餐有東西時不預選，卡就收掉。
+    // 自己點的、改過的（釘住的）照留；已加的本來就不動
+    if (selItems.length > 0 && !(chosen && chosen.q === pickQ && chosen.id === selId)) {
+      setQuery('')
+      setFilterQuery('')
+      setNotStore(null)
+      setSaid(`已記約 ${Math.round(d.kcal)} 卡，取代${selItems.map((i) => i.name ?? foodOf(i.foodId)?.name ?? '').join('、')}`)
+    }
     setKcalOpen(false)
     setOwnKcal('')
     // 面板收起、按下去的那顆跟著不見：焦點接到剛多的那一列
@@ -1045,7 +1056,7 @@ export default function LogSheet(props: LogSheetProps) {
   /* ── 底部確認列 ── */
 
   const waitingN = unsettled(items)
-  const reason = waitingN > 0 ? `還有 ${waitingN} 樣沒估好` : fixBusy ? '正在跟 AI 說，好了才能記下' : !meal ? '先選是哪一餐' : pickMissing ? '還沒挑料' : null
+  const reason = waitingN > 0 ? `還有 ${waitingN} 樣${waitWord(items)}` : fixBusy ? '正在跟 AI 說，好了才能記下' : !meal ? '先選是哪一餐' : pickMissing ? '還沒挑料' : null
   function renderPickBar() {
     const t = totals
     const right = pickBarRight(plannable, eaten.kcal, targets.kcal, t.kcal)
@@ -1061,9 +1072,10 @@ export default function LogSheet(props: LogSheetProps) {
         )}
         {reason && <p className="pick-hint">{reason}</p>}
         {/* role="group"：generic 的 <div> 禁止用 aria-label 命名，子元素又全部 aria-hidden */}
-        <div role="group" className="pick-line" aria-label={`${t.n} 樣，共 ${Math.round(t.kcal)} 大卡，${right.ariaLabel}`}>
+        {/* 樣數含還在估的、卡數只算估好的（F18）：還在估的幾樣跟「這一餐」標題、停用原因同一個數；這裡的總樣數另外含頂端卡上那樣 */}
+        <div role="group" className="pick-line" aria-label={`${countLine(t.n, t.kcal, items, '，', '大卡')}，${right.ariaLabel}`}>
           <span className="sub" aria-hidden="true">
-            {t.n} 樣 · {Math.round(t.kcal)} 卡
+            {countLine(t.n, t.kcal, items, ' · ')}
             {right.deltaText && <span className="over-delta"> {right.deltaText}</span>}
           </span>
           {right.remainText && (
@@ -1099,7 +1111,8 @@ export default function LogSheet(props: LogSheetProps) {
             </button>
           )}
           <button className="pick-bar-btn" type="button" disabled={busy || addBlocked || pickMissing || typing} onClick={() => void submit()}>
-            {busy ? '記下中…' : err ? '重試' : (
+            {/* 還有在估的：鈕停用、不寫數字（寫估好的那幾樣會讀成這一餐的總數） */}
+            {busy ? '記下中…' : err ? '重試' : waitingN > 0 ? `記下${label}` : (
               <>
                 記下{label} · <span className="num">{Math.round(t.kcal)}</span>
               </>
@@ -1241,7 +1254,7 @@ export default function LogSheet(props: LogSheetProps) {
                 <p className="kcal-panel-lb">這一餐大概吃了多少？</p>
                 <div className="est-tiers">
                   {TIERS.map((t) => (
-                    <button key={t.key} className="est-tier" type="button" disabled={busy} onClick={() => addKcalDraft(t.key)}>
+                    <button key={t.key} className="est-tier" type="button" disabled={busy || typing} onClick={() => addKcalDraft(t.key)}>
                       <b>{t.label}</b>
                       <small className="num">約 {t.kcal}</small>
                       <i>{t.examples}</i>
@@ -1258,7 +1271,7 @@ export default function LogSheet(props: LogSheetProps) {
                   <label htmlFor="own-kcal">自己打</label>
                   <input id="own-kcal" className="num" type="text" inputMode="decimal" placeholder="熱量" value={ownKcal} disabled={busy} onChange={(e) => setOwnKcal(e.target.value)} />
                   <span>卡</span>
-                  <button type="submit" className="est-own-add" disabled={parseKcal(ownKcal) === null || busy}>
+                  <button type="submit" className="est-own-add" disabled={parseKcal(ownKcal) === null || busy || typing}>
                     記這個
                   </button>
                 </form>

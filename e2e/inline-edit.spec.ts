@@ -8,7 +8,8 @@
    守門擋下」。它鎖的是 App.tsx 的 patchIntakeRow，而那道防線這輪還從單一 mutation
    擴成份量與餐別共用，所以改成兩條路徑各驗一次。 */
 import { test, expect, type Page } from '@playwright/test'
-import { commitBtn, nextDay, openApp, openEditMore, pickFood, prevDay, openStepper, pickQty } from './harness'
+import { commitBtn, nextDay, openApp, openEditMore, pickFood, prevDay, openStepper, pickQty, settled } from './harness'
+import { FIX } from './fixtures'
 
 /** fixture：id 102 是午餐「雞胸餐盒」，qty=1，kcal=420（單份快照） */
 const ROW = '.item[data-row="102"]'
@@ -422,4 +423,58 @@ test('記錄食物裡新增食物斷網失敗：訊息是白話', async ({ page 
   await expect(err).toBeVisible()
   await expect(err).toContainText('連不上網路')
   await expect(err).not.toContainText('TypeError')
+})
+
+/* v2.194 F26／F28：展開成卡時跟收著的列同寬、熱量不跳位，垃圾桶整顆在卡裡（以前懸出卡外 12px、被裁掉還超出螢幕）；
+   「半飯 ›」「改餐別、營養 ›」看起來 36 高，命中區要 ≥44（::before 往上下各補 4px）。 */
+test('展開的卡熱量不跳位、垃圾桶整顆在卡裡點得到；份量微調與改餐別兩行命中區 ≥44', async ({ page }) => {
+  const BENTO = { id: 41, name: '排骨便當（滷）', vendor: null, kcal: 858, protein: 33.8, fat: 25.8, carb: 119.5, category: '便當', category_manual: false, verified: false, aliases: [] }
+  const fix = {
+    ...FIX,
+    foods: [...FIX.foods, BENTO],
+    intake: [...FIX.intake, { id: 301, meal: 'dinner', qty: 1, kcal: 629.3, protein: 29.9, fat: 25.4, carb: 68.3, name: null, mods: ['rice:half'], food_id: 41, foods: { name: '排骨便當（滷）', vendor: null, category: '便當' } }],
+  } as unknown as typeof FIX
+  await openApp(page, {}, fix)
+  const sel = '.item[data-row="301"]'
+  const kcRightOf = () => page.locator(`${sel} .kc`).evaluate((e) => e.getBoundingClientRect().right)
+  const collapsed = await kcRightOf()
+  await expand(page, sel)
+  // 捲到中間：靠近底部列時 elementFromPoint 會點到底部列，量不到自己的命中區
+  await settled(page.locator(`${sel} .item-editor`))
+  await page.locator(`${sel} .item-editor`).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await settled(page.locator(`${sel} .item-row`))
+  const geo = await page.evaluate((s) => {
+    const row = document.querySelector(s)!
+    const card = row.querySelector('.item-row')!.getBoundingClientRect()
+    const del = row.querySelector('.ed-del') as HTMLElement
+    const d = del.getBoundingClientRect()
+    const kc = row.querySelector('.kc')!.getBoundingClientRect()
+    const icon = del.querySelector('svg')!.getBoundingClientRect()
+    /** 命中區＝::before 的盒子（computed 高度）；上下緣外 3px 還點得到自己＝它沒被裁掉、沒被鄰居蓋住。
+     *  不量到 4px：兩行中間 8px 各分一半，小數點位置下 WebKit 的像素對齊會讓分界差半格 */
+    const reach = (q: string) => {
+      const e = row.querySelector(q) as HTMLElement
+      const b = e.getBoundingClientRect()
+      const x = b.left + Math.min(b.width / 2, 20)
+      const on = (y: number) => e.contains(document.elementFromPoint(x, y))
+      return { h: Math.round(b.height), hit: parseFloat(getComputedStyle(e, '::before').height), above: on(b.top - 3), below: on(b.bottom + 3) }
+    }
+    return {
+      vw: innerWidth,
+      cardRight: card.right,
+      delRight: d.right,
+      delHitRightEdge: del.contains(document.elementFromPoint(d.right - 2, d.top + d.height / 2)),
+      iconRight: Math.round(icon.right),
+      kcRight: Math.round(kc.right),
+      pmods: reach('.pmods-sum'),
+      more: reach('.ed-more'),
+    }
+  }, sel)
+  expect(geo.kcRight, '展開前後熱量的右緣要一樣，不跳位').toBe(Math.round(collapsed))
+  expect(geo.delRight, '垃圾桶不能超出卡（會被裁掉、還超出螢幕）').toBeLessThanOrEqual(geo.cardRight)
+  expect(geo.cardRight, '卡不超出螢幕').toBeLessThanOrEqual(geo.vw)
+  expect(geo.delHitRightEdge, '垃圾桶右緣點得到').toBe(true)
+  expect(geo.iconRight, '圖示右緣跟熱量數字同線').toBe(geo.kcRight)
+  expect(geo.pmods).toEqual({ h: 36, hit: 44, above: true, below: true })
+  expect(geo.more).toEqual({ h: 36, hit: 44, above: true, below: true })
 })
