@@ -4,12 +4,15 @@
    AI 的列：現在選的跟 AI 假設的一樣的那顆字帶小太陽點（「AI 估計」，圖例在呼叫端的底部那一行）。
    挑料（v2.191）：一顆「料 N 樣」，打開是料格（PickGrid，跟今日頁的 PortionMods 同一份），可複選、不收；
    空的底還沒挑料時一掛上就打開料格（spec：加進來直接打開料格），但不搶焦點（頂端卡跟著打字換，焦點要留在框裡）。
+   自己加的選項（段 3b，樣張 library-v3 B①④）：每組一顆字接在內建的後面；句子最後一顆虛線「＋ 加選項」、打開自己加的組時那排最後一格「＋」、
+   料格最後一格「＋」由呼叫端接（記一筆裡換頁到 AddModGroup）；12 個代碼滿了都停用。加完回來那一組直接開著（reopen）。
    今日頁就地編輯照舊用 PortionMods，不用這個。狀態（選了什麼）留在呼叫端；這裡只記哪一排開著。 */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import PickGrid from '@/components/PickGrid'
 import QtyPicker from '@/components/QtyPicker'
 import { qtyChoices } from '@/lib/quantity'
-import { aiMarked, GROUP_DEFAULT, GROUP_LABEL, modTokens, optionsOf, pickInGroup, picksOf, toggleMod, type ModTarget } from '@/lib/portionMods'
+import { MAX_OPTIONS } from '@/lib/customMods'
+import { addBlocked, aiMarked, customTokens, GROUP_DEFAULT, GROUP_LABEL, modsFull, modTokens, oneGroupCells, optionsOf, pickInCustom, pickInGroup, picksOf, toggleMod, type ModTarget } from '@/lib/portionMods'
 
 interface ModTokensProps {
   /** 那一列的 id：選項那一排的 id 用它組（aria-controls）。 */
@@ -32,6 +35,14 @@ interface ModTokensProps {
   onQtySet: (qty: number) => void
   onQtyInput: (raw: string) => void
   onQtyBlur: (raw: string) => void
+  /** 句子最後一顆「＋ 加選項」（段 3b：食品庫的列才有，AI 的列沒有）：給了才出。 */
+  onAddGroup?: () => void
+  /** 打開自己加的組時那排最後一格「＋」＝在那組多一個。 */
+  onAddOption?: (groupId: number) => void
+  /** 料格最後一格「＋」＝補一樣料進共用的料單。 */
+  onAddPick?: () => void
+  /** 一掛上就打開的那一排（加完選項回來時那一組開著）＋下面一行「「大小」存好了…」。 */
+  reopen?: { key: string; note: string } | null
 }
 
 const QTY = 'qty'
@@ -39,7 +50,17 @@ const PICK = 'pick'
 
 export default function ModTokens(p: ModTokensProps) {
   const tokens = p.showMods ? modTokens(p.mods, p.target) : []
-  const [open, setOpen] = useState<string | null>(() => (p.pickBase && tokens.some((t) => t.group === PICK) && picksOf(p.mods).length === 0 ? PICK : null))
+  /** 自己加的組（段 3b）：接在內建的字後面 */
+  const own = p.showMods ? customTokens(p.mods, p.target) : []
+  /** 12 個代碼滿了：加選項、組內＋、還沒選的選項停用（選了也存不進去） */
+  const full = modsFull(p.mods, p.target)
+  const [open, setOpen] = useState<string | null>(() => {
+    const re = p.reopen?.key
+    if (re && (own.some((t) => t.key === re) || (re === PICK && tokens.some((t) => t.group === PICK)))) return re
+    return p.pickBase && tokens.some((t) => t.group === PICK) && picksOf(p.mods, p.target).length === 0 ? PICK : null
+  })
+  /** 加完選項回來那一行（「大小」存好了…）：收起那一排就不再出 */
+  const [note, setNote] = useState<string | null>(() => (p.reopen && open === p.reopen.key ? p.reopen.note : null))
   /** 上一次的 open：一掛上就打開的那一排不搶焦點，只有點字換了一排才把焦點送進去（StrictMode 重跑 effect 也一樣） */
   const prevOpen = useRef(open)
   const tokRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -66,6 +87,7 @@ export default function ModTokens(p: ModTokensProps) {
   function openTo(key: string | null) {
     blurInside()
     setOpen(key)
+    setNote(null)
   }
   /** 收起那一排、焦點回那顆字（選項那一排不見了，焦點不能掉到 body）。 */
   function close(key: string) {
@@ -107,6 +129,7 @@ export default function ModTokens(p: ModTokensProps) {
   }
 
   const openTok = tokens.find((t) => t.group === open && t.group !== PICK)
+  const openOwn = own.find((t) => t.key === open)
   return (
     <>
       <div className="mt-sent">
@@ -116,9 +139,61 @@ export default function ModTokens(p: ModTokensProps) {
           const aria = t.ghost ? `${t.label}，沒加` : `${GROUP_LABEL[t.group]}：${t.label}${dot ? '，AI 估計' : ''}`
           return tok(t.group, t.label, aria, { ghost: t.ghost, dot, disabled: p.disabled })
         })}
+        {own.map((t) => tok(t.key, t.label, t.ghost ? `${t.label}，沒加` : `${t.group.name}：${t.label}`, { ghost: t.ghost, disabled: p.disabled }))}
         {/* 份數那顆跟步進器同一個停用條件（寫入中、已存好食品庫）：修正中照樣能改份數 */}
         {tok(QTY, `${p.qty} ${unit}`, `份量：${p.qty} ${unit}`, { disabled: p.qtyDisabled })}
+        {/* 加一整組（段 3b，樣張 library-v3 B①）：虛線、在最後；12 個代碼滿了停用 */}
+        {p.showMods && p.onAddGroup && (
+          <button className="mt-tok is-ghost mt-new" type="button" disabled={p.disabled || full} onClick={p.onAddGroup}>
+            <span className="mt-pill">＋ 加選項</span>
+          </button>
+        )}
       </div>
+      {openOwn && (
+        <div className="mt-opts" ref={panelRef} id={panelId(openOwn.key)} role="group" aria-label={openOwn.group.name} onKeyDown={(e) => onEsc(e, openOwn.key)}>
+          {openOwn.group.choose === 'one'
+            ? oneGroupCells(openOwn.group).map((c) => {
+                const on = c.code === null ? openOwn.codes.length === 0 : openOwn.codes.includes(c.code)
+                // 這組還沒選、代碼已滿：選了會多一個代碼，停用；已經選了一個時換一個不多佔
+                const blocked = addBlocked(p.mods, c.code, p.target)
+                return (
+                  <button
+                    key={c.code ?? 'none'}
+                    className="mt-opt"
+                    type="button"
+                    aria-pressed={on}
+                    disabled={p.disabled || blocked}
+                    onClick={() => {
+                      if (!on) p.onMods(pickInCustom(p.mods, openOwn.group.id, c.code, p.target))
+                      close(openOwn.key)
+                    }}
+                  >
+                    <span className="mt-pill">{c.label}</span>
+                  </button>
+                )
+              })
+            : openOwn.group.options.map((o) => {
+                const code = `x:${o.id}`
+                const on = openOwn.codes.includes(code)
+                return (
+                  <button key={code} className="mt-opt" type="button" aria-pressed={on} disabled={p.disabled || addBlocked(p.mods, code, p.target)} onClick={() => p.onMods(toggleMod(p.mods, code, p.target))}>
+                    <span className="mt-pill">{o.label}</span>
+                  </button>
+                )
+              })}
+          {p.onAddOption && (
+            <button
+              className="mt-tok is-ghost mt-plus"
+              type="button"
+              aria-label={`在${openOwn.group.name}裡加一個`}
+              disabled={p.disabled || full || openOwn.group.options.length >= MAX_OPTIONS}
+              onClick={() => p.onAddOption?.(openOwn.group.id)}
+            >
+              <span className="mt-pill">＋</span>
+            </button>
+          )}
+        </div>
+      )}
       {openTok && (
         <div className="mt-opts" ref={panelRef} id={panelId(openTok.group)} role="group" aria-label={GROUP_LABEL[openTok.group]} onKeyDown={(e) => onEsc(e, openTok.group)}>
           {openTok.group === 'top' || openTok.group === 'main'
@@ -128,7 +203,7 @@ export default function ModTokens(p: ModTokensProps) {
                   className="mt-opt"
                   type="button"
                   aria-pressed={p.mods.includes(o.code)}
-                  disabled={p.disabled}
+                  disabled={p.disabled || addBlocked(p.mods, o.code, p.target)}
                   onClick={() => p.onMods(toggleMod(p.mods, o.code, p.target))}
                 >
                   <span className="mt-pill">{o.label}</span>
@@ -142,7 +217,7 @@ export default function ModTokens(p: ModTokensProps) {
                     className="mt-opt"
                     type="button"
                     aria-pressed={on}
-                    disabled={p.disabled}
+                    disabled={p.disabled || addBlocked(p.mods, o.code, p.target)}
                     onClick={() => {
                       if (!on) p.onMods(pickInGroup(p.mods, openTok.group, o.code, p.target))
                       close(openTok.group)
@@ -156,8 +231,13 @@ export default function ModTokens(p: ModTokensProps) {
       )}
       {open === PICK && tokens.some((t) => t.group === PICK) && (
         <div className="mt-pick" ref={panelRef} id={panelId(PICK)} role="group" aria-label={GROUP_LABEL.pick} onKeyDown={(e) => onEsc(e, PICK)}>
-          <PickGrid target={p.target} mods={p.mods} pickBase={!!p.pickBase} disabled={p.disabled} onMods={p.onMods} />
+          <PickGrid target={p.target} mods={p.mods} pickBase={!!p.pickBase} disabled={p.disabled} onMods={p.onMods} onAdd={p.onAddPick} />
         </div>
+      )}
+      {note && open !== null && (
+        <p className="mt-saved" role="status">
+          {note}
+        </p>
       )}
       {open === QTY && (
         <div className="mt-opts" ref={panelRef} id={panelId(QTY)} role="group" aria-label="份量" onKeyDown={(e) => onEsc(e, QTY)}>

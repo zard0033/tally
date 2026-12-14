@@ -37,7 +37,8 @@ import { duplicateCheck, foodLabel, type DuplicateCheck } from '@/lib/foodMatch'
 import { foldKey, parseBox } from '@/lib/logFind'
 import { hitGroups, storeDirectory, storeEntries, type StoreEntry, type StoreRecord } from '@/lib/storeDirectory'
 import { planRename, type EditStore, type RenamePlan } from '@/lib/storeEdit'
-import { boxHits, canonFood, canonStoreRows, foodStores, storeCanon, storeKinds, type StoreRow } from '@/lib/storeKind'
+import { boxHits, canonFood, canonStoreRows, foodStores, storeCanon, storeKindOf, storeKinds, type StoreRow } from '@/lib/storeKind'
+import type { KindOf, ModEdits, ModLib } from '@/lib/customMods'
 import FoodCard, { type CardStore } from './FoodCard'
 import StoreMenu, { PLATE_ICON, STORE_ICON } from './StoreMenu'
 
@@ -51,6 +52,9 @@ export interface FoodLibraryProps {
   onSetCategory: (id: number, category: FoodCategory) => Promise<void>
   /** 改店名、併店、換店家之後：App 重撈食品庫、店家、紀錄。 */
   onStoresChanged: () => Promise<void>
+  /** 自己加的選項（卡上「微調」一段）。 */
+  modLib: ModLib | null
+  modEdits: ModEdits
   onBack: () => void
 }
 
@@ -71,7 +75,7 @@ interface PendingMerge {
 }
 
 export default function FoodLibrary(props: FoodLibraryProps) {
-  const { foods, onCreateFood, onUpdateFood, onDeleteFood, onSetCategory, onStoresChanged, onBack } = props
+  const { foods, onCreateFood, onUpdateFood, onDeleteFood, onSetCategory, onStoresChanged, modLib, modEdits, onBack } = props
 
   const [query, setQuery] = useState('')
   const [hiddenIds, setHiddenIds] = useState<Set<number>>(new Set())
@@ -174,6 +178,8 @@ export default function FoodLibrary(props: FoodLibraryProps) {
   const entries = useMemo(() => storeEntries(visibleFoods, cRecs, cRows, localDate()), [visibleFoods, cRecs, cRows])
   const dir = useMemo(() => storeDirectory(entries, cRows), [entries, cRows])
   const kinds = useMemo(() => storeKinds(cRows), [cRows])
+  /** 卡上「這種店的東西」看店類；店家讀不到時那種組不套（同記一筆） */
+  const kindOf = useMemo<KindOf>(() => (storesOk ? (v: string) => storeKindOf(v, cRows) : null), [storesOk, cRows])
   const recordCounts = useMemo(() => (recs ? countByFood(recs) : null), [recs])
   const vendorOptions = useMemo(() => vendorOptionsOf(cFoods), [cFoods])
   const byKey = useMemo(() => new Map(entries.map((e) => [e.key, e])), [entries])
@@ -504,6 +510,9 @@ export default function FoodLibrary(props: FoodLibraryProps) {
         openAdd(draft)
       }}
       onDelete={remove}
+      modLib={modLib}
+      modEdits={modEdits}
+      kindOf={kindOf}
     />
   )
 

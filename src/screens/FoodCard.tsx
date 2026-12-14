@@ -2,8 +2,10 @@
    取代 v2.147 起的「點列＝就地展開編輯」。欄位沿用 FoodFormFields（品名、店家、一份的數字、來源與叫法——「來源、別名」一打開就展開）；
    下面接店家那一行（店類是店的，只顯示；點了回那家；不分店寫在哪幾家記過）、類型（點了出 16 格圖示）、以此為範本新增、刪除（有 N 筆紀錄）。
    欄位順序跟 spec 的「品名 → 叫法 → 店家 → 類型 → 一份的數字 → 來源」不同：表單元件自己的版面（品名＋店家一排、數字、來源與叫法收在最後）先照舊，
-   卡上只多了店家那一行與類型。查重、刪除與 5 秒復原照舊，存檔與刪除由呼叫端做（換店家要先補紀錄的店家）。 */
-import { useRef, useState } from 'react'
+   卡上只多了店家那一行與類型。查重、刪除與 5 秒復原照舊，存檔與刪除由呼叫端做（換店家要先補紀錄的店家）。
+   「微調」一段（3b，樣張乙④）：這一樣按得到的每一組，寫套到哪；內建的只能看，自己加的點了在卡裡換頁改、刪（AddModGroup），最下面「加一組選項」。 */
+import { useEffect, useRef, useState } from 'react'
+import AddModGroup, { type AddModMode } from '@/components/AddModGroup'
 import CategoryIcon from '@/components/CategoryIcon'
 import FoodFormFields from '@/components/FoodFormFields'
 import SpringSheet, { SheetGrabZone } from '@/components/SpringSheet'
@@ -12,6 +14,8 @@ import { MEAL_TYPE_CATEGORIES, SIDE_CATEGORIES, type FoodCategory } from '@/lib/
 import { errMsg, friendlyError } from '@/lib/errors'
 import { foodToForm, validateFoodForm, type FoodForm } from '@/lib/foodForm'
 import { duplicateCheck, foodLabel } from '@/lib/foodMatch'
+import { cardModGroups, withCustomMods, type KindOf, type ModEdits, type ModLib } from '@/lib/customMods'
+import { num } from '@/lib/formulas'
 import { STORE_ICON } from './StoreMenu'
 
 /** 卡上店家那一行要的：這一樣掛的店（屬於的那家，或不分店時記過的那幾家）。 */
@@ -45,10 +49,15 @@ interface Props {
   onSave: (food: Food, patch: NewFood) => Promise<void>
   onTemplate: (draft: Food) => void
   onDelete: (food: Food) => void
+  /** 自己加的選項；讀不到是 null（微調一段只列內建的、不給加）。 */
+  modLib: ModLib | null
+  modEdits: ModEdits
+  /** 店名 → 店類（「這種店的東西」）；店家讀不到是 null。 */
+  kindOf: KindOf
 }
 
 export default function FoodCard(props: Props) {
-  const { food, onClose, foods, vendorOptions, store, seenAt, onGoStore, category, onCategory, records, canon, locked, onSave, onTemplate, onDelete } = props
+  const { food, onClose, foods, vendorOptions, store, seenAt, onGoStore, category, onCategory, records, canon, locked, onSave, onTemplate, onDelete, modLib, modEdits, kindOf } = props
   const sheetRef = useRef<HTMLDivElement | null>(null)
   const [form, setForm] = useState<FoodForm | null>(null)
   const [openFor, setOpenFor] = useState<number | null>(null)
@@ -57,6 +66,18 @@ export default function FoodCard(props: Props) {
   const [typeOpen, setTypeOpen] = useState(false)
   /** 收起中照樣畫著最後那一樣（退場動畫期間卡不能變空白）。 */
   const [shown, setShown] = useState<Food | null>(food)
+  /** 卡裡換到加選項、改一組那一頁；null＝卡本身。 */
+  const [modPage, setModPage] = useState<AddModMode | null>(null)
+  /** 加完、改完、刪完那一行（微調一段下面）。 */
+  const [modNote, setModNote] = useState<string | null>(null)
+  /** 換頁後焦點接到哪（下一輪畫完才接）。 */
+  const focusRef = useRef<string | null>(null)
+  useEffect(() => {
+    const sel = focusRef.current
+    if (!sel) return
+    focusRef.current = null
+    sheetRef.current?.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true })
+  })
   // 換了一樣（或重開）就從那一樣重新填表
   if (food && food.id !== openFor) {
     setOpenFor(food.id)
@@ -65,11 +86,31 @@ export default function FoodCard(props: Props) {
     setErr(null)
     setBusy(false)
     setTypeOpen(false)
+    setModPage(null)
+    setModNote(null)
   }
   if (!food && openFor !== null) setOpenFor(null)
 
   const f = food ?? shown
   const draft = form ?? (f ? foodToForm(f) : null)
+  /* 微調一段、加選項頁的「一份幾卡 ↔ 倍數」：表上的數字合法就照表上的（改了還沒存也跟著），不合法照存好的（review） */
+  const modTarget = f ? withCustomMods(f, modLib, kindOf) : null
+  const typed = draft ? validateFoodForm(draft) : null
+  const modBase =
+    typed && 'food' in typed
+      ? { kcal: typed.food.kcal, protein: typed.food.protein, fat: typed.food.fat, carb: typed.food.carb }
+      : f ? { kcal: num(f.kcal), protein: num(f.protein), fat: num(f.fat), carb: num(f.carb) } : null
+  const modGroups = modTarget && modBase ? cardModGroups(modTarget, modBase) : []
+  const openModPage = (m: AddModMode) => {
+    setModNote(null)
+    setModPage(m)
+    focusRef.current = '.libp-head .back-btn'
+  }
+  const closeModPage = (note: string | null, key: string | null) => {
+    setModPage(null)
+    setModNote(note)
+    focusRef.current = key ? `.fc-mods [data-key="${key}"]` : '.fc-mods-add'
+  }
   /** 只在改了品名、店家或別名時查重（同就地編輯：改數字不查，舊資料裡本來就重複的兩筆才改得了數字）。 */
   const dup = (() => {
     if (!f || !draft) return { block: null, note: null }
@@ -95,17 +136,35 @@ export default function FoodCard(props: Props) {
   }
 
   const title = '改這一樣'
+  const closeBtn = (
+    <button className="icon-btn" type="button" aria-label="關閉" onClick={onClose}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
+  )
   return (
-    <SpringSheet open={food !== null} onClose={onClose} label={title} screen="food-card" initialFocus={sheetRef} popupRef={sheetRef}>
-      <SheetGrabZone className="sheet-head">
-        <span className="sheet-title">{title}</span>
-        <button className="icon-btn" type="button" aria-label="關閉" onClick={onClose}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      </SheetGrabZone>
-      {f && draft && (
+    <SpringSheet open={food !== null} onClose={onClose} label={modPage ? '加選項' : title} screen="food-card" initialFocus={sheetRef} popupRef={sheetRef}>
+      {!modPage && (
+        <SheetGrabZone className="sheet-head">
+          <span className="sheet-title">{title}</span>
+          {closeBtn}
+        </SheetGrabZone>
+      )}
+      {f && draft && modPage && modTarget && modBase && (
+        <AddModGroup
+          mode={modPage}
+          food={{ ...modTarget, base: modBase }}
+          foods={foods}
+          kindOf={kindOf}
+          edits={modEdits}
+          backLabel="這一樣"
+          close={closeBtn}
+          onBack={() => closeModPage(null, modPage.kind === 'edit' ? `x${modPage.group.id}` : null)}
+          onDone={(r) => closeModPage(r.note, r.key || null)}
+        />
+      )}
+      {f && draft && !modPage && (
         <>
           <div className="form-wrap fc-body">
             {/* key：換一樣就重掛，「來源、別名」回到展開 */}
@@ -160,6 +219,61 @@ export default function FoodCard(props: Props) {
                   </button>
                 ))}
               </div>
+            )}
+            <p className="fc-lbl">
+              微調<span className="fc-lbl-note"> · 記的時候按得到</span>
+            </p>
+            <ul className="fc-mods" aria-label="微調">
+              {modGroups.map((g) => {
+                const body = (
+                  <>
+                    <span className="fc-mg-t">
+                      {g.name}
+                      <span className={g.groupId === null ? 'fc-tag' : 'fc-tag is-mine'}>{g.tag}</span>
+                    </span>
+                    <span className="fc-mg-o">
+                      {g.options.map((o, i) => (
+                        <span key={o.label}>
+                          {i > 0 && ' · '}
+                          {o.label}
+                          {o.delta && <b className="num"> {o.delta}</b>}
+                        </span>
+                      ))}
+                    </span>
+                  </>
+                )
+                const own = g.groupId !== null ? modTarget?.custom?.groups.find((x) => x.id === g.groupId) : undefined
+                return (
+                  <li key={g.key}>
+                    {own ? (
+                      <button className="fc-mg" type="button" data-key={g.key} aria-label={`改「${g.name}」`} onClick={() => openModPage({ kind: 'edit', group: own })}>
+                        {body}
+                        <svg className="fc-go" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M9 6l6 6-6 6" />
+                        </svg>
+                      </button>
+                    ) : (
+                      <div className="fc-mg">{body}</div>
+                    )}
+                  </li>
+                )
+              })}
+              {modLib && (
+                <li>
+                  <button className="fc-mods-add" type="button" onClick={() => openModPage({ kind: 'group' })}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 6v12M6 12h12" />
+                    </svg>
+                    加一組選項
+                  </button>
+                </li>
+              )}
+              {!modLib && !modGroups.length && <li className="fc-mg fc-mg-none">沒有微調</li>}
+            </ul>
+            {modNote && (
+              <p className="mt-saved" role="status">
+                {modNote}
+              </p>
             )}
             <div className="lib-edit-more fc-more">
               {/* 用卡上正在編的值當範本；草稿不合法就用存好的 */}

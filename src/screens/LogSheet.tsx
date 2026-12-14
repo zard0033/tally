@@ -71,16 +71,18 @@ import { bestNeed, daysBetween, helpCandidates, mealCombos, otherMealAnchors, ty
 import { effectivePick, LAST_COMBO, OFTEN_COMBO, oftenCombo, preselect, vendorKeys } from '@/lib/logPick'
 import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
 import { hasUnknownMods, isPickBase, modLabel, normalizeMods, pickInGroup, sameKnownMods } from '@/lib/portionMods'
+import { customCtxOf, withCustomMods, type KindOf } from '@/lib/customMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
-import { boxHits, canonFood, canonStoreRows, foodStores, learnStoreKinds, storeCanon, storeKinds, type StoreRow } from '@/lib/storeKind'
+import { boxHits, canonFood, canonStoreRows, foodStores, learnStoreKinds, storeCanon, storeKindOf, storeKinds, type StoreRow } from '@/lib/storeKind'
+import AddModGroup, { type AddModMode, type ModSubject } from '@/components/AddModGroup'
 import DecideMeal, { type DecidePage, type OffWhy } from './DecideMeal'
 import LogLibrary from './LogLibrary'
 import { PickCard, PickRow } from './LogPick'
-import MealSection, { type FixState } from './MealSection'
+import MealSection, { type AddModKind, type FixState } from './MealSection'
 import StoreMenu from './StoreMenu'
 import type { LogSheetProps } from './types'
 
-type View = 'main' | 'library' | 'food-form' | 'decide'
+type View = 'main' | 'library' | 'food-form' | 'decide' | 'addmod'
 
 const FIX_IDLE: FixState = { open: false, text: '', status: 'idle' }
 
@@ -115,7 +117,11 @@ export default function LogSheet(props: LogSheetProps) {
      舊版裝置寫的「7-11」照樣算 7-ELEVEN。stores 還沒讀到時原樣。 */
   const canon = useMemo(() => storeCanon(rawStoreRows ?? []), [rawStoreRows])
   const storeRows = useMemo(() => (rawStoreRows ? canonStoreRows(rawStoreRows) : null), [rawStoreRows])
-  const foods = useMemo(() => rawFoods.map((f) => canonFood(f, canon)), [rawFoods, canon])
+  /* 自己加的選項（段 3b）：每一樣接上它按得到的組（customMods.withCustomMods），之後的微調、數字、後綴都看它。
+     「這種店的東西」看店類：stores 讀不到時那種組不套（同店類沒有加成） */
+  const { modLib, modEdits } = props
+  const kindOf: KindOf = useMemo(() => (storeRows ? (v: string) => storeKindOf(v, storeRows) : null), [storeRows])
+  const foods = useMemo(() => rawFoods.map((f) => withCustomMods(canonFood(f, canon), modLib, kindOf)), [rawFoods, canon, modLib, kindOf])
   const hist = useMemo(() => rawHist.map((r) => (r.vendor ? { ...r, vendor: canon(r.vendor) } : r)), [rawHist, canon])
   const dayRows = useMemo(
     () => (dayData.rows ?? []).map((r) => ({ ...r, vendor: r.vendor ? canon(r.vendor) : r.vendor, foods: r.foods?.vendor ? { ...r.foods, vendor: canon(r.foods.vendor) } : r.foods })),
@@ -164,6 +170,14 @@ export default function LogSheet(props: LogSheetProps) {
   const [selEdit, setSelEdit] = useState<{ q: string; key: string; qty: number; qtyDraft: string; mods: string[] } | null>(null)
   /** 搜尋結果「還有 N 筆」按開了（記著是哪一串字）。 */
   const [moreFor, setMoreFor] = useState<string | null>(null)
+  /** 加選項頁（段 3b）：哪一樣、從哪一列進來。 */
+  const [addMod, setAddMod] = useState<{ mode: AddModMode; row: string; food: ModSubject } | null>(null)
+  /** 加完回來：那一列哪一組打開、寫哪一行「存好了」（ModTokens 掛上時看一次）。 */
+  const [modReopen, setModReopen] = useState<{ row: string; key: string; note: string } | null>(null)
+  /* 回到主畫面那一次 render 已經交給 ModTokens（它只在掛上時讀）：讀完就清，之後收起再展開、換頂端卡不會又打開、又寫「存好了」（review） */
+  useEffect(() => {
+    if (view === 'main' && modReopen) setModReopen(null)
+  }, [view, modReopen])
 
   /* 開啟時重置整個 sheet 的本地狀態：每次打開都是一份新的 */
   useEffect(() => {
@@ -177,6 +191,8 @@ export default function LogSheet(props: LogSheetProps) {
     setChosen(null)
     setSelEdit(null)
     setMoreFor(null)
+    setAddMod(null)
+    setModReopen(null)
     setQuery('')
     setFilterQuery('')
     // 今日頁一鍵加入的那一組有還沒挑料的滷味：整組先放進已加，那一列展開、料格打開（spec「挑料」：要挑了才能記下）
@@ -337,7 +353,9 @@ export default function LogSheet(props: LogSheetProps) {
         const qty = normalizeQty(res[i].qty)
         const f = d.lib ? libById.get(d.lib.food.id) : undefined
         if (d.lib && f) return aiLibItem(f, d.lib.alias, est.store, typed, d.lib.mods, qty)
-        return { id: newItemId(), kind: 'draft', draft: d, qty, qtyDraft: String(qty), vendor: est.store, typed, saved: null }
+        // 自己加的選項照 AI 說的類型、框裡的店套（段 3b）；AI 假設的條件只有內建的，反推的基準不受影響
+        const custom = customCtxOf({ name: d.name || d.aiName, category: d.category, vendor: est.store }, modLib, kindOf)
+        return { id: newItemId(), kind: 'draft', draft: { ...d, custom }, qty, qtyDraft: String(qty), vendor: est.store, typed, saved: null }
       })
       setItems((prev) => prev.flatMap((x) => (x.id === est.id ? next : [x])))
       setFresh(new Set(next.map((x) => x.id)))
@@ -524,6 +542,32 @@ export default function LogSheet(props: LogSheetProps) {
     setView('main')
     focusLater('.log-tool[data-tool="library"]')
   }
+  /** 「＋ 加選項」、組裡的「＋」、料格的「＋」（段 3b）：在 sheet 裡換頁。row＝從哪一列來（頂端卡是 'pick'），回來時那一列那一組打開。 */
+  function openAddMod(row: string, f: MealFood, kind: AddModKind) {
+    if (!modLib) return
+    let mode: AddModMode
+    if (kind.kind === 'option') {
+      const group = f.custom?.groups.find((g) => g.id === kind.groupId)
+      if (!group) return
+      mode = { kind: 'option', group }
+    } else mode = kind
+    const food: ModSubject = { ...f, base: { kcal: num(f.kcal), protein: num(f.protein), fat: num(f.fat), carb: num(f.carb) } }
+    setAddMod({ mode, row, food })
+    setModReopen(null)
+    // 頂端卡那一樣釘住：回來時預選規則變了也還是它
+    if (row === 'pick') pinSel()
+    setView('addmod')
+    focusLater('.libp-head .back-btn')
+  }
+  function closeAddMod(done: { key: string; note: string } | null) {
+    const row = addMod?.row ?? ''
+    setAddMod(null)
+    setModReopen(done ? { row, ...done } : null)
+    setView('main')
+    // 那一列要開著：頂端卡一直開著；這一餐的列加完時可能被收起了
+    if (row !== 'pick') setOpenId(row)
+    focusLater(done?.key ? `[aria-controls="mt-${CSS.escape(row)}-${done.key}"]` : row === 'pick' ? '.pick-card' : headOf(row))
+  }
   /** 吃什麼點一列：整組加進這一餐（份量、微調照最近那次；這一餐已經有的食物不重複加），回到記一筆，焦點接到剛加的第一列。 */
   function pickCombo(c: Combo) {
     const added = c.rows.filter((r) => !inMealFoods.has(r.food.id)).map((r) => libItem(r.food, { name: r.name, vendor: r.vendor, qty: r.qty, mods: r.mods, snap: r.snap }))
@@ -681,14 +725,14 @@ export default function LogSheet(props: LogSheetProps) {
       // 條件不再寫成列上小字（v2.188：列只放品名＋店家或熱量），選上頂端卡後看微調那一句
       // 上次帶著解不出來的自訂選項（段 3a）：數字只能照那筆紀錄的單份值，所以打的條件字改到認得的那半時算不出來——
       // 這一列照上次原樣、不套打的字（套了會記成新的代碼配舊的數字）
-      const prevMods = prev && hasUnknownMods(prev.mods) ? normalizeMods(prev.mods, h.food) : null
-      const keep = prevMods !== null && !sameKnownMods(typed, prevMods) ? prevMods : null
+      const prevMods = prev && hasUnknownMods(prev.mods, h.food) ? normalizeMods(prev.mods, h.food) : null
+      const keep = prevMods !== null && !sameKnownMods(typed, prevMods, h.food) ? prevMods : null
       const mods = keep ?? typed
       // 沒套的打的字寫一行告訴你（不然打了「不要飯」卻照上次記，看不出來）
       const skipped = keep ? it.mods.filter((c) => !keep.includes(c)).flatMap((c) => modLabel(c) ?? []) : null
       return {
         h,
-        item: { ...it, mods, ...(prev?.snap && hasUnknownMods(mods) ? { snap: prev.snap } : {}), ...(skipped ? { skipped } : {}) },
+        item: { ...it, mods, ...(prev?.snap && hasUnknownMods(mods, h.food) ? { snap: prev.snap } : {}), ...(skipped ? { skipped } : {}) },
         snap: prev?.snap ?? null,
       }
     })
@@ -881,7 +925,7 @@ export default function LogSheet(props: LogSheetProps) {
           pickBase={isPickBase(selCand.food, num(selCand.food.kcal))}
           mods={selItem.mods}
           // 帶著解不出來的自訂選項（段 3a）：微調那句收起，改份數照那筆紀錄的單份值
-          showMods={!hasUnknownMods(selItem.mods)}
+          showMods={!hasUnknownMods(selItem.mods, selCand.food)}
           aiMods={null}
           qty={selItem.qty}
           qtyDraft={selItem.qtyDraft}
@@ -892,6 +936,10 @@ export default function LogSheet(props: LogSheetProps) {
           onQtySet={(n) => editSel((i) => qtySettled(i, n))}
           onQtyInput={(raw) => editSel((i) => qtyTyped(i, raw))}
           onQtyBlur={(raw) => editSel((i) => qtySettled(i, raw))}
+          onAddGroup={modLib ? () => openAddMod('pick', selCand.food, { kind: 'group' }) : undefined}
+          onAddOption={modLib ? (groupId) => openAddMod('pick', selCand.food, { kind: 'option', groupId }) : undefined}
+          onAddPick={modLib ? () => openAddMod('pick', selCand.food, { kind: 'pick' }) : undefined}
+          reopen={modReopen?.row === 'pick' ? modReopen : null}
         />
         {selItem.skipped && <p className="mods-skipped">{skippedNote(selItem.skipped)}</p>}
       </PickCard>
@@ -988,7 +1036,7 @@ export default function LogSheet(props: LogSheetProps) {
   }
 
   /* 搭配卡（spec 情境一）：這一餐（含頂端卡選的那樣）有正餐類、還沒有飲料時，跟這一餐一起吃過、放得進今天剩下額度的飲料點心；點了直接進已加 */
-  const libFoods = allItems.flatMap((i) => (i.kind === 'lib' ? [libById.get(i.foodId)] : [])).filter((f): f is Food => !!f)
+  const libFoods = allItems.flatMap((i) => (i.kind === 'lib' ? [libById.get(i.foodId)] : [])).filter((f) => f !== undefined)
   const pairRoom = bestNeed(targets, eaten, totals, weightKg).room
   const pairs = wantsPair(libFoods.map((f) => f.category))
     ? pairCandidates(hist, new Set(libFoods.map((f) => f.id)), foodOf, { exclude: new Set([...inMeal, ...selItems.map((i) => i.key)]), room: pairRoom })
@@ -1065,7 +1113,7 @@ export default function LogSheet(props: LogSheetProps) {
   const libAdded = [...libKeys].filter((k) => inMeal.has(k)).length
   /* 開啟時焦點落在 sheet 容器上（直接開在吃什麼時也是）：Base UI 開啟後把焦點放到 initialFocus */
   const initialFocus = () => sheetRef.current
-  const contentAriaLabel = view === 'main' ? (meal ? mealLabel(meal) : '記一筆') : view === 'library' ? '食品庫' : view === 'decide' ? '吃什麼' : '新增食物'
+  const contentAriaLabel = view === 'main' ? (meal ? mealLabel(meal) : '記一筆') : view === 'library' ? '食品庫' : view === 'decide' ? '吃什麼' : view === 'addmod' ? '加選項' : '新增食物'
   const closeBtn = (
     <button className="icon-btn" type="button" aria-label="關閉" disabled={busy || scanBusy} onClick={onClose}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1241,6 +1289,8 @@ export default function LogSheet(props: LogSheetProps) {
               onRemove={removeItem}
               onRetry={retryEstimate}
               onAdopt={adoptNear}
+              onAddMod={modLib ? openAddMod : undefined}
+              reopen={modReopen}
             />
 
             {pairs.length > 0 && (
@@ -1302,6 +1352,20 @@ export default function LogSheet(props: LogSheetProps) {
             onBack={backToMain}
           />
         </>
+      )}
+
+      {view === 'addmod' && addMod && (
+        <AddModGroup
+          mode={addMod.mode}
+          food={addMod.food}
+          foods={foods}
+          kindOf={kindOf}
+          edits={modEdits}
+          backLabel={label || '記一筆'}
+          close={closeBtn}
+          onBack={() => closeAddMod(null)}
+          onDone={closeAddMod}
+        />
       )}
 
       {view === 'decide' && meal && storePage && (

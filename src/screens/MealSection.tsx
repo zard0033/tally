@@ -12,7 +12,7 @@ import { foodLabel } from '@/lib/foodMatch'
 import { adoptMods, itemTotals, needsPick, perServing, skippedNote, type DraftItem, type EstItem, type LibItem, type MealItem } from '@/lib/logMeal'
 import type { MealKey } from '@/lib/meals'
 import { num } from '@/lib/formulas'
-import { aiMarked, groupsFor, hasUnknownMods, isPickBase, modTokens } from '@/lib/portionMods'
+import { aiMarked, hasMods, hasUnknownMods, isPickBase, modTokens } from '@/lib/portionMods'
 
 export type FixStatus = 'idle' | 'busy' | 'error'
 
@@ -54,7 +54,14 @@ interface Props {
   onRetry: (id: string) => void
   /** AI 的列「食品庫有『X』N 卡　改用」。 */
   onAdopt: (id: string, foodId: number) => void
+  /** 食品庫的列「＋ 加選項」、打開的自訂組最後的「＋」、料格的「＋」（段 3b，換頁到加選項）；沒給＝選項表讀不到，不出這幾顆。AI 的列沒有。 */
+  onAddMod?: (id: string, f: Food, mode: AddModKind) => void
+  /** 加完回來：那一列哪一組打開、寫哪一行。 */
+  reopen?: { row: string; key: string; note: string } | null
 }
+
+/** 加選項從哪一顆進來：加一組、在那一組加一個、補一樣料。 */
+export type AddModKind = { kind: 'group' } | { kind: 'option'; groupId: number } | { kind: 'pick' }
 
 /** 等的時候換三次說法。秒數界線是設計決定（實測 p50 約 7 秒），只是讓人知道還在跑。 */
 function waitText(sec: number): string {
@@ -245,7 +252,7 @@ export default function MealSection(p: Props) {
               pickBase={isPickBase(f, num(f.kcal))}
               mods={item.mods}
               // 帶著解不出來的自訂選項（段 3a）：微調那句收起，改份數照那筆紀錄的單份值
-              showMods={!hasUnknownMods(item.mods)}
+              showMods={!hasUnknownMods(item.mods, f)}
               aiMods={null}
               qty={item.qty}
               qtyDraft={item.qtyDraft}
@@ -256,6 +263,10 @@ export default function MealSection(p: Props) {
               onQtySet={(n) => p.onQtySet(item.id, n)}
               onQtyInput={(raw) => p.onQtyInput(item.id, raw)}
               onQtyBlur={(raw) => p.onQtyBlur(item.id, raw)}
+              onAddGroup={p.onAddMod && (() => p.onAddMod?.(item.id, f, { kind: 'group' }))}
+              onAddOption={p.onAddMod && ((groupId) => p.onAddMod?.(item.id, f, { kind: 'option', groupId }))}
+              onAddPick={p.onAddMod && (() => p.onAddMod?.(item.id, f, { kind: 'pick' }))}
+              reopen={p.reopen?.row === item.id ? p.reopen : null}
             />
             {item.skipped && <p className="mods-skipped">{skippedNote(item.skipped)}</p>}
             {foot(item, {
@@ -298,7 +309,8 @@ export default function MealSection(p: Props) {
     const sub = `${manual ? '只記熱量' : `AI 估${range}`} · 蛋白 ${Math.round(t?.protein ?? 0)}g`
     /* 微調（第三段）：有反推基準、AI 說的類型有微調組才出；修正過、反推不出來、類型沒有微調組（臭豆腐）只有份數那顆字 */
     const target = modTargetOf(d)
-    const showMods = !manual && d.base !== null && groupsFor(target).length > 0
+    // 自己加的組也算（AI 說的類型、框裡的店套得上的；段 3b），但 AI 的列不出「＋ 加選項」
+    const showMods = !manual && d.base !== null && hasMods(target)
     const dots = showMods && modTokens(d.mods, target).some((tk) => aiMarked(tk, d.mods, d.aiMods))
     const fixBtn = fixable && (
       <button

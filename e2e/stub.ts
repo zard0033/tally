@@ -60,6 +60,11 @@ export interface StubOptions {
   refreshFailAfterRename?: boolean
   /** 記一筆的近 60 天紀錄（listRecentIntake）回 500。 */
   recentFail?: boolean
+  /** 自己加的選項（mod_groups／mod_options，段 3b）的讀取回 404「表不存在」：表讀不到時 App 照 3a（不出「＋ 加選項」、自訂代碼照留）。
+   *  不設＝讀 fix.modGroups／fix.modOptions（沒有就空），寫入落地、之後重讀讀得到。 */
+  modFail?: boolean
+  /** 料單兩台同時建：第一次讀料單（scope=eq.pick）回空、同一刻另一台建好了一組（id 499），接著這一台的 POST 撞唯一索引 409／23505，重讀拿到那一組。 */
+  pickRace?: boolean
 }
 
 /** ok＝依品名查 categories 回類型（查不到回「其他」）；fail＝502。delayMs 造「補判還在路上」。 */
@@ -79,7 +84,7 @@ export async function seedFetchStub(
   opts: StubOptions = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ fix, today, userId, storageKey, intakeDelayMs, authMode, unparseableSession, dataDown, repeatFail, kcalFail, kcalHold, intakePersist, holdIntake, classify, storesFail, storesAliasFail, renamePersist, refreshFailAfterRename, recentFail }) => {
+    ({ fix, today, userId, storageKey, intakeDelayMs, authMode, unparseableSession, dataDown, repeatFail, kcalFail, kcalHold, intakePersist, holdIntake, classify, storesFail, storesAliasFail, renamePersist, refreshFailAfterRename, recentFail, modFail, pickRace }) => {
       const stored: Record<string, unknown> = {
         access_token: 'stub-token',
         refresh_token: 'stub-refresh',
@@ -249,6 +254,17 @@ export async function seedFetchStub(
           (qs.get('category') !== 'is.null' || f.category == null) &&
           (qs.get('category_manual') !== 'eq.false' || !f.category_manual)
       }
+
+      /* 自己加的選項（段 3b）的假資料表：由 fix.modGroups／modOptions 起頭（沒有就空），寫入落地。
+         id 從 500 起遞增；created_at 每建一列往後 1 秒（同名取新加的要分得出先後）；料單一人一組（部分唯一索引）照擋 23505。 */
+      const mf = fix as { modGroups?: Record<string, unknown>[]; modOptions?: Record<string, unknown>[] }
+      let modGroups = (mf.modGroups ?? []).map((r) => ({ ...r }))
+      let modOptions = (mf.modOptions ?? []).map((r) => ({ ...r }))
+      let nextModId = 500
+      let modClock = Date.parse('2026-12-14T00:00:00Z')
+      const modStamp = () => new Date((modClock += 1000)).toISOString()
+      let raced = false
+      ;(window as unknown as { __modLib: () => unknown }).__modLib = () => ({ groups: modGroups, options: modOptions })
 
       /* meal_skip（這餐沒吃，v2.165）的假資料表：由 fix.mealSkip 起頭（沒有就空），寫入落地。 */
       let skipStore: { eaten_on: string; meal: string }[] = [...(((fix as { mealSkip?: { eaten_on: string; meal: string }[] }).mealSkip) ?? [])]
@@ -422,6 +438,29 @@ export async function seedFetchStub(
             }
             return new Response(null, { status: 204 })
           }
+          /* 自己加的選項（段 3b）：POST 回寫進去的列（.single() 要物件），PATCH 照 id=eq／in 改 */
+          if (table === 'mod_groups' || table === 'mod_options') {
+            const one = (new Headers(opts.headers).get('accept') ?? '').includes('vnd.pgrst.object')
+            const qs = new URL(u).searchParams
+            const idq = qs.get('id') ?? ''
+            const ids = idq.startsWith('in.(') ? idq.slice(4, -1).split(',').map(Number) : idq ? [Number(idq.replace(/^eq\./, ''))] : []
+            if (method === 'POST') {
+              const rows = (Array.isArray(body) ? body : [body]) as Record<string, unknown>[]
+              if (table === 'mod_groups' && rows.some((r) => r.scope === 'pick') && modGroups.some((g) => g.scope === 'pick')) {
+                return json({ code: '23505', message: 'duplicate key value violates unique constraint "mod_groups_one_pick"' }, 409)
+              }
+              const added = rows.map((r) => ({ deleted_at: null, ...(table === 'mod_options' ? { factor: null, kcal: null, protein: null, fat: null, carb: null, verified: false, sort: 0 } : {}), ...r, id: nextModId++, created_at: modStamp() }))
+              if (table === 'mod_groups') modGroups.push(...added)
+              else modOptions.push(...added)
+              return json(one ? added[0] : added, 201)
+            }
+            if (method === 'PATCH') {
+              const patch = (row: Record<string, unknown>) => (ids.includes(row.id as number) ? { ...row, ...(body as Record<string, unknown>) } : row)
+              if (table === 'mod_groups') modGroups = modGroups.map(patch)
+              else modOptions = modOptions.map(patch)
+              return new Response(null, { status: 204 })
+            }
+          }
           if (table === 'rpc/rename_store') renamedOnce = true
           /* 改店（段 3a）：renamePersist 時比照 rename_store——舊寫法的店家列刪掉、寫法與舊列的舊名字帶到新列，食物與紀錄的店家換成新名字 */
           if (table === 'rpc/rename_store' && renamePersist) {
@@ -493,6 +532,18 @@ export async function seedFetchStub(
           // 照 select 回欄位（同 PostgREST）：退回只讀 name,kind 時不帶 aliases
           const withAliases = /select=[^&]*aliases/.test(decodeURIComponent(path))
           return json(((fix as { stores?: { name: string; kind: string; aliases?: string[] }[] }).stores ?? []).map(({ aliases, ...r }) => (withAliases && aliases ? { ...r, aliases } : r)))
+        }
+        if (table === 'mod_groups' || table === 'mod_options') {
+          if (modFail) return json({ code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` }, 404)
+          if (table === 'mod_options') return json(modOptions)
+          const scope = new URL(u).searchParams.get('scope')?.replace(/^eq\./, '')
+          if (pickRace && !raced && scope === 'pick') {
+            // 這一台讀到空的那一刻，另一台建好了料單
+            raced = true
+            modGroups.push({ id: 499, name: '自己加的料', choose: 'stack', base_label: null, scope: 'pick', food_id: null, scope_value: null, deleted_at: null, created_at: modStamp() })
+            return json([])
+          }
+          return json(scope ? modGroups.filter((g) => g.scope === scope) : modGroups)
         }
         if (table === 'meal_skip') {
           const range = new URL(u).searchParams.getAll('eaten_on')
@@ -604,6 +655,8 @@ export async function seedFetchStub(
       renamePersist: opts.renamePersist ?? false,
       refreshFailAfterRename: opts.refreshFailAfterRename ?? false,
       recentFail: opts.recentFail ?? false,
+      modFail: opts.modFail ?? false,
+      pickRace: opts.pickRace ?? false,
     },
   )
 }

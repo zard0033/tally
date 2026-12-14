@@ -173,6 +173,11 @@ describe('AI 回的品名完全對到食品庫（照舊換成那一筆）', () =
     expect(adoptMods(d, EGG)).toEqual([])
     expect(adoptMods({ mods: ['skin:off'] }, food(30, '雞腿堡', 500, '速食'))).toEqual([])
     expect(adoptMods(d, { ...WINTER, category: null })).toEqual([])
+    // 自己加的選項：AI 那一列按的、換到這一筆套不上的丟掉（留著會變成解不出來的代碼，整個微調收起）；套得上的照帶
+    const size = { id: 1, name: '大小', choose: 'one' as const, baseLabel: '中', scope: 'food' as const, scopeValue: null, options: [{ id: 11, label: '大', factor: 1.2, m: null, verified: false }] }
+    const names = new Map([[11, { label: '大', kind: 'one' as const }]])
+    expect(adoptMods({ mods: ['sweet:slight', 'x:11'] }, WINTER)).toEqual(['sweet:slight'])
+    expect(adoptMods({ mods: ['sweet:slight', 'x:11'] }, { ...WINTER, custom: { groups: [size], picks: [], names } })).toEqual(['sweet:slight', 'x:11'])
   })
   it('份數照 AI 回的（「兩杯」）：紀錄的單份快照照食品庫那一筆套條件、份數 2', () => {
     const two = aiLibItem(WTEA, null, null, null, ['sweet:half'], 2)

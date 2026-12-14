@@ -2,11 +2,12 @@
    列下面一行主色字寫「現在的狀態」（沒調過也寫：大杯・無糖／正常飯量），點了在下面展開控件；
    展開後最下面一行算式。今日頁就地編輯用這一份；記一筆「這一餐」的列 2026-11-30 起改用 ModTokens（一句話）。
    挑料（v2.191）：料格與調味是 PickGrid，跟記一筆的 ModTokens 同一份；改了照食品庫現在的底重算（舊滷味從 0 挑起）。
+   自己加的組（段 3b）接在內建的後面，一律膠囊；這裡不出「＋」（加選項只在記一筆當場加、與食品庫的卡上）。
    狀態（按了哪些、開著沒）留在呼叫端；這裡只畫、只回報。 */
 import { useId } from 'react'
 import PickGrid from '@/components/PickGrid'
 import SegmentedControl from '@/components/SegmentedControl'
-import { calcLineOf, groupsFor, isPickBase, optionsOf, summaryOf, toggleMod, type Macros, type ModTarget } from '@/lib/portionMods'
+import { addBlocked, calcLineOf, customCode, groupsFor, isPickBase, oneGroupCells, optionsOf, pickInCustom, summaryOf, toggleMod, type Macros, type ModTarget } from '@/lib/portionMods'
 
 interface PortionModsProps {
   target: ModTarget
@@ -39,7 +40,9 @@ const short = (group: string, label: string) => (group === 'sweet' ? label.repla
 export default function PortionMods({ target, base, mods, open, onToggleOpen, onChange, fromLast, disabled, note, hideCalc, keepOnePick }: PortionModsProps) {
   const panelId = useId()
   const groups = groupsFor(target)
-  if (!groups.length) return null
+  /** 自己加的組（段 3b）：一律用膠囊（選項數不定，分段鈕放不下 12 格）；選一個的第一格是現在的樣子 */
+  const own = target.custom?.groups ?? []
+  if (!groups.length && !own.length) return null
   const summary = summaryOf(mods, target)
   const calc = hideCalc ? null : calcLineOf(base, mods, target)
   return (
@@ -84,7 +87,7 @@ export default function PortionMods({ target, base, mods, open, onToggleOpen, on
                         className="pmods-chip"
                         type="button"
                         aria-pressed={mods.includes(o.code)}
-                        disabled={disabled}
+                        disabled={disabled || addBlocked(mods, o.code, target)}
                         onClick={() => onChange(toggleMod(mods, o.code, target))}
                       >
                         {o.label}
@@ -95,7 +98,7 @@ export default function PortionMods({ target, base, mods, open, onToggleOpen, on
               )
             }
             const picked = opts.find((o) => mods.includes(o.code))?.code ?? NONE
-            const items = [{ key: NONE, label: SINGLE_DEFAULT[g] }, ...opts.map((o) => ({ key: o.code, label: short(g, o.label) }))]
+            const items = [{ key: NONE, label: SINGLE_DEFAULT[g] }, ...opts.map((o) => ({ key: o.code, label: short(g, o.label), disabled: addBlocked(mods, o.code, target) }))]
             return (
               <div key={g} className="pmods-grp">
                 <p className="pmods-lbl" aria-hidden="true">{GROUP_LABEL[g]}</p>
@@ -111,6 +114,41 @@ export default function PortionMods({ target, base, mods, open, onToggleOpen, on
               </div>
             )
           })}
+          {own.map((g) => (
+            <div key={`x${g.id}`} className="pmods-grp">
+              <p className="pmods-lbl" aria-hidden="true">{g.name}</p>
+              <div className="pmods-chips" role="group" aria-label={`${g.name}，${target.name}`}>
+                {g.choose === 'one'
+                  ? oneGroupCells(g).map((c) => {
+                      const on = c.code === null ? !g.options.some((o) => mods.includes(customCode(o.id))) : mods.includes(c.code)
+                      return (
+                        <button
+                          key={c.code ?? 'none'}
+                          className="pmods-chip"
+                          type="button"
+                          aria-pressed={on}
+                          disabled={disabled || addBlocked(mods, c.code, target)}
+                          onClick={() => !on && onChange(pickInCustom(mods, g.id, c.code, target))}
+                        >
+                          {c.label}
+                        </button>
+                      )
+                    })
+                  : g.options.map((o) => (
+                      <button
+                        key={o.id}
+                        className="pmods-chip"
+                        type="button"
+                        aria-pressed={mods.includes(customCode(o.id))}
+                        disabled={disabled || addBlocked(mods, customCode(o.id), target)}
+                        onClick={() => onChange(toggleMod(mods, customCode(o.id), target))}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+              </div>
+            </div>
+          ))}
           {note && <p className="pmods-calc">{note}</p>}
           {calc && <p className="pmods-calc">{calc}</p>}
         </div>

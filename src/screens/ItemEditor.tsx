@@ -161,7 +161,7 @@ export default function ItemEditor({
       await onDetail({ [key]: rounded })
       setDetail((d) => ({ ...d, [key]: String(rounded) }))
       // 沒有料時手改的數字：之後挑了料又全拿掉要回到手改的這個
-      if (!picksOf(localMods).length) setUnpickedMacros((u) => (u ? { ...u, [key]: rounded } : u))
+      if (!picksOf(localMods, modBase?.target).length) setUnpickedMacros((u) => (u ? { ...u, [key]: rounded } : u))
       setSaid(`${DETAIL_LABEL[key]} 已改為 ${rounded}`)
     } catch {
       setDetail((d) => ({ ...d, [key]: String(prev) }))
@@ -191,13 +191,13 @@ export default function ItemEditor({
   /** 沒有料時這一筆的數字（沒挑料的舊滷味 384、或手改過的）：挑料的底挑了料又全拿掉時回到它（照重算會寫成 0 卡）。
    *  點開時就有料的是 null：沒有「沒料時的數字」可回，最後一份料拿不掉（PickGrid keepOne），不要了就刪掉這筆（review）。 */
   const [unpickedMacros, setUnpickedMacros] = useState<Macros | null>(() =>
-    picksOf(row.mods).length ? null : { kcal: num(row.kcal), protein: num(row.protein), fat: num(row.fat), carb: num(row.carb) },
+    picksOf(row.mods, modBase?.target).length ? null : { kcal: num(row.kcal), protein: num(row.protein), fat: num(row.fat), carb: num(row.carb) },
   )
   async function commitMods(next: string[]) {
     if (!modBase || modsBusy) return
     const prev = localMods
     const m = normalizeMods(next, modBase.target)
-    const unpicked = isPickBase(modBase.target, modBase.base.kcal) && picksOf(m).length === 0
+    const unpicked = isPickBase(modBase.target, modBase.base.kcal) && picksOf(m, modBase.target).length === 0
     if (unpicked && !unpickedMacros) return
     const v = unpicked && unpickedMacros ? unpickedMacros : applyMods(modBase.base, m, modBase.target).result
     setLocalMods(m)
@@ -263,7 +263,7 @@ export default function ItemEditor({
         </button>
       </div>
       {/* 帶著解不出來的自訂選項（段 3a）：微調收起——用食品庫現值重算會把那個選項的數字丟掉；改份數照這筆自己的單份值 */}
-      {modBase && !hasUnknownMods(row.mods) && (
+      {modBase && !hasUnknownMods(row.mods, modBase.target) && (
         <PortionMods
           target={modBase.target}
           base={modBase.base}

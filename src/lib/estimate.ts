@@ -7,7 +7,7 @@ import { MACRO_MAX } from './foodForm'
 import { exactMatch, nearMatch, normalizeKey, type MatchFood } from './foodMatch'
 import { vendorAliases, type VendorAlias } from './listRows'
 import { mealLabel, type MealKey } from './meals'
-import { applyMods, invertMods, invertModsClamped, MOD_CODES, normalizeMods, summaryOf, type Macros, type ModTarget } from './portionMods'
+import { applyMods, invertMods, invertModsClamped, MOD_CODES, normalizeMods, summaryOf, type CustomCtx, type Macros, type ModTarget } from './portionMods'
 
 /** read-label 估算模式回來的一樣（形狀同 handler.ts 的 parseEstimate）。 */
 export interface EstimateItem {
@@ -91,6 +91,8 @@ export interface EstimateDraft {
   /** AI 給的那一份熱量（基準夾過 0 的是畫面上顯示的那個；修正後是修正回來的）。手動的列是 null。
    *  拿來判斷這一列還是不是 AI 給的樣子（asAiGave）：改過熱量或條件，範圍就不再對得上。 */
   aiKcal: number | null
+  /** 這一列按得到的自己加的選項（段 3b，看 AI 說的類型與框裡的店；記一筆接上，customMods.customCtxOf）。沒有＝只有內建的。 */
+  custom?: CustomCtx | null
 }
 
 export interface LibLink {
@@ -122,7 +124,7 @@ export const asAiGave = (d: Pick<EstimateDraft, 'aiKcal' | 'kcal' | 'mods' | 'ai
   d.aiKcal !== null && d.kcal === d.aiKcal && d.mods.join() === d.aiMods.join()
 
 /** 判斷微調組用的那一樣：品名（使用者沒改就是 AI 給的）＋AI 說的類型。 */
-export const modTargetOf = (d: Pick<EstimateDraft, 'name' | 'aiName' | 'category'>): ModTarget => ({ name: d.name.trim() || d.aiName, category: d.category })
+export const modTargetOf = (d: Pick<EstimateDraft, 'name' | 'aiName' | 'category' | 'custom'>): ModTarget => ({ name: d.name.trim() || d.aiName, category: d.category, custom: d.custom ?? null })
 
 /** AI 回來的品項 → 草稿列。品名讀不到時留空，顯示與寫入用餐別頂替，不讓一列沒有名字。
  *  sentence＝估這批用的那句話，修正時要一起送回去（v2.151）。 */

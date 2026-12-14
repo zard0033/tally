@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 70 pages | Last updated: 2026-12-11T09:22:34.237Z
+> 71 pages | Last updated: 2026-12-14T03:04:37.719Z
 
 ## debugging
 
@@ -19,6 +19,7 @@
 - [lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）](lesson-b2-sort-and-mutation-b2-mutation-2026-10-17.md) — # lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）
 - [lesson-background-learning 背景推斷寫入要等輸入讀齊（2026-12-09）](lesson-background-learning-2026-12-09.md) — # lesson-background-learning 背景推斷寫入要等輸入讀齊（2026-12-09）
 - [lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）](lesson-baseline-weekly-weighin-2026-12-07.md) — # lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）
+- [lesson-capped-list-truncation 有上限的清單靠正規化截斷，就等於悄悄刪使用者的選擇（2026-12-14）](lesson-capped-list-truncation-2026-12-14.md) — # lesson-capped-list-truncation 有上限的清單靠正規化截斷，就等於悄悄刪使用者的選擇（2026-12-14）
 - [lesson-cardio-merge 有氧併入動作的四條通則（2026-10-22）](lesson-cardio-merge-2026-10-22.md) — # lesson-cardio-merge 有氧併入動作的四條通則（2026-10-22）
 - [lesson-category-rename 改類型清單的三條通則（2026-12-09）](lesson-category-rename-2026-12-09.md) — # lesson-category-rename 改類型清單的三條通則（2026-12-09）
 - [lesson-chart-touch 趨勢圖觸控讀數的四條通則（2026-11-21）](lesson-chart-touch-2026-11-21.md) — # lesson-chart-touch 趨勢圖觸控讀數的四條通則（2026-11-21）

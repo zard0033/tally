@@ -22,6 +22,8 @@ import { fillMods } from './logMeal'
 import { parseEstimateResponse, type EstimateItem } from './estimate'
 import type { MainMeal } from './weekBudget'
 import type { StoreRow } from './storeKind'
+import type { ModGroupRow, ModLib, ModOptionRow, NewModGroup, NewModOption } from './customMods'
+import type { CustomCtx } from './portionMods'
 
 /* 明確傳 storageKey：離線開機要自己讀本機 session（session.ts），讀的 key 必須與 supabase-js
    寫的是同一個。值等於它的預設，所以既有登入不受影響。 */
@@ -214,7 +216,8 @@ export interface IntakeRow {
   food_id: number | null
   /** 紀錄自己的類型：food_id 空的才有（估一筆寫的、刪食物時 trigger 抄的）；有食物的照 foods.category（rowCategory）。 */
   category: string | null
-  foods: { name: string; vendor: string | null; category: string | null } | null
+  /** custom＝那一樣按得到的自己加的選項（App 用 customMods 接上；讀進來時沒有）：後綴寫得出自訂選項的名字。 */
+  foods: { name: string; vendor: string | null; category: string | null; custom?: CustomCtx | null } | null
 }
 
 /** 讀進來的 intake 列補 mods、vendor、category：e2e fixture 沒有這幾欄當沒調、沒記店家、沒有類型（同 DB 預設）。 */
@@ -528,6 +531,124 @@ export async function addStore(name: string, kind: string): Promise<void> {
     .upsert({ name, kind }, { onConflict: 'user_id,name', ignoreDuplicates: true })
     .abortSignal(dbSignal())
   if (error) throw new Error(error.message)
+}
+
+/* ═══════════ mod_groups／mod_options（自己加的選項，spec「食品庫地基重做 段 3」3b） ═══════════ */
+
+const MOD_GROUP_COLS = 'id,name,choose,base_label,scope,food_id,scope_value,deleted_at,created_at'
+const MOD_OPTION_COLS = 'id,group_id,label,factor,kcal,protein,fat,carb,verified,sort,deleted_at,created_at'
+
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number.isFinite(Number(v)) ? Number(v) : null)
+const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+
+/** 讀進來的一列組：形狀不對（id、名字、怎麼選、範圍不認得）的略過。 */
+function parseModGroup(r: Record<string, unknown>): ModGroupRow | null {
+  const id = numOrNull(r.id)
+  const choose = r.choose
+  const scope = r.scope
+  if (id === null || typeof r.name !== 'string' || typeof r.created_at !== 'string') return null
+  if (choose !== 'one' && choose !== 'many' && choose !== 'stack') return null
+  if (scope !== 'food' && scope !== 'store_kind' && scope !== 'category' && scope !== 'pick') return null
+  return { id, name: r.name, choose, base_label: strOrNull(r.base_label), scope, food_id: numOrNull(r.food_id), scope_value: strOrNull(r.scope_value), deleted_at: strOrNull(r.deleted_at), created_at: r.created_at }
+}
+/** 讀進來的一列選項：倍數與卡數要剛好有一個（表的 check），不是的略過。 */
+function parseModOption(r: Record<string, unknown>): ModOptionRow | null {
+  const id = numOrNull(r.id)
+  const group_id = numOrNull(r.group_id)
+  const factor = numOrNull(r.factor)
+  const kcal = numOrNull(r.kcal)
+  if (id === null || group_id === null || typeof r.label !== 'string' || typeof r.created_at !== 'string') return null
+  if ((factor === null) === (kcal === null)) return null
+  return {
+    id, group_id, label: r.label, factor, kcal,
+    protein: numOrNull(r.protein), fat: numOrNull(r.fat), carb: numOrNull(r.carb),
+    verified: r.verified === true, sort: numOrNull(r.sort) ?? 0, deleted_at: strOrNull(r.deleted_at), created_at: r.created_at,
+  }
+}
+
+/** 兩張表全讀（含已刪：舊代碼要解得出名字）。讀不到（表還沒建、斷線）照常拋，呼叫端當作沒有：自訂代碼照留不算（同 3a）。 */
+export async function listModLib(): Promise<ModLib> {
+  const [g, o] = await Promise.all([
+    supabase.from('mod_groups').select(MOD_GROUP_COLS).abortSignal(dbSignal()),
+    supabase.from('mod_options').select(MOD_OPTION_COLS).abortSignal(dbSignal()),
+  ])
+  const groups = unwrap<Record<string, unknown>[]>(g).flatMap((r) => parseModGroup(r) ?? [])
+  const options = unwrap<Record<string, unknown>[]>(o).flatMap((r) => parseModOption(r) ?? [])
+  return { groups, options }
+}
+
+/** 加選項（不是建組）：照 group_id 一次插好幾個，回寫進去的列。 */
+export async function addModOptions(groupId: number, options: readonly NewModOption[]): Promise<ModOptionRow[]> {
+  const rows = unwrap<Record<string, unknown>[]>(
+    await supabase.from('mod_options').insert(options.map((o) => ({ ...o, group_id: groupId }))).select(MOD_OPTION_COLS).abortSignal(dbSignal()),
+  )
+  return rows.flatMap((r) => parseModOption(r) ?? [])
+}
+
+/** 加一組＋它的選項。選項寫不進去時把剛建的組標刪除再拋（不留一個空組；空組本來也不出，只是不留垃圾）。 */
+export async function addModGroup(group: NewModGroup, options: readonly NewModOption[]): Promise<{ group: ModGroupRow; options: ModOptionRow[] }> {
+  const raw = unwrap<Record<string, unknown>>(await supabase.from('mod_groups').insert(group).select(MOD_GROUP_COLS).abortSignal(dbSignal()).single())
+  const g = parseModGroup(raw)
+  if (!g) throw new Error('建好的組讀回來的格式不對')
+  try {
+    return { group: g, options: await addModOptions(g.id, options) }
+  } catch (e) {
+    // 收回建了一半的組；收回也失敗就留一個沒有選項的組（沒有選項的組不出，不影響畫面），記下來、照拋原本的錯
+    const { error } = await supabase.from('mod_groups').update({ deleted_at: new Date().toISOString() }).eq('id', g.id).abortSignal(dbSignal())
+    if (error) console.warn(`[選項] 選項沒存進去，收回組 ${g.id} 也失敗，留下一個空組`, error)
+    throw e
+  }
+}
+
+/** 料單那一組（每人一組，部分唯一索引擋第二組）：沒有就建；兩台同時建撞到唯一索引（23505）就重讀用那一組。 */
+export async function ensurePickGroup(): Promise<ModGroupRow> {
+  const read = async () => {
+    const rows = unwrap<Record<string, unknown>[]>(await supabase.from('mod_groups').select(MOD_GROUP_COLS).eq('scope', 'pick').limit(1).abortSignal(dbSignal()))
+    return rows.length ? parseModGroup(rows[0]) : null
+  }
+  const have = await read()
+  if (have) return have
+  const { data, error } = await supabase
+    .from('mod_groups')
+    .insert({ name: '自己加的料', choose: 'stack', base_label: null, scope: 'pick', food_id: null, scope_value: null })
+    .select(MOD_GROUP_COLS)
+    .abortSignal(dbSignal())
+    .single()
+  if (error) {
+    if ((error as { code?: string }).code !== '23505') throw new Error(error.message)
+    const again = await read()
+    if (!again) throw new Error(error.message)
+    return again
+  }
+  const g = parseModGroup(data as Record<string, unknown>)
+  if (!g) throw new Error('建好的料單讀回來的格式不對')
+  return g
+}
+
+/** 改一組的名字、第一格的名字。 */
+export async function updateModGroup(id: number, patch: { name?: string; base_label?: string | null }): Promise<void> {
+  const { error } = await supabase.from('mod_groups').update(patch).eq('id', id).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+}
+
+/** 改一個選項（名字、倍數或卡數、三大、來源）。之前記的紀錄不動（存的是快照）。 */
+export async function updateModOption(id: number, patch: Partial<Omit<NewModOption, 'sort'>>): Promise<void> {
+  const { error } = await supabase.from('mod_options').update(patch).eq('id', id).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+}
+
+/** 刪一組／一個選項：只標刪除（舊代碼永遠解得出名字，紀錄照樣寫「（大）」）。 */
+export async function deleteModGroup(id: number): Promise<string> {
+  const at = new Date().toISOString()
+  const { error } = await supabase.from('mod_groups').update({ deleted_at: at }).eq('id', id).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+  return at
+}
+export async function deleteModOptions(ids: readonly number[]): Promise<string> {
+  const at = new Date().toISOString()
+  const { error } = await supabase.from('mod_options').update({ deleted_at: at }).in('id', [...ids]).abortSignal(dbSignal())
+  if (error) throw new Error(error.message)
+  return at
 }
 
 /* ═══════════ weight ═══════════ */

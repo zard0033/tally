@@ -10,7 +10,7 @@ import { bestNeed, helpCandidates, mealCombos, otherMealAnchors, rankBest, type 
 import type { LogRecord } from './logFind'
 import { perServing, type MealFood } from './logMeal'
 import { MEALS, type MealKey } from './meals'
-import { suffixOf } from './portionMods'
+import { suffixOf, type CustomCtx } from './portionMods'
 import { rowVendor } from './mealVendor'
 
 /** 回看天數，含第 28 天（D-28 是同一個星期幾）。 */
@@ -35,7 +35,8 @@ export interface RepeatSourceRow {
   created_at?: string
   /** 紀錄自己的類型（food_id 空的才有）；舊 fixture 沒有這欄當沒有。 */
   category?: string | null
-  foods: { name: string; vendor: string | null; category: string | null } | null
+  /** custom 同 IntakeRow.foods。 */
+  foods: { name: string; vendor: string | null; category: string | null; custom?: CustomCtx | null } | null
 }
 
 export interface RepeatItem {
@@ -118,7 +119,7 @@ function combosOf(rows: RepeatSourceRow[], viewDate: string, meal: MealKey): Day
         fat: num(r.fat),
         carb: num(r.carb),
         name: r.name,
-        label: (r.name ?? r.foods.name) + suffixOf(r.mods ?? [], { name: r.foods.name, category: r.foods.category }),
+        label: (r.name ?? r.foods.name) + suffixOf(r.mods ?? [], r.foods),
         mods: r.mods ?? [],
         vendor: rowVendor(r),
         intakeVendor: r.vendor?.trim() || null,

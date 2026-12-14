@@ -45,7 +45,7 @@ export default function Settings(props: SettingsProps) {
   const {
     profile, targets, latestWeight, foods, estimate,
     onSaveProfile, onSaveLost, onSaveWeight, onCreateFood, onUpdateFood, onDeleteFood, onSetFoodCategory, onStoresChanged, onSignOut,
-    onSubViewChange,
+    onSubViewChange, modLib, modEdits,
   } = props
 
   const [view, setView] = useState<View>('list')
@@ -216,6 +216,8 @@ export default function Settings(props: SettingsProps) {
         onDeleteFood={onDeleteFood}
         onSetCategory={onSetFoodCategory}
         onStoresChanged={onStoresChanged}
+        modLib={modLib}
+        modEdits={modEdits}
         onBack={() => setView('list')}
       />
     )

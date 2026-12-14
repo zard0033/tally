@@ -1,10 +1,11 @@
 /* 挑料的料格（spec「挑料：滷味、鹽水雞、麻辣燙」，樣張 `_design-sample/pick-qty.html` 下半段，使用者 2026-12-11 認可操作）：
    料單照五組分段、每組一行小標，兩欄；點一下加一份、再點再加，已加的右邊「−」拿掉一份；下面一排調味（少油／一般）。
    記一筆（ModTokens 的「料」那一排：頂端卡、已加的列）與今日頁就地編輯（PortionMods）共用這一份。狀態在呼叫端；這裡只畫、只回報。
-   調味那一排只在空的底（0 卡，pickBase）挑了料才出：底不是 0 的（鹽水雞套餐）本來的數字已含調味，不給它多 45 卡。 */
+   調味那一排只在空的底（0 卡，pickBase）挑了料才出：底不是 0 的（鹽水雞套餐）本來的數字已含調味，不給它多 45 卡。
+   自己補的料（段 3b）：最後一段「自己加的」，跟其他料一樣點好幾份；給了 onAdd（記一筆）那段最後一格是虛線「＋」，補一樣進共用的料單。 */
 import { useRef } from 'react'
 import SegmentedControl from '@/components/SegmentedControl'
-import { addPick, dropPick, optionsOf, pickCount, pickInGroup, pickLimit, picksOf, MAX_MODS, PICK_GROUPS, PICK_MAX_QTY, PICKS, type ModTarget } from '@/lib/portionMods'
+import { addPick, dropPick, optionsOf, pickCount, pickInGroup, pickItemsOf, pickLimit, picksOf, MAX_MODS, OWN_PICK_GROUP, PICK_GROUPS, PICK_MAX_QTY, type ModTarget } from '@/lib/portionMods'
 
 interface PickGridProps {
   target: ModTarget
@@ -15,11 +16,16 @@ interface PickGridProps {
   keepOne?: boolean
   disabled: boolean
   onMods: (mods: string[]) => void
+  /** 「自己加的」那段最後一格「＋」：補一樣料（記一筆換頁）。沒給就沒有那一格。 */
+  onAdd?: () => void
 }
 
-export default function PickGrid({ target, mods, pickBase, keepOne = false, disabled, onMods }: PickGridProps) {
+export default function PickGrid({ target, mods, pickBase, keepOne = false, disabled, onMods, onAdd }: PickGridProps) {
   const addRefs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const picked = picksOf(mods)
+  const items = pickItemsOf(target)
+  const hasOwn = items.some((it) => it.group === OWN_PICK_GROUP)
+  const groups = [...PICK_GROUPS, ...(hasOwn || onAdd ? [OWN_PICK_GROUP] : [])]
+  const picked = picksOf(mods, target)
   // 已經挑得比上限多（12 樣料、沒有調味的舊紀錄）：寫實際挑了幾樣，不寫「最多 11 樣」
   const limit = Math.max(pickLimit(mods, target, pickBase), picked.length)
   const full = picked.length >= limit
@@ -37,12 +43,12 @@ export default function PickGrid({ target, mods, pickBase, keepOne = false, disa
           一次最多挑 {limit} 樣
         </p>
       )}
-      {PICK_GROUPS.map((g) => (
+      {groups.map((g) => (
         <div key={g} className="pk-grp" role="group" aria-label={g}>
           <p className="pk-lb" aria-hidden="true">{g}</p>
           <div className="pk-grid">
-            {PICKS.filter((it) => it.group === g).map((it) => {
-              const n = pickCount(mods, it.id)
+            {items.filter((it) => it.group === g).map((it) => {
+              const n = pickCount(mods, it.id, target)
               return (
                 <div key={it.id} className={n ? 'pk-item is-on' : 'pk-item'} data-pick={it.id}>
                   <button
@@ -75,6 +81,11 @@ export default function PickGrid({ target, mods, pickBase, keepOne = false, disa
                 </div>
               )
             })}
+            {g === OWN_PICK_GROUP && onAdd && (
+              <button className="pk-new" type="button" aria-label="補一樣料" disabled={disabled || full} onClick={onAdd}>
+                ＋
+              </button>
+            )}
           </div>
         </div>
       ))}

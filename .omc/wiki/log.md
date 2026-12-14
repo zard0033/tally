@@ -288,3 +288,11 @@
 - **Pages:** lesson-stub-no-persist-stub-2026-12-11.md
 - **Summary:** Created new page "lesson-stub-no-persist 寫入後的畫面測不到：stub 不落地的盲區（2026-12-11）"
 
+## [2026-12-14T01:31:35.602Z] query
+- **Pages:** e2e-reference.md, lesson-rpe-and-ddl-rpe-ddl-2026-10-21.md, lesson-ai-accuracy-tests-ai-2026-11-22.md, lesson-help-pick-2026-11-30.md, status-facts-edge-function.md
+- **Summary:** Query "DDL 試跑 authenticated rollback" → 5 results (of 44 total)
+
+## [2026-12-14T03:04:37.558Z] ingest
+- **Pages:** lesson-capped-list-truncation-2026-12-14.md
+- **Summary:** Created new page "lesson-capped-list-truncation 有上限的清單靠正規化截斷，就等於悄悄刪使用者的選擇（2026-12-14）"
+

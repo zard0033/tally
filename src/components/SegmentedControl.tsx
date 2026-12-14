@@ -9,6 +9,8 @@ import { SPRING_CARD } from '@/lib/durations'
 export interface SegItem<K extends string> {
   key: K
   label: string
+  /** 單一格停用（份量微調：12 個代碼滿了，選了會多佔一個的那幾格）。 */
+  disabled?: boolean
 }
 
 interface SegmentedControlProps<K extends string> {
@@ -29,7 +31,7 @@ export default function SegmentedControl<K extends string>({ label, items, value
   return (
     <div className={className ? `seg ${className}` : 'seg'} role="group" aria-label={label}>
       {items.map((it) => (
-        <button key={it.key} type="button" aria-pressed={it.key === value} disabled={disabled} onClick={() => onPick(it.key)}>
+        <button key={it.key} type="button" aria-pressed={it.key === value} disabled={disabled || it.disabled} onClick={() => onPick(it.key)}>
           {it.key === value && (
             <motion.span className="seg-thumb" layoutId={thumbId} layoutDependency={value} transition={reduced ? { duration: 0.01 } : SPRING_CARD} aria-hidden="true" />
           )}

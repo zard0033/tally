@@ -52,7 +52,7 @@ test('記一筆：0 卡的滷味選上卡、料格直接打開、焦點留在框
   await expect(card(page).locator('.pk')).toBeVisible()
   await expect(box(page)).toBeFocused()
   // 調味那一排挑了料才出（沒挑料調味不算）
-  await expect(card(page).locator('.pk-lb')).toHaveText(['豆製品', '肉與內臟', '蛋', '蔬菜菇類', '主食'])
+  await expect(card(page).locator('.pk-lb')).toHaveText(['豆製品', '肉與內臟', '蛋', '蔬菜菇類', '主食', '自己加的'])
   await expect(card(page).locator('.pk-item')).toHaveCount(21)
   await expect(card(page).locator('.pc-kc b')).toHaveText('0')
   await expect(sheet(page).locator('.pick-hint')).toHaveText('還沒挑料')

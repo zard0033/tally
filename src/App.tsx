@@ -16,9 +16,17 @@ import {
   getLatestWeight,
   getProfile,
   getSession,
+  addModGroup,
+  addModOptions,
+  deleteModGroup,
+  deleteModOptions,
+  ensurePickGroup,
   listFoods,
   listIntake,
+  listModLib,
   listStores,
+  updateModGroup,
+  updateModOption,
   onAuthStateChange,
   signOut as apiSignOut,
   updateIntakeDetail as apiUpdateIntakeDetail,
@@ -43,7 +51,8 @@ import { bestDinner, dinnerByBest, repeatToIntake, suggestMeals, type RepeatByMe
 import { decideDefaultMeal, defaultMeal, mealLabel, MEALS, preMeal, type MealKey } from '@/lib/meals'
 import { mealMacroRatio } from '@/lib/estimate'
 import { needsPick } from '@/lib/logMeal'
-import { canonFood, canonRecords, storeCanon, type StoreRow } from '@/lib/storeKind'
+import { canonFood, canonRecords, canonStoreRows, storeCanon, storeKindOf, type StoreRow } from '@/lib/storeKind'
+import { customCtxOf, namesCtxOf, type KindOf, type ModEdits, type ModFood, type ModLib } from '@/lib/customMods'
 import { parseStoredSession } from '@/lib/session'
 import Gate from '@/components/Gate'
 import Login from '@/screens/Login'
@@ -292,6 +301,76 @@ export default function App() {
       console.warn('[店家] 讀不到 stores，店名照原樣顯示', e)
     }
   }, [])
+  /* 自己加的選項（段 3b）：跟店家一起讀。讀不到（表還沒建、斷線）是 null——自訂代碼照 3a 留著不算、不出「＋ 加選項」，其餘照常 */
+  const [modLib, setModLib] = useState<ModLib | null>(null)
+  const modLibRef = useRef<ModLib | null>(null)
+  useEffect(() => {
+    modLibRef.current = modLib
+  })
+  /** 本地改過幾次：讀的途中本地寫進去了（加、改、刪），那份是改之前讀的，丟掉，不蓋掉剛合併的（review） */
+  const modGenRef = useRef(0)
+  const refreshModLib = useCallback(async () => {
+    const gen = modGenRef.current
+    try {
+      const lib = await listModLib()
+      if (gen === modGenRef.current) setModLib(lib)
+    } catch (e) {
+      console.warn('[選項] 讀不到 mod_groups／mod_options，自己加的選項先不算', e)
+    }
+  }, [])
+  /* 加選項、補料、改、刪：寫進去成功才改本地那份；改一組是好幾步，中途失敗就重讀一次（不留一半的本地狀態）再拋給畫面 */
+  const modEdits = useMemo<ModEdits>(() => {
+    const edit = (fn: (l: ModLib | null) => ModLib | null) => {
+      modGenRef.current++
+      setModLib(fn)
+    }
+    const merge = (groups: ModLib['groups'], options: ModLib['options']) =>
+      edit((l) => l && {
+        groups: [...l.groups.filter((g) => !groups.some((x) => x.id === g.id)), ...groups],
+        options: [...l.options.filter((o) => !options.some((x) => x.id === o.id)), ...options],
+      })
+    return {
+      async addGroup(g, opts) {
+        const r = await addModGroup(g, opts)
+        merge([r.group], r.options)
+        return r.group
+      },
+      async addOptions(groupId, opts) {
+        merge([], await addModOptions(groupId, opts))
+      },
+      async addPick(o) {
+        const g = await ensurePickGroup()
+        const sort = (modLibRef.current?.options ?? []).filter((x) => x.group_id === g.id).length
+        merge([g], await addModOptions(g.id, [{ ...o, sort }]))
+      },
+      async saveGroup(id, s) {
+        try {
+          if (s.patch.name !== undefined || s.patch.base_label !== undefined) await updateModGroup(id, s.patch)
+          for (const c of s.changed) await updateModOption(c.id, c.patch)
+          const added = s.added.length ? await addModOptions(id, s.added) : []
+          const at = s.removed.length ? await deleteModOptions(s.removed) : null
+          edit((l) => l && {
+            groups: l.groups.map((g) => (g.id === id ? { ...g, ...s.patch } : g)),
+            options: [
+              ...l.options.map((o) => {
+                const c = s.changed.find((x) => x.id === o.id)
+                const p = c ? { ...o, ...c.patch } : o
+                return at && s.removed.includes(o.id) ? { ...p, deleted_at: at } : p
+              }),
+              ...added,
+            ],
+          })
+        } catch (e) {
+          void refreshModLib()
+          throw e
+        }
+      },
+      async deleteGroup(id) {
+        const at = await deleteModGroup(id)
+        edit((l) => l && { ...l, groups: l.groups.map((g) => (g.id === id ? { ...g, deleted_at: at } : g)) })
+      },
+    }
+  }, [refreshModLib])
   /* profile／最新體重／當日 intake／食品庫並行撈。
    * 食品庫在這裡一起撈，讓 LogSheet 拿到現成的 foods prop，不必自己管一份載入狀態，
    * 代價是開機多打一支 API，量體（23 筆）小到可以忽略。 */
@@ -341,6 +420,7 @@ export default function App() {
       setFoods(f)
       setNotice(null)
       void refreshStores()
+      void refreshModLib()
       cacheRef.current.set(date, r) // 也覆寫快取——這條路徑也會被 handleSaveWeight 呼叫
       // （存體重後重算目標），r 是這一天的最新狀態，讓快取跟著更新
       prefetchAdjacent(date)
@@ -362,7 +442,7 @@ export default function App() {
     }
     // 日期走顯式參數（跟 loadDay 對稱）——closure 抓 currentDate 曾造成
     // 「歷史日存設定後畫面日期與資料錯位」，precommit review 抓到的，別改回去
-  }, [showNotice, prefetchAdjacent, setFoods, listIntakeFresh, refreshStores])
+  }, [showNotice, prefetchAdjacent, setFoods, listIntakeFresh, refreshStores, refreshModLib])
 
   /* 開機 effect 要呼叫最新的 load，但不能把 load 放進它的依賴——那個 effect 一重跑就會重讀
      localStorage、重呼叫 getSession、重註冊計時器。用 ref 取，effect 只依賴引用穩定的 setter。 */
@@ -488,13 +568,28 @@ export default function App() {
   /* 店家換成正式店名（段 3a）：舊版裝置寫的舊名字「7-11」照樣顯示成、算成 7-ELEVEN——今日頁、晚餐建議與它記下去的店家都是。
      沒有舊名字時原樣（不換物件）。 */
   const storeCanonOrNull = useMemo(() => (storeRows.some((s) => s.aliases?.length) ? storeCanon(storeRows) : null), [storeRows])
+  /* 自己加的選項（段 3b）接到每一樣（customMods）：今日頁的微調、後綴、建議的名字看得到同一組。「這種店的東西」看正式店名的店類 */
+  const modKindOf = useMemo<KindOf>(() => {
+    const rows = canonStoreRows(storeRows)
+    return (v: string) => storeKindOf(v, rows)
+  }, [storeRows])
+  const customOf = useCallback(
+    (f: ModFood) => customCtxOf(storeCanonOrNull && f.vendor ? { ...f, vendor: storeCanonOrNull(f.vendor) } : f, modLib, modKindOf),
+    [modLib, modKindOf, storeCanonOrNull],
+  )
+  /** 紀錄帶出來的食物接上它的自訂選項（選項表讀不到時原樣：自訂代碼照 3a 留著不寫） */
+  const withRowMods = useCallback(
+    <R extends { food_id: number | null; foods: IntakeRow['foods'] }>(rs: R[]): R[] =>
+      modLib ? rs.map((r) => (r.foods && r.food_id !== null ? { ...r, foods: { ...r.foods, custom: customOf({ id: r.food_id, ...r.foods }) } } : r)) : rs,
+    [modLib, customOf],
+  )
   const shownRows = useMemo(
-    () => (rowsWithCategories && storeCanonOrNull ? canonRecords(rowsWithCategories, storeCanonOrNull) : rowsWithCategories),
-    [rowsWithCategories, storeCanonOrNull],
+    () => rowsWithCategories && withRowMods(storeCanonOrNull ? canonRecords(rowsWithCategories, storeCanonOrNull) : rowsWithCategories),
+    [rowsWithCategories, storeCanonOrNull, withRowMods],
   )
   const shownRepeat = useMemo(
-    () => (repeatHistory && storeCanonOrNull ? canonRecords(repeatHistory, storeCanonOrNull) : repeatHistory),
-    [repeatHistory, storeCanonOrNull],
+    () => repeatHistory && withRowMods(storeCanonOrNull ? canonRecords(repeatHistory, storeCanonOrNull) : repeatHistory),
+    [repeatHistory, storeCanonOrNull, withRowMods],
   )
   /* 避開重複看的是類型：當日清單與回看資料是補判前撈的，蓋上這次 session 補上或手動改的類型。
      晚餐在今天或明天、早午餐都記了時不在這裡挑（dinnerByBest），由下面的 bestDinner 接手。 */
@@ -507,17 +602,19 @@ export default function App() {
      當天別餐看的是 rows（跟 LogSheet 的 dayData.rows 同一份）。今日頁這條永遠是第一名，不跟著幫我想裡的翻頁變。 */
   const wantsBest = rows !== null && dinnerByBest(rows, plannable)
   const recentIntake = useRecentIntake(session ? session.user.id : null, wantsBest, currentDate, recentGen)
-  const foodMap = useMemo(() => new Map((foods ?? []).map((f) => [f.id, f])), [foods])
+  /** 今日頁微調的基準：食品庫那一筆＋它的自訂選項 */
+  const modNames = useMemo(() => namesCtxOf(modLib), [modLib])
+  const modFoodMap = useMemo(() => new Map((foods ?? []).map((f) => [f.id, { ...f, custom: customOf(f) }])), [foods, customOf])
   const weightKg = weight ? num(weight.weight_kg) : null
   const dinnerBest = useMemo(() => {
     if (!wantsBest || !recentIntake || !rows || !targets) return null
     const c = storeCanonOrNull
     const foodOf = (id: number) => {
-      const f = foodMap.get(id)
+      const f = modFoodMap.get(id)
       return f && c ? canonFood(f, c) : f
     }
     return bestDinner(c ? canonRecords(recentIntake, c) : recentIntake, currentDate, c ? canonRecords(rows, c) : rows, foodOf, targets, weightKg)
-  }, [wantsBest, recentIntake, rows, targets, currentDate, foodMap, weightKg, storeCanonOrNull])
+  }, [wantsBest, recentIntake, rows, targets, currentDate, modFoodMap, weightKg, storeCanonOrNull])
   const repeatByMeal = useMemo<RepeatByMeal>(
     () => (dinnerBest ? { ...suggestionsByMeal, dinner: dinnerBest } : suggestionsByMeal),
     [suggestionsByMeal, dinnerBest],
@@ -820,7 +917,7 @@ export default function App() {
       if (repeatLockRef.current !== null) return
       /* 那一組有還沒挑料的滷味（底改成 0 卡以前記的舊滷味）：不直接寫（會照舊快照寫進去、沒有料），
          開記一筆、整組放進已加、那一列打開料格，要挑了才能記下（spec「挑料」：加進這一餐時那列沒有料、直接打開料格） */
-      if (s.items.some((i) => { const f = foodMap.get(i.food_id); return !!f && needsPick(f, i.mods) })) {
+      if (s.items.some((i) => { const f = modFoodMap.get(i.food_id); return !!f && needsPick(f, i.mods) })) {
         setSheetMeal(s.meal)
         setSheetDecide(false)
         setSheetPreload(s.items.map((i) => ({ foodId: i.food_id, qty: i.qty, mods: i.mods, name: i.name, vendor: i.intakeVendor })))
@@ -855,7 +952,7 @@ export default function App() {
         setRepeatLock(null)
       }
     },
-    [commitDelete, settleRepeat, invalidateRepeat, refreshDay, flashAdded, setRepeatLock, bumpDayGen, foodMap],
+    [commitDelete, settleRepeat, invalidateRepeat, refreshDay, flashAdded, setRepeatLock, bumpDayGen, modFoodMap],
   )
 
   /* 單筆 intake 的就地編輯（份量、餐別）共用這一條：先送出再更新畫面，跟
@@ -1157,7 +1254,8 @@ export default function App() {
             onUpdateIntakeQty={handleUpdateIntakeQty}
             onUpdateIntakeMeal={handleUpdateIntakeMeal}
             onUpdateIntakeDetail={handleUpdateIntakeDetail}
-            foodById={(id) => foods?.find((f) => f.id === id)}
+            foodById={(id) => modFoodMap.get(id)}
+            modNames={modNames}
             repeatByMeal={repeatByMeal}
             repeatBusyKey={repeatBusyKey}
             repeatErr={repeatErr}
@@ -1184,6 +1282,8 @@ export default function App() {
             onSetFoodCategory={handleSetCategory}
             onDeleteFood={deleteFoodAndRefresh}
             onStoresChanged={handleStoresChanged}
+            modLib={modLib}
+            modEdits={modEdits}
             onSignOut={handleSignOut}
             onSubViewChange={setSettingsSubView}
           />
@@ -1296,6 +1396,8 @@ export default function App() {
           onCreateEstimateFood={handleCreateFoodAndClassify}
           onUpdateFood={handleUpdateFood}
           onSetCategory={handleSetCategory}
+          modLib={modLib}
+          modEdits={modEdits}
         />
       )}
     </div>

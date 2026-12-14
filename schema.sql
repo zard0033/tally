@@ -38,7 +38,10 @@ create table foods (
   -- 段 2 乙上限 10 → 50（50 是假設值，只為了擋學習出錯時無限長；前端 src/lib/foodForm.ts 的 ALIAS_MAX 同步）。
   verified  boolean not null default false,
   aliases   text[] not null default '{}' check (cardinality(aliases) <= 50),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- 段 3b（v2.193）：給 mod_groups 的複合外鍵用（自訂選項不會掛到別人的食物）。線上是後加的：
+  -- alter table foods add constraint foods_user_id_id_key unique (user_id, id); 回滾：alter table foods drop constraint foods_user_id_id_key;
+  constraint foods_user_id_id_key unique (user_id, id)
 );
 
 -- food_id 可空（段 2 乙，v2.185）：只記熱量、打半份的那一樣不建食物，直接寫 food_id 空的紀錄；
@@ -95,6 +98,8 @@ begin
     category = coalesce(category, old.category),
     vendor = coalesce(vendor, nullif(left(btrim(old.vendor), 40), ''))
   where food_id = old.id;
+  -- 段 3b：掛在這一樣的自訂選項組標刪除、清 food_id（複合外鍵不用 on delete set null，那會連 user_id 一起清）。
+  update public.mod_groups set deleted_at = coalesce(deleted_at, now()), food_id = null where food_id = old.id;
   return old;
 end
 $fn$;
@@ -268,6 +273,53 @@ begin
 end $$;
 revoke execute on function public.rename_store(text[], text, text) from public, anon;
 grant execute on function public.rename_store(text[], text, text) to authenticated;
+
+-- 自己加的選項（段 3b，v2.193，spec「食品庫地基重做 段 3」3b）：一組（大小、加料……）一列，組裡的選項各一列。
+-- 紀錄的 mods 存代碼 x:<選項 id>、自己補的料 pick:u<選項 id>:<份數>；算法與套用順序在 src/lib/portionMods.ts、哪些組套到哪一樣在 src/lib/customMods.ts。
+-- 只標刪除不真刪：舊紀錄的代碼永遠解得出名字。scope：food＝只這一樣、store_kind／category＝店類／類型是 scope_value 的都有、pick＝料單（每人一組，滷味類共用）。
+-- verified 放選項上不放組上：料單一組多樣料、每樣各有來源；「選一個／好幾個」的組由前端一次寫同一個值。
+-- 字數、倍數上限都是假設值，前端 src/lib/customMods.ts 的 MOD_NAME_MAX／FACTOR_MAX 同步。
+-- 讀不到（還沒建、斷線）時照 3a：帶自訂代碼的紀錄微調收起、照留代碼，沒有「＋ 加選項」——所以先部署前端、後建表也行。
+-- 回滾（先回前端再跑；drop 後紀錄裡的代碼還在，只是解不出名字）：
+--   drop table mod_options; drop table mod_groups; 再把 foods_copy_to_intake 去掉 mod_groups 那句、foods 去掉 foods_user_id_id_key。
+create table mod_groups (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name        text not null check (char_length(btrim(name)) between 1 and 10),
+  choose      text not null check (choose in ('one', 'many', 'stack')),             -- stack 只給料單
+  base_label  text check (base_label is null or char_length(btrim(base_label)) between 1 and 10),  -- 選一個的組：第一格（現在的樣子）叫什麼
+  scope       text not null check (scope in ('food', 'store_kind', 'category', 'pick')),
+  food_id     bigint,                                                               -- 刪食物前 trigger 標刪除並清成 null
+  scope_value text check (scope_value is null or char_length(btrim(scope_value)) between 1 and 20),
+  deleted_at  timestamptz,
+  created_at  timestamptz not null default now(),
+  unique (user_id, id),
+  foreign key (user_id, food_id) references foods (user_id, id),                    -- 不會掛到別人的食物；food_id 空時不檢查
+  check ((choose = 'one') = (base_label is not null)),
+  check ((scope = 'pick') = (choose = 'stack')),
+  check ((scope = 'food') = (food_id is not null) or deleted_at is not null),
+  check ((scope in ('store_kind', 'category')) = (scope_value is not null))
+);
+create unique index mod_groups_one_pick on mod_groups (user_id) where scope = 'pick';  -- 料單每人一組（刪了也算，不重建；兩台同時補料第二台撞 23505 改讀現有的）
+
+create table mod_options (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  group_id   bigint not null,
+  label      text not null check (char_length(btrim(label)) between 1 and 10),
+  factor     numeric(6,4) check (factor is null or (factor > 0 and factor <= 5)),     -- 4 位小數讓「打 479 卡」算得回 479
+  kcal       numeric(6,1), protein numeric(5,1), fat numeric(5,1), carb numeric(5,1),
+  verified   boolean not null default false,                                        -- true＝官方標示（同 foods）
+  sort       smallint not null default 0,
+  deleted_at timestamptz,
+  created_at timestamptz not null default now(),
+  foreign key (user_id, group_id) references mod_groups (user_id, id),              -- 不會掛到別人的組
+  check ((factor is null) <> (kcal is null))
+);
+alter table mod_groups  enable row level security;
+alter table mod_options enable row level security;
+create policy owner_all on mod_groups  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy owner_all on mod_options for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- ── 訓練記錄（2026-10-13 建；2026-12-04 從 spec 搬來，欄位已對過線上 information_schema）──
 -- 2026-12-07（v2.182）前端移除訓練模組、改用 openGym：這六張表留著不讀寫，openGym 用穩了再 drop（屆時另問）。

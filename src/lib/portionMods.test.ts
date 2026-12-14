@@ -545,10 +545,10 @@ describe('認不得的自訂代碼（段 3a）', () => {
   })
 
   it('sameKnownMods：只比認得的那半，不看順序與自訂選項', () => {
-    expect(sameKnownMods(['rice:half', 'x:9'], ['x:9', 'rice:half'])).toBe(true)
-    expect(sameKnownMods(['rice:half', 'x:9'], ['rice:half'])).toBe(true)
-    expect(sameKnownMods(['rice:none', 'x:9'], ['rice:half', 'x:9'])).toBe(false)
-    expect(sameKnownMods(['x:9'], ['rice:half', 'x:9'])).toBe(false)
+    expect(sameKnownMods(['rice:half', 'x:9'], ['x:9', 'rice:half'], bento)).toBe(true)
+    expect(sameKnownMods(['rice:half', 'x:9'], ['rice:half'], bento)).toBe(true)
+    expect(sameKnownMods(['rice:none', 'x:9'], ['rice:half', 'x:9'], bento)).toBe(false)
+    expect(sameKnownMods(['x:9'], ['rice:half', 'x:9'], bento)).toBe(false)
   })
 
   it('applyMods 不算它們、後綴不寫它們', () => {
@@ -558,9 +558,9 @@ describe('認不得的自訂代碼（段 3a）', () => {
   })
 
   it('hasUnknownMods：有 x:<n> 或 pick:u<n>:<1-9> 才算', () => {
-    expect(hasUnknownMods(['rice:half', 'x:12'])).toBe(true)
-    expect(hasUnknownMods(['pick:u4:9'])).toBe(true)
-    expect(hasUnknownMods(['pick:tofu-sq:1', 'oil:normal', 'x', 'pick:u1:0'])).toBe(false)
-    expect(hasUnknownMods(null)).toBe(false)
+    expect(hasUnknownMods(['rice:half', 'x:12'], bento)).toBe(true)
+    expect(hasUnknownMods(['pick:u4:9'], bento)).toBe(true)
+    expect(hasUnknownMods(['pick:tofu-sq:1', 'oil:normal', 'x', 'pick:u1:0'], bento)).toBe(false)
+    expect(hasUnknownMods(null, bento)).toBe(false)
   })
 })

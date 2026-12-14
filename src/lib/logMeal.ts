@@ -11,11 +11,12 @@ import { num } from './formulas'
 import { foldKey, hasHalfQty, learnableAlias, relationOf, stripQty, type BoxQuery, type LogRecord } from './logFind'
 import { clampVendor } from './mealVendor'
 import type { MealKey } from './meals'
-import { applyMods, hasUnknownMods, isPickBase, modsInText, normalizeMods, picksOf, withPickOil, type Group, type Macros } from './portionMods'
+import { applyMods, hasUnknownMods, isPickBase, modsInText, normalizeMods, picksOf, withPickOil, type CustomCtx, type Group, type Macros } from './portionMods'
 import { normalizeQty } from './quantity'
 
 /** 這一餐用到的食物欄位（Food 的子集，測試不用造整筆）。 */
-export type MealFood = Pick<Food, 'id' | 'name' | 'vendor' | 'kcal' | 'protein' | 'fat' | 'carb' | 'category' | 'aliases'>
+/** custom＝它按得到的自己加的選項（customMods.withCustomMods 接上的；沒接＝自訂代碼一律照留不算）。 */
+export type MealFood = Pick<Food, 'id' | 'name' | 'vendor' | 'kcal' | 'protein' | 'fat' | 'carb' | 'category' | 'aliases'> & { custom?: CustomCtx | null }
 
 /** 食品庫的一樣。 */
 export interface LibItem {
@@ -100,7 +101,7 @@ export function libItem(
 ): LibItem {
   const { name, vendor } = own(food, opts.name ?? null, opts.vendor ?? null)
   const qty = normalizeQty(opts.qty ?? 1)
-  const snap = opts.snap && hasUnknownMods(opts.mods) ? opts.snap : null
+  const snap = opts.snap && hasUnknownMods(opts.mods, food) ? opts.snap : null
   return {
     id: newItemId(),
     kind: 'lib',
@@ -171,12 +172,14 @@ export function aiLibItem(food: MealFood, aliasRow: { item: string; vendor: stri
  *  相近提示的「N 卡」也照這個算（perServing），跟改用之後列上的一樣。 */
 export function adoptMods(d: Pick<EstimateDraft, 'mods'>, food: MealFood): string[] {
   const c = categoryOf(food.category)
-  return c !== null && MOD_CATEGORIES.includes(c) ? normalizeMods(d.mods, food) : []
+  if (c === null || !MOD_CATEGORIES.includes(c)) return []
+  // 自己加的選項（段 3b）：AI 那一列按的、換到這一筆套不上的丟掉——留著會變成解不出來的代碼，那一列整個微調收起（review）
+  return normalizeMods(d.mods.filter((m) => !hasUnknownMods([m], food)), food)
 }
 
 /** 挑料的底（品名出挑料、食品庫現值 0 卡）而且還沒挑料：記不下（「還沒挑料」）、加進來直接打開料格。
  *  帶著解不出來的自訂選項（3b 自己補的料）不算沒挑：數字照那筆紀錄的。 */
-export const needsPick = (food: MealFood, mods: readonly string[]): boolean => isPickBase(food, num(food.kcal)) && picksOf(mods).length === 0 && !hasUnknownMods(mods)
+export const needsPick = (food: MealFood, mods: readonly string[]): boolean => isPickBase(food, num(food.kcal)) && picksOf(mods, food).length === 0 && !hasUnknownMods(mods, food)
 
 /** 列上沒有數字可寫（要挑料才有）：挑料的底、沒挑料、也沒有紀錄的快照（沒記過、食品庫那一筆）——列上寫「挑料」不寫「0 卡」。 */
 export const pickUnpriced = (r: { food: MealFood; mods: readonly string[]; snap?: Macros | null }): boolean => !r.snap && needsPick(r.food, r.mods)
@@ -188,7 +191,7 @@ export const pickUnpriced = (r: { food: MealFood; mods: readonly string[]; snap?
  * 帶著解不出來的自訂選項（段 3a）也照 snap：食品庫現值算不出那個選項。
  */
 export function perServing(food: MealFood, mods: readonly string[], snap: Macros | null = null): Macros {
-  if (snap && (needsPick(food, mods) || hasUnknownMods(mods))) return snap
+  if (snap && (needsPick(food, mods) || hasUnknownMods(mods, food))) return snap
   const base = { kcal: num(food.kcal), protein: num(food.protein), fat: num(food.fat), carb: num(food.carb) }
   return mods.length ? applyMods(base, mods, food).result : base
 }
@@ -288,7 +291,7 @@ export function savePlan<F extends Food>(item: DraftItem, meal: MealKey, foods: 
   /* 打的是半份（「麵線糊半碗」）：AI 給的是半份的數字，存進食品庫會被當成一份——跟只記熱量一樣不建食物，只記這一次（v2.177；段 2 乙起不建）。
      類型照 AI 估回的。食品庫已有同名的照上一行掛到那一筆、記 AI 的數字（不動那一筆） */
   if (item.typed && hasHalfQty(item.typed)) return { kind: 'once', name: d.name.trim() || stripQty(item.typed) || draftName(d, meal), category: d.category ?? null }
-  const target = { name, category: d.category }
+  const target = { name, category: d.category, custom: d.custom ?? null }
   const mods = d.base ? normalizeMods(d.mods, target) : []
   /* 基準跟要記的對不起來就退回照畫面上的數字存、不記條件：存的品名讓某個條件不適用了（改了品名、不再有「麵」），
      或手改熱量還沒失焦、基準還沒重新反推（estimate.settleKcal） */

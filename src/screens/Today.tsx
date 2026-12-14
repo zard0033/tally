@@ -19,7 +19,7 @@ import { DUR, EASE, sec, SETTLE_SPRING } from '@/lib/durations'
 import { CLICK_GRACE_MS, clampReleaseVelocity, shouldOpenSwipe } from '@/lib/swipePhysics'
 import { macroExceeds, macroGap, num, pct, sumIntake } from '@/lib/formulas'
 import { MEALS, type Meal, type MealKey } from '@/lib/meals'
-import { suffixOf, type Macros, type ModTarget } from '@/lib/portionMods'
+import { suffixOf, type CustomCtx, type Macros, type ModTarget } from '@/lib/portionMods'
 import { suggestLabel, type RepeatByMeal, type RepeatSuggestion, type SuggestSource } from '@/lib/mealSuggest'
 import { rowVendor } from '@/lib/mealVendor'
 import { askSkip, isMainMeal, msToNextAskBoundary, type MainMeal } from '@/lib/weekBudget'
@@ -58,6 +58,7 @@ export default function Today(props: TodayProps) {
     onUpdateIntakeMeal,
     onUpdateIntakeDetail,
     foodById,
+    modNames,
     repeatByMeal,
     repeatBusyKey,
     repeatErr,
@@ -74,7 +75,7 @@ export default function Today(props: TodayProps) {
   const modBaseOf = (r: IntakeRow): { target: ModTarget; base: Macros } | null => {
     const f = r.food_id === null ? undefined : foodById(r.food_id)
     if (!f) return null
-    return { target: { name: f.name, category: f.category }, base: { kcal: num(f.kcal), protein: num(f.protein), fat: num(f.fat), carb: num(f.carb) } }
+    return { target: { name: f.name, category: f.category, custom: f.custom ?? null }, base: { kcal: num(f.kcal), protein: num(f.protein), fat: num(f.fat), carb: num(f.carb) } }
   }
 
   const rows = dayData.rows
@@ -359,6 +360,7 @@ export default function Today(props: TodayProps) {
               handleChangeMeal,
               handleChangeDetail,
               modBaseOf,
+              modNames,
               editErr,
               repeatByMeal,
               onAddRepeat,
@@ -390,6 +392,8 @@ interface TimelineHelpers {
   handleChangeMeal: (id: number, meal: MealKey) => Promise<void>
   handleChangeDetail: (id: number, patch: IntakeDetailPatch) => Promise<void>
   modBaseOf: (r: IntakeRow) => { target: ModTarget; base: Macros } | null
+  /** 自己加的選項的名字（食物刪了的紀錄寫後綴用） */
+  modNames: CustomCtx | null
   editErr: { id: number; msg: string } | null
   repeatByMeal: RepeatByMeal
   onAddRepeat: (date: string, s: RepeatSuggestion) => void
@@ -740,8 +744,8 @@ function MealNode({
                   const baseName = r.name ?? r.foods?.name ?? '（食物已刪除）'
                   // 份量微調接在品名後（中杯・微糖）；判斷適用與否看食品庫那一筆的品名與類型，不指食物的看紀錄自己的（段 2 乙）
                   const suffix = r.foods
-                    ? suffixOf(r.mods, { name: r.foods.name, category: r.foods.category })
-                    : r.name ? suffixOf(r.mods, { name: r.name, category: r.category }) : ''
+                    ? suffixOf(r.mods, r.foods)
+                    : r.name ? suffixOf(r.mods, { name: r.name, category: r.category, custom: h.modNames }) : ''
                   return (
                     <motion.li
                       className="item"

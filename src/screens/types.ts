@@ -10,6 +10,8 @@ import type { FoodCategory } from '@/lib/categories'
 import type { Targets } from '@/lib/formulas'
 import type { MonthKey } from '@/lib/dates'
 import type { MealKey } from '@/lib/meals'
+import type { ModEdits, ModLib } from '@/lib/customMods'
+import type { CustomCtx } from '@/lib/portionMods'
 import type { MacroRatio } from '@/lib/estimate'
 import type { RepeatByMeal, RepeatSuggestion } from '@/lib/mealSuggest'
 import type { MaintenanceEstimate } from '@/useMaintenanceEstimate'
@@ -53,8 +55,10 @@ export interface TodayProps {
   /** 改這一筆自己的品名／營養值（去皮、少醬那種當天調整），不動食品庫。
    *  一次一欄，失敗處理同 onUpdateIntakeQty。 */
   onUpdateIntakeDetail: (id: number, patch: IntakeDetailPatch) => Promise<void>
-  /** 食品庫裡的那一筆（份量微調重算的基準）；不指食物的紀錄、食物已刪的查不到。 */
-  foodById: (id: number) => Food | undefined
+  /** 食品庫裡的那一筆（份量微調重算的基準）；不指食物的紀錄、食物已刪的查不到。custom＝它按得到的自己加的選項（App 用 withCustomMods 接上）。 */
+  foodById: (id: number) => (Food & { custom?: CustomCtx | null }) | undefined
+  /** 自己加的選項的名字（不指食物的紀錄寫後綴用：食物刪了，代碼照樣解得出「（大）」）；表讀不到是 null。 */
+  modNames: CustomCtx | null
   /** 這一天各餐的建議（該餐已有紀錄就沒有那一格）。沒資料或查詢失敗就是空物件。 */
   repeatByMeal: RepeatByMeal
   /** 進行中的一鍵操作：加入是「日期|餐別」，復原是別的值；非 null 時所有建議都不能按。 */
@@ -119,6 +123,10 @@ export interface LogSheetProps {
   onUpdateFood: (id: number, patch: Partial<NewFood>) => Promise<void>
   /** 吃什麼「其他」那一格改類型（同食品庫那支：寫 category＋category_manual）。失敗 rejects，畫面自己接住。 */
   onSetCategory: (id: number, category: FoodCategory) => Promise<void>
+  /** 自己加的選項（段 3b mod_groups／mod_options）：null＝還在讀或讀不到——自訂代碼照 3a 留著不算、不出「＋ 加選項」。 */
+  modLib: ModLib | null
+  /** 加選項、補料（App 接 api、寫回 modLib）。 */
+  modEdits: ModEdits
 }
 
 export interface SettingsProps {
@@ -148,6 +156,9 @@ export interface SettingsProps {
   onSetFoodCategory: (id: number, category: FoodCategory) => Promise<void>
   /** 食品庫改店名、併店、換店家之後（段 3a）：App 重撈食品庫、店家與紀錄。 */
   onStoresChanged: () => Promise<void>
+  /** 自己加的選項（同 LogSheetProps.modLib）：卡上「微調」那一段看它。 */
+  modLib: ModLib | null
+  modEdits: ModEdits
   onSignOut: () => void
   /** 進入／離開次級頁面（每日目標／食品庫管理／體重趨勢）時回報，App 據此隱藏底部
    *  navbar——這幾頁自己有返回鍵，主導覽同時存在會讓使用者以為還在設定頁根層。 */

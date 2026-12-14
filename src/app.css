@@ -1356,6 +1356,69 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
 .fc-tc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .fc-more { margin-top: var(--s-4); flex-wrap: wrap; }
 .fc-bar .lib-edit-actions { padding-top: 0; }
+/* 卡上「微調」一段（段 3b，樣張 library-v3 乙④）：每組一列寫套到哪，自己加的點了改；最下面加一組 */
+.fc-lbl-note { font-weight: 400; }
+.fc-mods { list-style: none; margin: 0; padding: 0; border-radius: var(--r-tab); box-shadow: inset 0 0 0 1.5px var(--rule-subtle); }
+.fc-mods > li + li { border-top: 1px solid var(--rule-subtle); }
+.fc-mg { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-2); row-gap: 2px; align-items: center; width: 100%; min-height: 52px;
+  padding: var(--s-2) var(--s-3); border: none; background: none; font: inherit; color: var(--ink); text-align: left; }
+button.fc-mg { cursor: pointer; -webkit-appearance: none; appearance: none; }
+button.fc-mg:active { opacity: .6; }
+button.fc-mg:focus-visible, .fc-mods-add:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tab); }
+.fc-mg-t { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-2); font-size: var(--t-sm); font-weight: 700; }
+.fc-mg-o { grid-column: 1; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); overflow-wrap: anywhere; }
+.fc-mg-o b { color: var(--ink); font-weight: 700; }
+.fc-mg .fc-go { grid-column: 2; grid-row: 1 / span 2; stroke: var(--accent); }
+.fc-mg-none { color: var(--ink-muted); font-size: var(--t-sm); }
+.fc-tag { display: inline-block; padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--raised); color: var(--ink-muted);
+  font-size: var(--t-xs); font-weight: 400; letter-spacing: var(--track-xs); line-height: 1.6; white-space: nowrap; }
+.fc-tag.is-mine { background: var(--accent-soft); color: var(--accent-dark); font-weight: 700; }
+.fc-mods-add { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 0 var(--s-3); border: none; background: none;
+  font: inherit; font-size: var(--t-sm); font-weight: 700; color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.fc-mods-add svg, .am-more svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.fc-mods-add:active, .am-more:active { opacity: .6; }
+/* 加完選項回來那一行（記一筆的句子下、卡上微調一段下） */
+.mt-saved { margin: var(--s-2) 0 0; font-size: var(--t-xs); color: var(--accent-dark); letter-spacing: var(--track-xs); }
+/* 料格最後一格「＋」：補一樣料進共用的料單 */
+.pk-new { min-height: 48px; border: 1.5px dashed var(--rule-field); border-radius: var(--r-tab); background: none; font: inherit; font-size: var(--t-lg);
+  color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.pk-new:disabled { color: var(--ink-faint); cursor: default; }
+.pk-new:active { opacity: .6; }
+.pk-new:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 加選項頁（AddModGroup，樣張 library-v3 B②③）：記一筆與卡裡換頁 */
+.am-sub { margin: 0; padding: 0 var(--s-5); font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); flex-shrink: 0; }
+.am-body { padding: var(--s-2) var(--s-5) var(--s-4); }
+.am-lbl-note { font-weight: 400; }
+.am-opts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.am-opt { display: grid; gap: var(--s-1); }
+.am-opt:has(> .am-base) { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: var(--s-2); }
+.am-line { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto auto; align-items: end; gap: var(--s-2); }
+.am-opt.is-add .am-line { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto; }
+.am-opts .field-float { margin-bottom: 0; }
+.am-base { min-height: 48px; display: flex; align-items: center; font-size: var(--t-sm); font-weight: 700; color: var(--accent-dark); }
+.am-res { min-height: 48px; display: flex; align-items: center; justify-content: flex-end; min-width: 64px; font-size: var(--t-sm); font-weight: 700; color: var(--ink); white-space: nowrap; }
+.am-mode { min-height: 48px; padding: 0 var(--s-3); border: none; border-radius: var(--r-tab); background: var(--card); box-shadow: inset 0 0 0 1.5px var(--rule-field);
+  font: inherit; font-size: var(--t-sm); font-weight: 700; color: var(--ink); white-space: nowrap; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.am-mode:disabled { color: var(--ink-faint); cursor: default; }
+.am-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.am-del { align-self: end; }
+.am-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.am-more { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: none; background: none; font: inherit; font-size: var(--t-sm); font-weight: 700;
+  color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.am-more:disabled { color: var(--ink-faint); cursor: default; }
+.am-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tab); }
+.am-scopes { display: grid; gap: var(--s-2); margin-top: var(--s-2); }
+.am-scope { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; min-height: 60px; padding: var(--s-3); border: none; border-radius: var(--r-tab);
+  background: var(--card); box-shadow: inset 0 0 0 1.5px var(--rule); font: inherit; color: var(--ink); text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.am-scope[aria-checked="true"] { background: color-mix(in srgb, var(--accent-soft) 60%, var(--card)); box-shadow: inset 0 0 0 2px var(--accent); }
+.am-scope:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.am-rd { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; margin-top: 1px; box-shadow: inset 0 0 0 2px var(--rule-field); }
+.am-scope[aria-checked="true"] .am-rd { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 6px var(--card); background: var(--accent); }
+.am-scope .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.am-scope .tx b { font-size: var(--t-base); font-weight: 700; }
+.am-scope .tx span { font-size: var(--t-sm); color: var(--ink-muted); line-height: 1.5; }
+.am-sum { margin: var(--s-4) 0 var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-tab); background: var(--paper); font-size: var(--t-sm); line-height: 1.6; }
+.am-sum .num { font-weight: 800; }
 /* 吃什麼：只打店名時最上面那一列、搜尋結果可以點的店名段頭（段 3a） */
 .dm-all { display: flex; align-items: center; gap: var(--s-2); width: calc(100% - 2 * var(--s-5)); min-height: 48px; margin: 0 var(--s-5) var(--s-3); padding: 0 var(--s-3) 0 var(--s-4);
   border: none; border-radius: var(--r-tab); background: var(--accent-soft); color: var(--ink); font-family: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer;
