@@ -8,7 +8,7 @@
    守門擋下」。它鎖的是 App.tsx 的 patchIntakeRow，而那道防線這輪還從單一 mutation
    擴成份量與餐別共用，所以改成兩條路徑各驗一次。 */
 import { test, expect, type Page } from '@playwright/test'
-import { commitBtn, nextDay, openApp, openEditMore, pickFood, prevDay, openStepper, pickQty, settled } from './harness'
+import { commitBtn, nextDay, openApp, openEditMore, addFood, prevDay, openStepper, pickQty, settled } from './harness'
 import { FIX } from './fixtures'
 
 /** fixture：id 102 是午餐「雞胸餐盒」，qty=1，kcal=420（單份快照） */
@@ -383,8 +383,8 @@ test('記錄食物存檔斷網失敗：訊息是白話，不是 TypeError 原文
   const sheet = page.locator('[data-screen="log-sheet"]')
   await expect(sheet).toBeVisible()
   // 釘午餐：雞胸餐盒在午餐常吃（v2.167 起框空著只列這一餐的常吃）
-  await sheet.locator('.chip', { hasText: '午餐' }).click()
-  await pickFood(sheet, '雞胸餐盒', '健康盒')
+  await sheet.getByLabel('換餐別').selectOption('lunch')
+  await addFood(sheet, '雞胸餐盒', '健康盒')
   await setDown(page, true)
   await commitBtn(sheet).click()
   const err = sheet.locator('.sheet-error')
@@ -399,8 +399,8 @@ test('記錄食物存檔伺服器回業務訊息：維持原文', async ({ page 
   await page.click('button.cta')
   const sheet = page.locator('[data-screen="log-sheet"]')
   // 釘午餐：雞胸餐盒在午餐常吃（v2.167 起框空著只列這一餐的常吃）
-  await sheet.locator('.chip', { hasText: '午餐' }).click()
-  await pickFood(sheet, '雞胸餐盒', '健康盒')
+  await sheet.getByLabel('換餐別').selectOption('lunch')
+  await addFood(sheet, '雞胸餐盒', '健康盒')
   await page.evaluate(() => {
     ;(window as unknown as { __failNext: { table: string; method: string } }).__failNext = { table: 'intake', method: 'POST' }
   })
@@ -415,7 +415,7 @@ test('記錄食物裡新增食物斷網失敗：訊息是白話', async ({ page 
   // v2.167：新增食物在食品庫頁最上面
   await sheet.locator('.log-tool', { hasText: '食品庫' }).click()
   await sheet.getByLabel('找食品庫').fill('測試用新食物')
-  await sheet.getByRole('button', { name: '新增食物（自己填營養標示）' }).click()
+  await sheet.getByRole('button', { name: '新增食物', exact: true }).click()
   await sheet.locator('#f-kcal').fill('200')
   await setDown(page, true)
   await sheet.locator('.confirm-wrap .pick-bar-btn').click()

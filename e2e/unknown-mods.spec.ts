@@ -3,7 +3,7 @@
    帶著它們的紀錄照常顯示（後綴只寫認得的）、微調收起（不讓人用內建選項重算蓋掉）、數字用紀錄自己的快照，
    照上次記一筆時代碼原樣寫回去。規則由 portionMods.test.ts、logMeal.test.ts 釘；這裡驗畫面接線。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, openApp, pickQty } from './harness'
+import { addFood, closeOpts, commitBtn, openApp, optSheet, pickQty } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -46,16 +46,19 @@ test('記一筆照上次：認不得的代碼原樣寫回、數字用上次的�
   await openApp(page, {}, UNK_FIX)
   await page.click('button.cta')
   await page.waitForSelector('.sheet', { timeout: 3000 })
-  await page.locator('.chip', { hasText: '晚餐' }).click()
+  await page.getByLabel('換餐別').selectOption('dinner')
   const sheet = page.locator('[data-screen="log-sheet"]')
   await page.fill('input[aria-label="找食物"]', '排骨便當')
   await addFood(sheet, '排骨便當（滷）')
   const row = sheet.locator('.meal-rows > li', { has: page.locator('.mr-nm', { hasText: '排骨便當' }) })
+  // 貼紙上只寫份數（同沒有微調組的食物）；選項小 sheet 只有份數，飯量等內建組不出
+  await expect(row.locator('.mr-code'), '認不得的代碼還出微調').toHaveText(['1 份'])
   await row.locator('.mr-head').click()
-  // 只剩「份量」那顆字（同沒有微調組的食物）；飯量等內建組不出
-  await expect(row.locator('.mt-tok .mt-pill'), '認不得的代碼還出微調').toHaveText(['1 份'])
-  await expect(row.locator('.mt-tok[data-group="rice"]')).toHaveCount(0)
-  await sheet.locator('.pick-bar-btn').click()
+  const opts = optSheet(sheet)
+  await expect(opts.locator('.os-lb')).toHaveText(['份數'])
+  await expect(opts.locator('.os-grp[aria-label="飯量"]')).toHaveCount(0)
+  await closeOpts(sheet)
+  await commitBtn(sheet).click()
   await expect(sheet).toHaveCount(0)
   const posted = (await writes(page, 'intake', 'POST')).flat() as Record<string, unknown>[]
   expect(posted).toHaveLength(1)
@@ -63,20 +66,24 @@ test('記一筆照上次：認不得的代碼原樣寫回、數字用上次的�
   expect(posted[0]).toMatchObject({ food_id: 41, mods: ['rice:half', 'x:999'], kcal: 700, protein: 30, fat: 24, carb: 80 })
 })
 
-/** 記一筆打字找、加進來（打開那一列看「沒套」那行）、記下，回送出的那一筆。 */
+/** 記一筆打字找、加進來（打開那一樣的選項小 sheet 看「沒套」那行）、記下，回送出的那一筆。 */
 async function logTyped(page: Page, typed: string, skipped: string | null) {
   await openApp(page, {}, UNK_FIX)
   await page.click('button.cta')
   await page.waitForSelector('.sheet', { timeout: 3000 })
-  await page.locator('.chip', { hasText: '晚餐' }).click()
+  await page.getByLabel('換餐別').selectOption('dinner')
   const sheet = page.locator('[data-screen="log-sheet"]')
   await page.fill('input[aria-label="找食物"]', typed)
   await addFood(sheet, '排骨便當（滷）')
   const row = sheet.locator('.meal-rows > li', { has: page.locator('.mr-nm', { hasText: '排骨便當' }) })
   await row.locator('.mr-head').click()
-  if (skipped === null) await expect(row.locator('.mods-skipped')).toHaveCount(0)
-  else await expect(row.locator('.mods-skipped')).toHaveText(skipped)
-  await sheet.locator('.pick-bar-btn').click()
+  // 「沒套」那行在那一樣的選項小 sheet 裡（v2.195）
+  const opts = optSheet(sheet)
+  await expect(opts).toBeVisible()
+  if (skipped === null) await expect(opts.locator('.mods-skipped')).toHaveCount(0)
+  else await expect(opts.locator('.mods-skipped')).toHaveText(skipped)
+  await closeOpts(sheet)
+  await commitBtn(sheet).click()
   await expect(sheet).toHaveCount(0)
   const posted = (await writes(page, 'intake', 'POST')).flat() as Record<string, unknown>[]
   expect(posted).toHaveLength(1)

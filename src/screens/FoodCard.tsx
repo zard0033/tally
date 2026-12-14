@@ -193,7 +193,6 @@ export default function FoodCard(props: Props) {
                   ))}
                 </div>
               )}
-              <p className="fc-note">要換店家改上面「店家」那一欄；店類是整家店的，到那家改。</p>
             </div>
             <p className="fc-lbl">類型</p>
             <button className="fc-type" type="button" aria-expanded={typeOpen} aria-label={`類型：${category ?? '未分類'}，改類型`} onClick={() => setTypeOpen((o) => !o)}>
@@ -221,7 +220,7 @@ export default function FoodCard(props: Props) {
               </div>
             )}
             <p className="fc-lbl">
-              微調<span className="fc-lbl-note"> · 記的時候按得到</span>
+              微調
             </p>
             <ul className="fc-mods" aria-label="微調">
               {modGroups.map((g) => {
@@ -309,7 +308,7 @@ export default function FoodCard(props: Props) {
               </div>
             ) : dup.note ? (
               <p className="dup-note">
-                食品庫已有{dup.note.vendor ? ` ${dup.note.vendor} 的` : ''}「{dup.note.name}」，不同店家照樣可以存
+                食品庫已有{dup.note.vendor ? ` ${dup.note.vendor} 的` : ''}「{dup.note.name}」
               </p>
             ) : null}
             {err && (

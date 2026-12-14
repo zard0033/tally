@@ -64,7 +64,7 @@
   --clay: #C8613A; --clay-deep: #9E4A2A; --crumb: #FBEFD3;
   --plate: #DCE8F2; --plate-deep: #C9D7E5; --snow: #FFFFFF;
   /* AI 光暈（v2.134）：--sun 的半透明，只給「這是 AI」的光暈與落定閃光用，不是狀態色 */
-  --ai-glow: rgba(240, 185, 74, .18); --ai-glow-strong: rgba(240, 185, 74, .45); --ai-shadow: rgba(168, 118, 26, .7);
+  --ai-glow: rgba(240, 185, 74, .18); --ai-shadow: rgba(168, 118, 26, .7);
   /* 天空上量尺的軌道：--track 對 --sky 只差 1.02:1，要用半透明白才看得到 */
   --sky-track: rgba(255, 255, 255, .7);
 
@@ -95,6 +95,15 @@
   --fill: #E3E7E6;
   /* 欄位聚焦的主藍光暈（3px） */
   --accent-ring: rgba(46, 94, 147, .18);
+  /* v2.195 杯貼（DESIGN「控件文法」，目前只用在記一筆）：共用控件一種長相——白底、1px 墨框、4px 圓角；選中＝實心墨、白字、小勾。
+     唯一的主鈕是茶綠實心。對比：墨 #111 對白 18.9、對 --ground 16.7；--mark-muted 對白 6.69、對 --ground 5.90；
+     白字對 --brand 6.29；--brand 字對 --ground 5.58、對 --brand-soft 5.20 */
+  --ground: #F1F1EE;
+  --mark: #111111; --mark-muted: #5C5C58; --mark-faint: #8A8A85; --on-mark: #FFFFFF;
+  --brand: #2F6B4F; --brand-dark: #245640; --brand-soft: #E2ECE6; --on-brand: #FFFFFF;
+  /* 杯貼裡的內容線（不負責控件邊界）與收據條的點線 */
+  --hair: #D6D6D1; --leader: #A8A8A3;
+  --r-ctl: 4px; --h-ctl: 44px;
   --bar-h: calc(72px + env(safe-area-inset-bottom, 0px));
   /* 食品庫右下的新增 FAB：大小與它佔掉的底部高度（離底 --s-5＋--s-4）。捲動區照 --bar-h 的做法留這麼多＋一點呼吸 */
   --fab-size: 56px; --fab-h: calc(var(--fab-size) + var(--s-5) + var(--s-4));
@@ -1630,9 +1639,9 @@ button.fc-mg:focus-visible, .fc-mods-add:focus-visible { outline: 2px solid var(
 /* SpringSheet（自製；spec 全站基礎）：transform 由 motion 驅動，所以不掛 CSS 動畫。 */
 .sheet.spring-sheet { border-top: none; box-shadow: var(--shadow-3); will-change: transform; }
 .sheet-grab { touch-action: none; cursor: grab; flex-shrink: 0; }
-/* 下滑起手區的其他列（SheetGrabZone）。**.chiprow 要自己寫一份**：touch-action 只在「被按的元素」到「最近的捲動容器」
-   之間取交集，.chiprow 是 overflow-x:auto 的捲動容器，從 chip 起手時算不到外層 .chip-bar 的值（review 抓到）。 */
-.sheet-grab-zone, .chip-bar .chiprow { touch-action: pan-x; }
+/* 下滑起手區的其他列（SheetGrabZone：記一筆的標題列、表單的標題列）：直向交給下滑手勢。
+   裡面若有 overflow-x 的捲動容器要自己再寫一份 pan-x——touch-action 只在被按的元素到最近的捲動容器之間取交集（review 抓到） */
+.sheet-grab-zone { touch-action: pan-x; }
 .sheet-grab:active { cursor: grabbing; }
 
 @keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
@@ -1657,13 +1666,8 @@ button.fc-mg:focus-visible, .fc-mods-add:focus-visible { outline: 2px solid var(
 .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* chip 列與關閉鈕同一行：清單屏沒有標題列，關閉鈕併進來省掉一整行 52px */
-.chip-bar { display: flex; align-items: center; flex-shrink: 0; padding-right: var(--s-2); }
-.chip-bar .chiprow { flex: 1; min-width: 0; }
 
 /* 餐別 chip 列：選中＝墨藍實心白字（v2.127 故事書方向，樣張 storybook-merged.html 第 2 節；原本是主藍字＋細框） */
-.chiprow { display: flex; gap: var(--s-2); padding: var(--s-3) var(--s-5);
-  flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
-.chiprow::-webkit-scrollbar { display: none; }
 .chip { flex-shrink: 0; min-height: 44px; padding: 0 var(--s-4); border: none;
   border-radius: var(--r-pill); background: var(--raised); color: var(--ink-muted);
   font-family: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer;
@@ -1677,10 +1681,6 @@ button.fc-mg:focus-visible, .fc-mods-add:focus-visible { outline: 2px solid var(
    勾改跟字同色（--card）。.screen svg 的線條預設（1.6px currentColor）比單一 class 重，所以選擇器寫兩層。
    **膠囊寬度不跟著勾變**：記一筆可以在當天還在讀的時候打開，紀錄晚到時勾才冒出來——四顆一律留好「勾＋兩個字」的寬
    （餐名都是兩個字；內距從 --s-4 收到 --s-3，393 寬四顆加關閉鈕仍放得下），沒勾的字置中 */
-.chip-bar .chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); padding: 0 var(--s-3);
-  min-width: calc(2em + 14px + var(--s-1) + 2 * var(--s-3)); }
-.chip .chip-done { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.chip[aria-pressed="true"] .chip-done { stroke: currentColor; }
 
 .sect-lb { padding: var(--s-4) var(--s-5) var(--s-1); font-size: var(--t-xs);
   color: var(--ink-muted); letter-spacing: var(--track-xs); flex-shrink: 0; }
@@ -1755,7 +1755,6 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .mr-sub { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
 .mr-sub .num { font-variant-numeric: tabular-nums; }
 .mr-err { color: var(--over); }
-.mr-qty { flex-shrink: 0; font-size: var(--t-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .mr-kc { flex-shrink: 0; min-width: 3ch; text-align: right; font-size: var(--t-md); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* 挑料的底還沒挑料（v2.191）：沒有數字，寫「挑料」用小字灰（同找東西的列 .fr-kc） */
 .mr-kc.is-pick { font-size: var(--t-sm); font-weight: 400; color: var(--ink-muted); }
@@ -1776,8 +1775,6 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .mr-acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-3); min-height: 44px; }
 .meal-row .mr-near { margin: 0 var(--s-5) var(--s-2); }
 /* 還在估的列：太陽色光暈（AI 的身分）繞一圈，寫在等什麼；估不出來寫原因＋重試 */
-.meal-row.est { padding: var(--s-2) var(--s-5); background: none; }
-.meal-row.est .ai-ring { margin: 0; }
 .mr-est { display: flex; align-items: center; gap: var(--s-2); min-height: 52px; padding: var(--s-2) var(--s-3); }
 .mr-est-acts { display: flex; align-items: center; gap: var(--s-3); flex-shrink: 0; }
 
@@ -1806,49 +1803,23 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .fr-nm { font-size: var(--t-base); line-height: 1.35; overflow-wrap: anywhere; }
 .fr-nm .hl { color: var(--accent); font-weight: 700; }
 .fr-vd { margin-left: var(--s-1); font-size: var(--t-sm); color: var(--ink-muted); }
-.fr-lead { display: inline-block; padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent);
-  font-size: var(--t-xs); font-weight: 700; vertical-align: 1px; margin-right: var(--s-1); }
 .fr-sub { font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
 .fr-kc-wrap { flex-shrink: 0; text-align: right; }
 .fr-kc { display: block; font-size: var(--t-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.fr-kc.over { color: var(--over); font-weight: 700; }
 .fr-add { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: var(--r-pill); color: var(--accent);
   box-shadow: inset 0 0 0 1.5px var(--accent); }
 .fr-add svg { width: 18px; height: 18px; stroke-width: 2; }
 .find-row[aria-pressed="true"] .fr-add { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .find-empty { margin: 0; padding: var(--s-3) var(--s-5); font-size: var(--t-sm); color: var(--ink-muted); line-height: 1.5; }
 
-/* ── 先選好一個（v2.188，spec「記一筆：先選好一個」，樣張 log-find-v3 A）──
-   頂端卡：選好的那一樣，2px 主藍內框＋陰影（「就是它」）；一行理由（粗體 --accent-dark）、名字 --t-md 700、右邊大字熱量；下面接微調那一句（ModTokens）。
-   清單的列是「換成這個」：左邊 22px 空心圈（不會有實心的——選中的已經在卡上）；已加的寫「已加」、不能點。 */
-.pick-card { margin: var(--s-2) var(--s-5) 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-btn); background: var(--card);
-  box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-1); outline: none; }
-.pick-card:focus-visible { box-shadow: inset 0 0 0 3px var(--accent), 0 0 0 4px var(--accent-ring); }
-.pc-why { margin: 0; font-size: var(--t-xs); letter-spacing: var(--track-xs); color: var(--ink-muted); }
-.pc-why b { color: var(--accent-dark); font-weight: 700; }
-.pc-main { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-3); margin: var(--s-1) 0 var(--s-2); }
-.pc-nm { min-width: 0; }
-.pc-nm .fr-nm { display: block; font-size: var(--t-md); font-weight: 700; line-height: 1.3; letter-spacing: var(--track-md); }
-.pc-nm .fr-vd { margin-left: 0; }
-.pc-aka { display: block; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); }
-.pc-kc { flex-shrink: 0; text-align: right; line-height: 1; }
-.pc-kc b { font-size: var(--t-lg); font-weight: 900; letter-spacing: var(--track-lg); }
-.pc-kc small { display: block; margin-top: 2px; font-size: var(--t-xs); color: var(--ink-muted); }
-.pc-kc.over b { color: var(--over); }
-.pc-d { display: block; margin-bottom: 2px; font-size: var(--t-xs); font-weight: 700; color: var(--accent-dark); }
-.pick-card + .find-list { margin-top: var(--s-1); }
-.pr-radio { flex-shrink: 0; width: 22px; height: 22px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 2px var(--rule-field); }
+/* 記一筆的列（PickRow）停用時、搜尋的「還有 N 筆」；長相在下面記一筆那一段（v2.195 控件文法） */
 .pick-row:disabled { cursor: default; }
-.pick-row:disabled .pr-radio { box-shadow: inset 0 0 0 2px var(--rule-subtle); }
 .pick-row:disabled .fr-nm { color: var(--ink-muted); }
-.pr-added { font-size: var(--t-xs); font-weight: 700; color: var(--ink-muted); }
 .pick-more { display: flex; align-items: center; width: calc(100% - 2 * var(--s-5)); min-height: 48px; margin: 0 var(--s-5); padding: 0;
   border: none; border-top: 1px solid var(--rule-subtle); background: none; color: var(--accent); font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; }
 .pick-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tab); }
 
 /* 用 AI 估：搜尋結果最下面永遠一張（太陽色＝AI 的身分；鈕墨藍實心，跟底部「加入」的主藍分開） */
-.ai-card { margin: var(--s-3) var(--s-5) var(--s-4); padding: var(--s-3); border-radius: var(--r-btn); background: var(--sun-pale); }
-.ai-card p { margin: 0 0 var(--s-2); font-size: var(--t-sm); color: var(--ink); }
 .ai-card-btn { width: 100%; min-height: 48px; padding: 0 var(--s-4); border: none; border-radius: var(--r-tab); background: var(--ink); color: var(--card);
   font-family: inherit; font-size: var(--t-base); font-weight: 700; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease); }
@@ -1937,7 +1908,6 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 /* sheet 裡的類型圖示：徽章外圈的底色環跟著 sheet 的白卡 */
 .sheet { --ci-ring: var(--card); }
 
-.kc-delta { display: block; font-size: var(--t-xs); color: var(--over); white-space: nowrap; }
 
 /* 份量微調（spec「份量微調」，樣張 portion-mods.html B）：一行主色字寫現在的狀態，點了展開。
    記一筆「這一餐」點開的列與今日頁就地編輯共用；左緣與上下間距都交給容器。 */
@@ -2070,31 +2040,10 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .est-fix-err { margin: var(--s-1) 0 0; font-size: var(--t-xs); color: var(--over); }
 .est-fixed { margin-top: 2px; padding: 1px var(--s-2); border-radius: var(--r-pill);
   background: var(--sun-pale); color: var(--sun-deep); font-size: var(--t-xs); font-weight: 700; }
-/* 這一餐的列展開後（ModTokens，樣張 _design-sample/ai-row.html 乙，使用者 2026-11-30）：一句話，每顆字一組微調＋「N 份」。
-   膠囊看起來 34px、命中區 44px：按鈕上下各留 5px 透明，整行負外距收回，行距跟樣張一樣。
-   小太陽點（--sun）＝跟 AI 假設的一樣（「AI 估計」）；太陽色只當點、不當字色（小字對白卡過不了 4.5）。 */
-.mt-sent, .mt-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); margin: -5px 0; }
-.mt-tok, .mt-opt { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: none; background: none;
-  font: inherit; color: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.mt-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 var(--s-3); border-radius: var(--r-pill);
-  font-size: var(--t-sm); line-height: 1.2; }
-.mt-tok .mt-pill { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--rule-field); }
-.mt-tok.is-open .mt-pill { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-dark); }
-/* 可複選的組還沒選（「＋配料」）：虛線、灰字、不加粗 */
-.mt-tok.is-ghost .mt-pill { background: none; box-shadow: none; border: 1.5px dashed var(--rule-field); color: var(--ink-muted); font-weight: 400; }
-/* 打開的虛線字也要看得出開著：實線主藍框＋深藍字（要排在上一條後面，同權重才蓋得過） */
-.mt-tok.is-ghost.is-open .mt-pill { border-style: solid; border-color: var(--accent); box-shadow: inset 0 0 0 0.5px var(--accent); color: var(--accent-dark); }
+/* 小太陽點（--sun）＝跟 AI 假設的一樣（「AI 估計」）；太陽色只當點、不當字色（小字對白卡過不了 4.5） */
 .mt-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--sun); flex: none; }
-.mt-opt .mt-pill { background: var(--fill); color: var(--ink-muted); }
-.mt-opt[aria-pressed="true"] .mt-pill { background: var(--ink); color: var(--card); font-weight: 700; }
-.mt-tok:active .mt-pill, .mt-opt:active .mt-pill { opacity: .7; }
-.mt-tok:disabled, .mt-opt:disabled { cursor: default; }
-.mt-tok:disabled .mt-pill, .mt-opt:disabled .mt-pill { color: var(--ink-faint); }
-.mt-tok:focus-visible, .mt-opt:focus-visible { outline: none; }
-.mt-tok:focus-visible .mt-pill, .mt-opt:focus-visible .mt-pill { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 挑料的料格（PickGrid，v2.191，樣張 _design-sample/pick-qty.html 下半段）：ModTokens 的「料」那一排與今日頁 PortionMods 共用。
+/* 挑料的料格（PickGrid，v2.191，樣張 _design-sample/pick-qty.html 下半段）：記一筆選項小 sheet 的「料」那一組與今日頁 PortionMods 共用。
    五組各一行小標、兩欄格子；一格＝左邊整塊「加一份」（名字＋一份幾卡）、挑了右邊多一顆「−」。挑了的格子 --accent-soft 底＋1.5px 主藍內框、名字轉 --accent-dark。 */
-.mt-pick { margin-top: var(--s-1); }
 .pk-grp + .pk-grp { margin-top: var(--s-3); }
 .pk-lb { margin: 0 0 var(--s-1); font-size: var(--t-xs); letter-spacing: var(--track-xs); color: var(--ink-muted); }
 .pk-note { margin: 0 0 var(--s-2); font-size: var(--t-xs); letter-spacing: var(--track-xs); color: var(--ink-muted); }
@@ -2179,11 +2128,7 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 /* 底部確認列新增的蛋白/脂/碳誠實數字，判定跟今日頁三大營養素條同一條規則（DESIGN.md
    「三大營養素判定」）：脂肪／碳水各自獨立 >100% 轉破表，蛋白質不足不轉紅——蛋白質那個
    <span> 永遠不會拿到 .over class，不是這裡另外判過一次「不轉紅」 */
-.macro-line { display: flex; justify-content: space-between; gap: var(--s-3);
-  font-size: var(--t-xs); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.macro-line .over { color: var(--over); font-weight: 700; }
 /* v2.100：每格後面接「這次加了多少」。吃完後累計／目標才是判斷破表的依據，這個只是補上「這次的貢獻」，所以淡、不跟著 .over 變色變粗 */
-.macro-line .add { margin-left: var(--s-1); color: var(--ink-muted); font-weight: 400; }
 .pick-bar-btn { width: 100%; min-height: 52px; padding: 0 var(--s-5); border: none;
   border-radius: var(--r-btn); background: var(--accent); color: var(--on-accent);
   font-family: inherit; font-size: var(--t-md); font-weight: 700;
@@ -2193,14 +2138,6 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .pick-bar-btn:active { transform: translateY(1px); }
 .pick-bar-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pick-bar-btn:disabled { opacity: .6; cursor: default; }
-/* 底部兩顆（v2.188）：「再加一樣」淺底（次要，--fill）靠左、不撐開；「記下{餐} · K」主藍吃掉剩下的寬 */
-.pick-btns { display: flex; gap: var(--s-2); }
-.pick-btns .pick-bar-btn { flex: 1; width: auto; }
-.pick-more-btn { flex-shrink: 0; min-height: 52px; padding: 0 var(--s-4); border: none; border-radius: var(--r-btn); background: var(--fill); color: var(--ink);
-  font-family: inherit; font-size: var(--t-base); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.pick-more-btn:active { transform: translateY(1px); }
-.pick-more-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.pick-more-btn:disabled { opacity: .6; cursor: default; }
 /* 寫入失敗就地可見，已選內容不清空——記錄的地點正好是收訊最差的地方 */
 .sheet-error, .ed-error, .scan-error { color: var(--over); font-size: var(--t-sm); }
 .sheet-error { margin: 0; }
@@ -2267,9 +2204,7 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .form-more { display: flex; flex-direction: column; border-bottom: 1px solid var(--rule-subtle); padding-bottom: var(--s-1); margin-bottom: var(--s-3); }
 .form-more-label { margin: 0 0 var(--s-2) var(--s-1); font-size: var(--t-sm); letter-spacing: var(--track-xs); color: var(--ink-muted); }
 .form-more .seg { flex: none; margin-bottom: var(--s-1); }
-.form-more-hint { margin: 0 0 var(--s-4) var(--s-1); font-size: var(--t-xs); letter-spacing: var(--track-xs); color: var(--ink-muted); }
 .form-more .alias-field { margin-bottom: var(--s-1); }
-.form-more .alias-hint { margin-bottom: var(--s-2); }
 /* 別名的 chip：顯示用，✕ 拿掉。命中區 44px 由 ✕ 鈕自己撐，pill 本身只是字。 */
 .alias-chips { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); margin: 0 0 var(--s-4); padding: 0; list-style: none; }
 .alias-chips li { display: inline-flex; align-items: center; min-height: 36px; padding-left: var(--s-3); border-radius: var(--r-pill); background: var(--raised);
@@ -2432,3 +2367,268 @@ h3.sect-lb { margin: 0; font-weight: 700; }
   .form-lock.scan-filled .field-float input:not([id$="vendor"]) { animation: none; }
 }
 .flip { display: inline-block; }
+
+/* 選項格的 − 與料格最後一格的 ＋（v2.195 從字元換成 SVG）：記一筆與今日頁就地編輯共用；今日頁不在 .sheet 裡，線條屬性寫齊 */
+.pk-minus svg, .pk-new svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pk-minus, .pk-new { display: grid; place-items: center; }
+
+/* ═══ 記一筆＝杯貼的世界（v2.195，DESIGN「控件文法」「記一筆」；樣張 ui-directions-bc.html 方向 B）═══
+   **整段只在 .sheet[data-screen="log-sheet"] 裡生效**：食品卡、今日頁就地編輯、設定還是原本的長相，等它們重做時再搬。
+   底是 --ground，東西是白色杯貼（4px 圓角、頂邊茶綠色帶）；控件一種長相＝白底 1px 墨框 4px，選中＝實心墨、白字、小勾；
+   唯一的主鈕是茶綠實心；底部收據條上緣是虛線、每行用點線把字連到靠右的數字。 */
+.sheet[data-screen="log-sheet"] { color: var(--ink); background: var(--ground); --ci-ring: var(--ground);
+  --ink: var(--mark); --ink-muted: var(--mark-muted); --ink-faint: var(--mark-faint);
+  --rule: var(--hair); --rule-subtle: var(--hair);
+  --accent: var(--brand); --accent-dark: var(--brand-dark); --accent-soft: var(--brand-soft); --on-accent: var(--on-brand); --accent-ring: color-mix(in srgb, var(--brand) 20%, transparent); }
+/* 主畫面的外層只是給選項小 sheet 開著時掛 inert，不佔版面 */
+.sheet[data-screen="log-sheet"] .log-main { display: contents; }
+
+/* 頂欄：標題「記一筆 · 午餐」本身就是換餐的鈕（透明的原生 select 疊在上面，iOS 出滾輪） */
+.sheet[data-screen="log-sheet"] .log-head { padding: var(--s-2) var(--s-3) var(--s-1) var(--s-5); }
+.sheet[data-screen="log-sheet"] .log-title { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; min-height: 44px; border-radius: var(--r-ctl); }
+.sheet[data-screen="log-sheet"] .log-title .sheet-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-lg); font-weight: 800; letter-spacing: var(--track-lg); }
+.sheet[data-screen="log-sheet"] .log-title-go { width: 18px; height: 18px; flex: none; stroke-width: 2; }
+.sheet[data-screen="log-sheet"] .meal-select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: none; opacity: 0;
+  font-size: var(--t-md); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sheet[data-screen="log-sheet"] .meal-select:disabled { cursor: default; }
+.sheet[data-screen="log-sheet"] .log-title:has(.meal-select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sheet[data-screen="log-sheet"] .log-title:has(.meal-select:active) { opacity: .6; }
+.sheet[data-screen="log-sheet"] .icon-btn { color: var(--mark); }
+
+/* 段標只有一種：內文字級、700、墨色（不用小號放寬字距的標籤） */
+.sheet[data-screen="log-sheet"] .sect-lb { padding: var(--s-4) var(--s-5) var(--s-2); font-size: var(--t-base); font-weight: 700; color: var(--ink); line-height: 1.4; letter-spacing: 0; }
+.sheet[data-screen="log-sheet"] .food-scroll > :first-child .sect-lb, .sheet[data-screen="log-sheet"] .food-scroll > .sect-lb:first-child { padding-top: var(--s-2); }
+
+/* 欄位（控件文法）：白底、1px 墨框、4px 圓角；聚焦加 3px 光暈 */
+.sheet[data-screen="log-sheet"] .search-wrap { padding: var(--s-1) var(--s-5) var(--s-2); }
+.sheet[data-screen="log-sheet"] .search-box { min-height: var(--h-ctl); }
+.sheet[data-screen="log-sheet"] .search-box svg { color: var(--mark); }
+.sheet[data-screen="log-sheet"] .field-float input, .sheet[data-screen="log-sheet"] .field-float select, .sheet[data-screen="log-sheet"] .search-box {
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); border: none; border-radius: var(--r-ctl); }
+.sheet[data-screen="log-sheet"] .field-float input:focus, .sheet[data-screen="log-sheet"] .field-float select:focus, .sheet[data-screen="log-sheet"] .search-box:focus-within {
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 3px var(--accent-ring); }
+.sheet[data-screen="log-sheet"] .store-chip { border-radius: var(--r-ctl); }
+
+/* ── 這餐加了：一疊杯貼 ── 白底、頂邊 3px 茶綠色帶、4px 圓角；現在這一樣色帶 6px、字大一級，名字那段與短碼那段之間一條撕線。
+   第一行名字＋店家灰字、熱量靠右；第二行選了什麼（短碼一排，碼與碼之間細線）＋ ›、蛋白；整張是一顆鈕，點了開選項小 sheet */
+.sheet[data-screen="log-sheet"] .meal-rows { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0 var(--s-5); list-style: none; }
+.sheet[data-screen="log-sheet"] .meal-row { background: var(--card); border: none; border-top: 3px solid var(--brand); border-radius: var(--r-ctl); box-shadow: var(--shadow-1); }
+.sheet[data-screen="log-sheet"] .meal-row.is-current { border-top-width: 6px; }
+.sheet[data-screen="log-sheet"] .mr-head { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; min-height: 56px;
+  padding: var(--s-2) var(--s-4) var(--s-3); border: none; background: none; color: var(--ink); font-family: inherit; text-align: left; cursor: pointer;
+  -webkit-appearance: none; appearance: none; }
+.sheet[data-screen="log-sheet"] .mr-head:active { opacity: .7; }
+.sheet[data-screen="log-sheet"] .mr-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-ctl); }
+.sheet[data-screen="log-sheet"] .mr-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); min-width: 0; }
+.sheet[data-screen="log-sheet"] .is-current .mr-line + .mr-line { margin-top: var(--s-1); padding-top: var(--s-2); border-top: 1px dashed var(--leader); }
+.sheet[data-screen="log-sheet"] .mr-nm { flex: 1; min-width: 0; font-size: var(--t-base); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.sheet[data-screen="log-sheet"] .is-current .mr-nm { font-size: var(--t-md); font-weight: 800; }
+.sheet[data-screen="log-sheet"] .mr-vd { margin-left: var(--s-2); font-size: var(--t-sm); font-weight: 400; color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .mr-kc { flex: none; min-width: 3ch; text-align: right; white-space: nowrap; font-family: var(--font-num); font-size: var(--t-base); font-weight: 800;
+  font-variant-numeric: tabular-nums; color: var(--ink); }
+.sheet[data-screen="log-sheet"] .is-current .mr-kc { font-size: var(--t-lg); }
+.sheet[data-screen="log-sheet"] .mr-kc small { margin-left: 2px; font-family: var(--font-body); font-size: var(--t-sm); font-weight: 700; }
+.sheet[data-screen="log-sheet"] .mr-kc.is-pick { font-family: inherit; font-size: var(--t-sm); font-weight: 400; color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .mr-codes { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; font-size: var(--t-sm); font-weight: 700; line-height: 1.5; color: var(--ink); }
+.sheet[data-screen="log-sheet"] .mr-code + .mr-code::before { content: ""; display: inline-block; width: 1px; height: .85em; margin: 0 var(--s-2); vertical-align: -1px; background: var(--mark-muted); }
+.sheet[data-screen="log-sheet"] .mr-chev { width: 14px; height: 14px; margin-left: var(--s-1); flex: none; color: var(--ink-muted); stroke-width: 2; transform: none; }
+.sheet[data-screen="log-sheet"] .mr-head[aria-expanded="true"] .mr-chev { transform: none; }
+.sheet[data-screen="log-sheet"] .mr-pro { flex: none; font-size: var(--t-sm); color: var(--ink-muted); white-space: nowrap; }
+.sheet[data-screen="log-sheet"] .mr-pro .num { font-family: var(--font-num); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sheet[data-screen="log-sheet"] .mr-sub { font-size: var(--t-sm); color: var(--ink-muted); letter-spacing: 0; }
+.sheet[data-screen="log-sheet"] .meal-row .mr-near { margin: 0 var(--s-4) var(--s-3); }
+/* 還在估的：同一種貼紙，色帶畫成虛線（還不是確定的數字），一行字寫在等什麼；不另加光暈框 */
+.sheet[data-screen="log-sheet"] .meal-row.est.busy { border-top-style: dashed; }
+.sheet[data-screen="log-sheet"] .mr-est { display: flex; align-items: center; gap: var(--s-2); min-height: 56px; padding: var(--s-2) var(--s-4); }
+.sheet[data-screen="log-sheet"] .mr-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+
+/* 列內動作＝次要鈕：白底 1px 墨框 4px、墨字。視覺 32px 高，::before 把命中區撐到 44px */
+.sheet[data-screen="log-sheet"] .row-pill { border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--mark); }
+.sheet[data-screen="log-sheet"] .row-pill:disabled { color: var(--mark-faint); box-shadow: inset 0 0 0 1px var(--mark-faint); }
+.sheet[data-screen="log-sheet"] .est-near, .sheet[data-screen="log-sheet"] .dup-block { border-radius: var(--r-ctl); }
+
+/* ── 清單的列 ── 整列一顆切換鈕：左邊 20px 方框（按下＝實心墨＋白勾）、名字＋店家灰字、小字、右邊永遠是熱量 */
+.sheet[data-screen="log-sheet"] .find-list { padding: 0 var(--s-5); }
+.sheet[data-screen="log-sheet"] .find-list li + li { border-top: 1px solid var(--hair); }
+.sheet[data-screen="log-sheet"] .find-row { min-height: 56px; gap: var(--s-3); }
+.sheet[data-screen="log-sheet"] .find-row:focus-visible { border-radius: var(--r-ctl); }
+.sheet[data-screen="log-sheet"] .pr-mark { position: relative; flex: none; width: 20px; height: 20px; border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
+.sheet[data-screen="log-sheet"] .pick-row[aria-pressed="true"] .pr-mark { background: var(--mark); box-shadow: none; }
+.sheet[data-screen="log-sheet"] .pick-row[aria-pressed="true"] .pr-mark::before { content: ""; position: absolute; left: 5px; top: 5px; width: 9px; height: 5px;
+  border-left: 2px solid var(--on-mark); border-bottom: 2px solid var(--on-mark); transform: rotate(-45deg); }
+.sheet[data-screen="log-sheet"] .pick-row:disabled { cursor: default; }
+.sheet[data-screen="log-sheet"] .pick-row:disabled .pr-mark { box-shadow: inset 0 0 0 1px var(--mark-faint); }
+.sheet[data-screen="log-sheet"] .fr-nm { font-size: var(--t-base); font-weight: 600; }
+.sheet[data-screen="log-sheet"] .fr-nm .hl { color: var(--ink); font-weight: 800; }
+.sheet[data-screen="log-sheet"] .fr-vd { margin-left: var(--s-2); font-size: var(--t-sm); font-weight: 400; color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .fr-sub { font-size: var(--t-sm); color: var(--ink-muted); letter-spacing: 0; }
+.sheet[data-screen="log-sheet"] .fr-kc { font-size: var(--t-sm); color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .fr-kc.num { font-family: var(--font-num); font-size: var(--t-base); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sheet[data-screen="log-sheet"] .pick-more { width: auto; margin: 0 var(--s-5) 0 calc(var(--s-5) + 20px + var(--s-3)); border-top: none; min-height: var(--h-ctl); }
+.sheet[data-screen="log-sheet"] .find-empty { color: var(--ink-muted); }
+
+/* 搭配卡：選項是控件文法的「選項」長相＋卡數＋＋ */
+.sheet[data-screen="log-sheet"] .pair-card { margin: var(--s-4) var(--s-5) 0; padding: 0; background: none; }
+.sheet[data-screen="log-sheet"] .pair-head { font-size: var(--t-base); }
+.sheet[data-screen="log-sheet"] .pair-room { font-size: var(--t-sm); }
+.sheet[data-screen="log-sheet"] .pair-chip { min-height: var(--h-ctl); border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--mark); font-weight: 700; }
+.sheet[data-screen="log-sheet"] .pair-chip .num { font-family: var(--font-num); color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .pair-chip svg { color: var(--mark); stroke-width: 2; }
+
+/* ── 沒有？── 清單最後三個安靜的備案：茶綠文字鈕，用 AI 估前面一顆太陽點（AI 的身分）；只記熱量原地展開一張白卡 */
+.sheet[data-screen="log-sheet"] .log-fallback { padding-bottom: var(--s-4); }
+.sheet[data-screen="log-sheet"] .log-tools { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 0 var(--s-5); border: none; }
+.sheet[data-screen="log-sheet"] .log-tool, .sheet[data-screen="log-sheet"] .log-tool.ai-card-btn { display: inline-flex; flex-direction: row; align-items: center; gap: var(--s-1);
+  width: auto; min-height: var(--h-ctl); padding: 0; border: none; border-radius: var(--r-ctl); background: none; box-shadow: none; color: var(--accent);
+  font-family: inherit; font-size: var(--t-base); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sheet[data-screen="log-sheet"] .log-tool.ai-card-btn::before { content: ""; flex: none; width: 8px; height: 8px; margin: 0 var(--s-1) 0 2px; border-radius: 50%;
+  background: var(--sun); }
+.sheet[data-screen="log-sheet"] .log-tool:disabled { color: var(--mark-faint); cursor: default; }
+.sheet[data-screen="log-sheet"] .log-tool .lt-go { width: 16px; height: 16px; color: currentColor; stroke-width: 2; transition: transform var(--dur-base) var(--ease); }
+.sheet[data-screen="log-sheet"] .log-tool[aria-expanded="true"] { background: none; box-shadow: none; }
+.sheet[data-screen="log-sheet"] .log-tool[aria-expanded="true"] .lt-go { transform: rotate(180deg); }
+.sheet[data-screen="log-sheet"] .log-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sheet[data-screen="log-sheet"] .kcal-panel { align-self: stretch; margin: 0 0 var(--s-2); padding: var(--s-3); border-radius: var(--r-ctl); background: var(--card); box-shadow: var(--shadow-1); }
+.sheet[data-screen="log-sheet"] .kcal-panel-lb { font-size: var(--t-base); font-weight: 700; letter-spacing: 0; color: var(--ink); }
+.sheet[data-screen="log-sheet"] .est-tier { border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
+.sheet[data-screen="log-sheet"] .est-tier b { font-weight: 800; }
+.sheet[data-screen="log-sheet"] .est-tier small { font-family: var(--font-num); color: var(--ink); font-weight: 700; }
+.sheet[data-screen="log-sheet"] .kcal-panel .est-own input, .sheet[data-screen="log-sheet"] .est-own input { border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
+.sheet[data-screen="log-sheet"] .est-own input:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 3px var(--accent-ring); }
+
+/* ── 底部收據條 ── 白底、上緣 1px 墨色虛線；兩行「標籤 ······ 數字」：N 樣 ⋯ K 卡、記下後還能吃 ⋯ N 卡（會超整行 --over、字寫「會超」）；最後唯一的主鈕。
+   選項小 sheet 的底部（.os-foot）照樣有第二行，同一套 */
+.sheet[data-screen="log-sheet"] .pick-bar { gap: var(--s-2); border-top: 1px dashed var(--mark); background: var(--card); }
+.sheet[data-screen="log-sheet"] .pick-bar .pick-line { flex-direction: column; align-items: stretch; gap: 2px; }
+.sheet[data-screen="log-sheet"] :is(.pick-bar, .os-foot) :is(.sub, .remain, .over-delta) { display: flex; align-items: baseline; min-width: 0; white-space: nowrap; line-height: 1.5;
+  font-size: var(--t-base); font-weight: 700; color: var(--ink); }
+.sheet[data-screen="log-sheet"] :is(.pick-bar, .os-foot) .pl-l { flex: none; }
+.sheet[data-screen="log-sheet"] :is(.pick-bar, .os-foot) .pl-dots { flex: 1; min-width: var(--s-4); margin: 0 var(--s-2); border-bottom: 2px dotted var(--leader); transform: translateY(-4px); }
+.sheet[data-screen="log-sheet"] :is(.pick-bar, .os-foot) .pl-v { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sheet[data-screen="log-sheet"] :is(.pick-bar, .os-foot) .pl-v .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.sheet[data-screen="log-sheet"] .pick-bar .sub .pl-v .num { font-size: var(--t-lg); font-weight: 800; }
+.sheet[data-screen="log-sheet"] :is(.pick-bar, .os-foot) .pl-v small { margin-left: 2px; font-size: var(--t-sm); font-weight: 700; }
+.sheet[data-screen="log-sheet"] :is(.pick-bar, .os-foot) .over-delta, .sheet[data-screen="log-sheet"] :is(.pick-bar, .os-foot) .over-delta * { color: var(--over); }
+.sheet[data-screen="log-sheet"] .pick-hint { font-size: var(--t-sm); color: var(--ink-muted); }
+/* 主鈕：茶綠實心、4px 圓角；一個畫面最多一顆 */
+.sheet[data-screen="log-sheet"] .pick-bar-btn { border-radius: var(--r-ctl); background: var(--brand); color: var(--on-brand); }
+.sheet[data-screen="log-sheet"] .pick-bar-btn:active { background: var(--brand-dark); }
+.sheet[data-screen="log-sheet"] .pick-bar-btn:focus-visible { outline-color: var(--brand); }
+.sheet[data-screen="log-sheet"] .pick-bar-btn:disabled { opacity: .45; }
+
+/* ── 選項小 sheet（樣張 B③）── 從記一筆底部升起的一張大杯貼：頂邊 6px 色帶；頭一行名字＋店家、熱量、⋯；
+   下面杯型、甜度、配料、份數每組一個小標，選項全是同一種長相；底部照樣有「記下後還能吃」那一行＋「好了」 */
+.sheet[data-screen="log-sheet"] .opt-layer { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end;
+  border-radius: inherit; overflow: hidden; }
+.sheet[data-screen="log-sheet"] .opt-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--mark) 36%, transparent); animation: scrim-in var(--dur-base) var(--ease) both; }
+.sheet[data-screen="log-sheet"] .opt-sheet { position: relative; display: flex; flex-direction: column; max-height: calc(100% - 56px); min-height: 0;
+  background: var(--card); border-top: 6px solid var(--brand); border-radius: var(--r-ctl) var(--r-ctl) 0 0; box-shadow: var(--shadow-3); outline: none;
+  animation: opt-in var(--dur-sheet) var(--ease-sheet) both; }
+@keyframes opt-in { from { transform: translateY(100%); } to { transform: none; } }
+.sheet[data-screen="log-sheet"] .os-head { display: flex; align-items: center; gap: var(--s-3); flex-shrink: 0; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-5);
+  border-bottom: 1px dashed var(--leader); }
+.sheet[data-screen="log-sheet"] .os-nm { flex: 1; min-width: 0; margin: 0; font-size: var(--t-md); font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.sheet[data-screen="log-sheet"] .os-vd { margin-left: var(--s-2); font-size: var(--t-sm); font-weight: 400; color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .os-kc { flex: none; font-family: var(--font-num); font-size: var(--t-lg); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sheet[data-screen="log-sheet"] .os-kc small { margin-left: 2px; font-family: var(--font-body); font-size: var(--t-sm); font-weight: 700; }
+/* 這一樣已經不在食品庫（別的分頁刪了）：一句灰字，拿掉在 ⋯ 裡 */
+.sheet[data-screen="log-sheet"] .os-gone { margin: var(--s-3) 0; color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .os-more-btn { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: none; border-radius: var(--r-ctl);
+  background: none; color: var(--mark); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sheet[data-screen="log-sheet"] .os-more-btn svg { width: 22px; height: 22px; stroke-width: 3; }
+.sheet[data-screen="log-sheet"] .os-more-btn[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--mark); }
+.sheet[data-screen="log-sheet"] .os-more-btn:active { opacity: .6; }
+.sheet[data-screen="log-sheet"] .os-more-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sheet[data-screen="log-sheet"] .os-more { display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0; padding: var(--s-1) var(--s-5) var(--s-2);
+  border-bottom: 1px solid var(--hair); }
+.sheet[data-screen="log-sheet"] .os-more .mr-line { align-self: stretch; align-items: center; }
+.sheet[data-screen="log-sheet"] .os-more .est-why { margin: 0 0 var(--s-1); font-size: var(--t-sm); }
+.sheet[data-screen="log-sheet"] .os-more-item { min-height: var(--h-ctl); padding: 0; border: none; background: none; color: var(--accent); font-family: inherit; font-size: var(--t-base); font-weight: 700;
+  text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sheet[data-screen="log-sheet"] .os-more-item:active { opacity: .6; }
+.sheet[data-screen="log-sheet"] .os-more-item:disabled { color: var(--mark-faint); cursor: default; }
+.sheet[data-screen="log-sheet"] .os-more-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-ctl); }
+.sheet[data-screen="log-sheet"] .mr-lb { font-size: var(--t-base); font-weight: 700; color: var(--ink); }
+.sheet[data-screen="log-sheet"] .mr-kcin { display: flex; align-items: center; gap: var(--s-1); font-size: var(--t-sm); color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .mr-kcin input { width: 96px; min-height: var(--h-ctl); padding: 0 var(--s-3); border: none; border-radius: var(--r-ctl); text-align: right;
+  font-family: var(--font-num); font-size: var(--t-md); color: var(--ink); font-variant-numeric: tabular-nums; background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
+.sheet[data-screen="log-sheet"] .mr-kcin input:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 3px var(--accent-ring); }
+.sheet[data-screen="log-sheet"] .os-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) var(--s-5) var(--s-4);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sheet[data-screen="log-sheet"] .os-body::-webkit-scrollbar { display: none; }
+.sheet[data-screen="log-sheet"] .os-body > p { margin: 0; }
+.sheet[data-screen="log-sheet"] .os-body .est-why, .sheet[data-screen="log-sheet"] .os-body .mods-skipped { font-size: var(--t-sm); letter-spacing: 0; }
+.sheet[data-screen="log-sheet"] .os-body .est-fixed { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin: 0; border-radius: var(--r-ctl); color: var(--ink); font-size: var(--t-sm); }
+.sheet[data-screen="log-sheet"] .os-body .est-fix { padding: 0; }
+.sheet[data-screen="log-sheet"] .os-body .est-go { border-radius: var(--r-ctl); }
+.sheet[data-screen="log-sheet"] .os-body .est-fix-in { border-radius: var(--r-ctl); }
+.sheet[data-screen="log-sheet"] .os-groups { display: flex; flex-direction: column; gap: var(--s-4); }
+.sheet[data-screen="log-sheet"] .os-lb { margin: 0 0 var(--s-2); font-size: var(--t-base); font-weight: 700; color: var(--ink); }
+.sheet[data-screen="log-sheet"] .os-lb-note { font-size: var(--t-sm); font-weight: 400; color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .os-legend { display: flex; align-items: center; gap: 5px; margin: 0; font-size: var(--t-sm); color: var(--ink-muted); }
+.sheet[data-screen="log-sheet"] .os-opts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.sheet[data-screen="log-sheet"] .os-opt { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 64px; min-height: var(--h-ctl);
+  padding: 0 var(--s-3); border: none; border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--mark);
+  font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sheet[data-screen="log-sheet"] .os-opt[aria-pressed="true"] { background: var(--mark); box-shadow: none; color: var(--on-mark); }
+.sheet[data-screen="log-sheet"] .os-opt:active { opacity: .7; }
+.sheet[data-screen="log-sheet"] .os-opt:disabled { color: var(--mark-faint); box-shadow: inset 0 0 0 1px var(--mark-faint); cursor: default; }
+.sheet[data-screen="log-sheet"] .os-opt[aria-pressed="true"]:disabled { background: var(--mark-faint); color: var(--on-mark); box-shadow: none; }
+.sheet[data-screen="log-sheet"] .os-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 「在這一組裡加一個」：虛線框、灰色 ＋，跟「選項」分得開（它不會被選中） */
+.sheet[data-screen="log-sheet"] .os-opt.os-add { min-width: var(--h-ctl); padding: 0; border: 1px dashed var(--mark-muted); box-shadow: none; background: none; color: var(--mark-muted); }
+.sheet[data-screen="log-sheet"] .os-opt.os-add svg { width: 18px; height: 18px; stroke-width: 2; }
+.sheet[data-screen="log-sheet"] .os-opt.os-add:disabled { border-color: var(--mark-faint); color: var(--mark-faint); }
+.sheet[data-screen="log-sheet"] .os-foot { display: flex; flex-direction: column; gap: var(--s-2); flex-shrink: 0;
+  padding: var(--s-3) var(--s-5) calc(var(--s-3) + env(safe-area-inset-bottom)); border-top: 1px dashed var(--mark); background: var(--card); }
+
+/* 選中的小勾（份數、選項格、料格、分段）：CSS 畫，字不變 */
+.sheet[data-screen="log-sheet"] .os-opt[aria-pressed="true"]::before, .sheet[data-screen="log-sheet"] .qty-chip[aria-pressed="true"]::before,
+.sheet[data-screen="log-sheet"] .pk-item.is-on .pk-add b::before, .sheet[data-screen="log-sheet"] .seg button[aria-pressed="true"] .seg-label::before {
+  content: ""; display: inline-block; flex: none; width: 8px; height: 4px; margin: 0 6px 3px 0; vertical-align: middle;
+  border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+
+/* 份數：一排「選項」＋其他打開的步進器（白底 1px 墨框一整條） */
+.sheet[data-screen="log-sheet"] .qty-chip { display: inline-flex; align-items: center; justify-content: center; min-height: var(--h-ctl); border-radius: var(--r-ctl);
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--mark); }
+.sheet[data-screen="log-sheet"] .qty-chip[aria-pressed="true"] { background: var(--mark); box-shadow: none; color: var(--on-mark); }
+.sheet[data-screen="log-sheet"] .qty-chip:disabled { opacity: 1; color: var(--mark-faint); box-shadow: inset 0 0 0 1px var(--mark-faint); }
+.sheet[data-screen="log-sheet"] .qty-stepper { background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); border-radius: var(--r-ctl); }
+.sheet[data-screen="log-sheet"] .qty-btn { border-radius: var(--r-ctl); background: none; box-shadow: none; color: var(--mark); }
+.sheet[data-screen="log-sheet"] .qty-value:focus { background: var(--card); box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 3px var(--accent-ring); border-radius: var(--r-ctl); }
+
+/* 分段（料格的油量、表單）：白底 1px 墨框，格與格之間 1px 墨線；選中＝滑過去的實心墨塊＋白字＋勾 */
+.sheet[data-screen="log-sheet"] .seg { padding: 0; background: var(--card); border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--mark); overflow: hidden; }
+.sheet[data-screen="log-sheet"] .seg button { border-radius: 0; color: var(--mark); font-weight: 700; }
+.sheet[data-screen="log-sheet"] .seg button + button { box-shadow: inset 1px 0 0 var(--mark); }
+.sheet[data-screen="log-sheet"] .seg button[aria-pressed="true"] { color: var(--on-mark); }
+.sheet[data-screen="log-sheet"] .seg button:disabled { color: var(--mark-faint); }
+.sheet[data-screen="log-sheet"] .seg-thumb { border-radius: 0; background: var(--mark); box-shadow: none; }
+.sheet[data-screen="log-sheet"] .seg-label { display: flex; align-items: center; justify-content: center; }
+
+/* 料格：一格＝「選項」的長相；挑了＝實心墨、白字、勾，右邊多一顆 − */
+.sheet[data-screen="log-sheet"] .pk-lb { font-size: var(--t-sm); font-weight: 700; letter-spacing: 0; color: var(--ink); }
+.sheet[data-screen="log-sheet"] .pk-note { font-size: var(--t-sm); letter-spacing: 0; }
+.sheet[data-screen="log-sheet"] .pk-grid { gap: var(--s-2); }
+.sheet[data-screen="log-sheet"] .pk-item { border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
+.sheet[data-screen="log-sheet"] .pk-item.is-on { background: var(--mark); box-shadow: none; }
+.sheet[data-screen="log-sheet"] .pk-item.is-on .pk-add, .sheet[data-screen="log-sheet"] .pk-item.is-on .pk-add b,
+.sheet[data-screen="log-sheet"] .pk-item.is-on .pk-add small, .sheet[data-screen="log-sheet"] .pk-item.is-on .pk-minus { color: var(--on-mark); }
+.sheet[data-screen="log-sheet"] .pk-item.is-on .pk-minus { box-shadow: inset 1px 0 0 var(--mark-muted); }
+.sheet[data-screen="log-sheet"] .pk-item:not(.is-on):has(.pk-add:disabled) { box-shadow: inset 0 0 0 1px var(--mark-faint); }
+.sheet[data-screen="log-sheet"] .pk-add small { font-family: var(--font-num); }
+.sheet[data-screen="log-sheet"] .pk-new { border: 1px dashed var(--mark-muted); border-radius: var(--r-ctl); color: var(--mark-muted); }
+.sheet[data-screen="log-sheet"] .pk-new:disabled { border-color: var(--mark-faint); color: var(--mark-faint); }
+
+/* ── 食品庫頁（sheet 裡）── 底同主畫面 --ground；「新增食物」是次要鈕（白底 1px 墨框 4px） */
+.sheet[data-screen="log-sheet"] .libp-head .sheet-title { font-size: var(--t-lg); font-weight: 800; letter-spacing: var(--track-lg); }
+.sheet[data-screen="log-sheet"] .libp-new { justify-content: center; width: calc(100% - 2 * var(--s-5)); min-height: var(--h-ctl); margin: var(--s-1) var(--s-5) var(--s-2); padding: 0 var(--s-3);
+  border: none; border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--mark); }
+.sheet[data-screen="log-sheet"] .libp-new svg { color: var(--mark); }
+.sheet[data-screen="log-sheet"] .back-btn { color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet[data-screen="log-sheet"] .opt-sheet, .sheet[data-screen="log-sheet"] .opt-scrim { animation: none; }
+  .sheet[data-screen="log-sheet"] .log-tool .lt-go { transition-duration: .01ms; }
+}

@@ -1,14 +1,14 @@
 /* 記一筆的「食品庫」頁（spec「記一筆重做：兩個情境」，v2.167，樣張 `_design-sample/logsheet-c5.html` 一、`logsheet-c3.html` 1-6）：
    工具列「食品庫」換到這一頁。可搜尋（同主畫面的比對：一張清單、完全符合排前面）、沒搜尋時照類型分組（組標小灰字）、＋ 加進這一餐；
    最上面「＋ 新增食物（自己填營養標示）」＝原本的新增食物表單；底部「加 N 樣，回到{餐別}」。
-   列跟主畫面「找東西的列」同一種（FindRow），搜尋同主畫面一樣東西一列（v2.179）；勾的是食物本身那一列（不記品名、店家）。這一樣已經在這一餐（從哪裡加、記成什麼都算）就是 ✓。 */
+   列跟主畫面「找東西的列」同一種（PickRow，v2.195），搜尋同主畫面一樣東西一列（v2.179）；勾的是食物本身那一列（不記品名、店家）。這一樣已經在這一餐（從哪裡加、記成什麼都算）就是選中的樣子。 */
 import { useRef, useState, type ReactNode } from 'react'
 import { SheetGrabZone } from '@/components/SpringSheet'
 import type { Food } from '@/lib/api'
 import { categoryOf, FOOD_CATEGORIES, type FoodCategory } from '@/lib/categories'
 import { searchFoods } from '@/lib/logFind'
 import { isPickBase } from '@/lib/portionMods'
-import FindRow from './FindRow'
+import { PickRow } from './LogPick'
 
 interface Props {
   /** sheet 的關閉鈕（跟主畫面同一顆）。 */
@@ -36,7 +36,7 @@ export default function LogLibrary({ close, mealLabel, foods, oldNames, inMealFo
   const composingRef = useRef(false)
   const query = filter.trim()
   const row = (f: Food, hits?: number[], aka?: string | null) => (
-    <FindRow
+    <PickRow
       key={f.id}
       rowKey={`lib:${f.id}`}
       name={f.name}
@@ -107,9 +107,9 @@ export default function LogLibrary({ close, mealLabel, foods, oldNames, inMealFo
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
-          新增食物（自己填營養標示）
+          新增食物
         </button>
-        {foods.length === 0 ? <p className="find-empty">食品庫還是空的，按上面新增第一筆。</p> : body}
+        {foods.length === 0 ? <p className="find-empty">食品庫還是空的</p> : body}
       </div>
       <div className="pick-bar">
         <button className="pick-bar-btn" type="button" onClick={onBack}>

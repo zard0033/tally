@@ -236,3 +236,5 @@ schemaVersion: 1
 
 2026-12-14 v2.193 段 3b（本機，push 前）：`--list` 540 條 27 檔（新檔 custom-mods 12 條）。vitest 40 檔 1012、build、lint 過。`e2e:affected` 判 FULL → smoke 34 過；受影響 5 檔（custom-mods、portion-mods、pick-items、inline-edit、log-sheet）109 過（第一次 3 紅：三條精確列表斷言沒算到「＋ 加選項」「自己加的」，屬預期改動）。mutation：479/330 倍數取 2 位、自訂倍數排到甜度後、飯量吃倍數（原測試撞 250 g 上限而存活，補低於上限的案例才紅）、刪掉的選項不進 names、12 碼停用、刪食物的紀錄名字，全紅。DDL 對線上 authenticated begin…rollback 試跑 13 種該擋的全擋、刪食物組標刪除。
 2026-12-14 v2.193 CI（9af3146，run 49203997839）：build、pw、burn-in 75 過；e2e 8 份 67＋91＋15＋93＋73＋58＋76＋67＝540 過、0 flaky，deploy success。
+2026-12-14 v2.194 修 5 個 bug（本機，push 前）：新增 7 條（log-pick F5×3、log-sheet F18、inline-edit F26/F28、meal-suggest F28）。vitest 40 檔 1013、build、lint 過；`e2e:affected` 判 FULL → smoke 34 過；受影響 7 檔 173 過。mutation：F5 守衛改無條件、拿掉 setSaid、aria 單位改回卡、is-edit 列 margin 放回、::before 內縮歸零，全紅。
+2026-12-14 v2.194 CI（0e6e1da，run 49229428346）：build（vitest 1013）、pw、burn-in 30 過；e2e 8 份 91＋73＋94＋16＋68＋68＋78＋58＝546 過、0 flaky，deploy success；`--list` 546 條 27 檔。

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPick, aiMarked, applyMods, dropPick, hasUnknownMods, isModOnly, isPickBase, MAX_MODS, modsInText, PICK_GROUPS, PICK_MAX_QTY, pickCount, pickLimit, PICKS, picksOf, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, modTokens, pickInGroup, sameInGroup, normalizeMods, noodleGramsOf, sameKnownMods, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, withPickOil, type Macros, type ModTarget } from './portionMods'
+import { addPick, applyMods, dropPick, hasUnknownMods, isModOnly, isPickBase, MAX_MODS, modsInText, PICK_GROUPS, PICK_MAX_QTY, pickCount, pickLimit, PICKS, picksOf, stripModWords, calcLineOf, groupsFor, invertMods, invertModsClamped, MOD_CODES, pickInGroup, normalizeMods, noodleGramsOf, sameKnownMods, riceGramsOf, HEALTH_BOX_RICE_MAX_G, suffixOf, summaryOf, toggleMod, withPickOil, type Macros, type ModTarget } from './portionMods'
 
 const drink = { name: '手搖飲（無糖純茶＋珍珠，大杯）', category: '飲料' }
 const pearlTea = { kcal: 165, protein: 0, fat: 0, carb: 41 }
@@ -266,28 +266,9 @@ describe('invertModsClamped（AI 原本的數字：算不回去就把負的夾�
   })
 })
 
-describe('一句話的字（記一筆展開，樣張 ai-row.html 乙）', () => {
+describe('單選組選一格', () => {
   const lemon = { name: '冬瓜檸檬', category: '飲料' }
   const bento = { name: '滷雞腿便當', category: '便當' }
-  const box = { name: '雞胸餐盒', category: '健康餐盒' }
-  it('每組一顆，照 groupsFor 的順序；單選組沒選寫預設、可複選的沒選是 ghost', () => {
-    expect(modTokens([], lemon).map((t) => [t.group, t.label, t.ghost])).toEqual([['cup', '大杯', false], ['sweet', '無糖', false], ['top', '＋配料', true]])
-    expect(modTokens(['cup:m', 'sweet:full', 'top:pearl', 'top:jelly'], lemon).map((t) => t.label)).toEqual(['中杯', '全糖', '＋珍珠＋寒天'])
-    expect(modTokens(['skin:off'], bento).map((t) => t.label)).toEqual(['正常飯量', '去皮'])
-    expect(modTokens(['rice:half'], bento).map((t) => t.label)).toEqual(['半飯', '帶皮'])
-    expect(modTokens([], box).map((t) => [t.label, t.ghost])).toEqual([['正常飯量', false], ['＋主菜', true]])
-    expect(modTokens(['main:chicken', 'main:egg'], box)[1]).toMatchObject({ label: '＋雞胸＋蛋', ghost: false, codes: ['main:chicken', 'main:egg'] })
-    expect(modTokens(['noodle:more'], { name: '牛肉麵', category: '麵食' }).map((t) => t.label)).toEqual(['加麵'])
-    expect(modTokens([], { name: '乳清', category: '蛋白質補充' })).toEqual([])
-  })
-  it('AI 估計的點：這一組現在選的跟 AI 假設的一樣才標；沒選的「＋配料」不標', () => {
-    const [cup, sweet, top] = modTokens(['sweet:slight'], lemon)
-    const ai = ['sweet:full']
-    expect([aiMarked(cup, ['sweet:slight'], ai), aiMarked(sweet, ['sweet:slight'], ai), aiMarked(top, ['sweet:slight'], ai)]).toEqual([true, false, false])
-    expect(sameInGroup(['top:jelly', 'top:pearl'], ['top:pearl', 'top:jelly'], 'top')).toBe(true)
-    const [, , picked] = modTokens(['top:pearl'], lemon)
-    expect(aiMarked(picked, ['top:pearl'], ['top:pearl'])).toBe(true)
-  })
   it('單選組選一格：同組換掉、其他組不動；null 是「沒調」', () => {
     expect(pickInGroup(['cup:m', 'sweet:full', 'top:pearl'], 'sweet', 'sweet:slight', lemon)).toEqual(['cup:m', 'sweet:slight', 'top:pearl'])
     expect(pickInGroup(['cup:m', 'sweet:full'], 'sweet', null, lemon)).toEqual(['cup:m'])
@@ -494,11 +475,6 @@ describe('挑料（spec「挑料：滷味、鹽水雞、麻辣燙」）', () => 
     expect(suffixOf(['skin:off', 'pick:broccoli:1'], { name: '鹽水雞腿', category: '小吃' })).toBe('（去皮・綠花椰）')
     expect(summaryOf(['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'], luwei)).toBe('豆干×3・王子麵・一般')
     expect(summaryOf([], luwei)).toBe('沒挑料')
-  })
-
-  it('一句話：一顆「料 N 樣」（沒挑是 ghost「＋料」），調味不另出一顆', () => {
-    expect(modTokens(['pick:tofu-sq:3', 'pick:instant-noodle:1', 'oil:normal'], luwei).map((t) => [t.group, t.label, t.ghost])).toEqual([['pick', '料 2 樣', false]])
-    expect(modTokens([], luwei).map((t) => [t.label, t.ghost])).toEqual([['＋料', true]])
   })
 
   it('算式：0 ＋ 豆干×3 192 ＋ 王子麵 249 ＋ 調味一般 45 ＝ 486 卡', () => {

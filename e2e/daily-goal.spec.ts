@@ -32,7 +32,8 @@ const rateSeg = (page: Page) => page.getByRole('group', { name: /^要多快/ })
 const rateBtn = (page: Page, v: string) => rateSeg(page).getByRole('button', { name: v, exact: true })
 const pressedRate = (page: Page) => rateSeg(page).locator('button[aria-pressed="true"]')
 const legacy = (page: Page) => page.locator('.goal-pace-legacy')
-const LEGACY_217 = '現在是每月 2.17 kg（舊設定，比最快那格還快）。點一格就換成那個速度。'
+/** 舊速度對不上五格：只寫現在的速度（v2.195 拿掉「（舊設定，…）。點一格就換成那個速度。」的解說） */
+const LEGACY_217 = '現在是每月 2.17 kg'
 const when = (page: Page) => page.locator('.goal-hero-when')
 const dirLine = (page: Page) => page.locator('.goal-plan-dir')
 async function setGoalKg(page: Page, kg: number) {
@@ -344,7 +345,8 @@ test('自訂目標：四格都標必填，離開整組才存、不合法不寫�
   await page.locator('.goal-seg-wrap .seg button', { hasText: '自動' }).click()
   await expect.poll(async () => (await profilePatches(page)).length).toBe(3)
   expect((await profilePatches(page))[2].body, '切回自動只動開關，自訂值要留著').toEqual({ use_custom_targets: false })
-  await expect(src(page)).toContainText('用公式估的')
+  // 回到公式：不另寫出處那一行（v2.195），自訂的那句也收掉
+  await expect(src(page).locator('.goal-hero-eq')).toHaveCount(0)
 })
 
 test('切自動／自訂時捲動位置回頂：自訂第一格不會被捲走', async ({ page }) => {
@@ -535,7 +537,8 @@ test('已改用的帳號：吃資料庫的值（numeric 字串）；改回公式
   // v2.143：改回公式也算一次變動——蓋今天（7 天內不問）、前值記 2000（可以還原）
   expect((await profilePatches(page))[0].body).toEqual({ measured_tdee: null, measured_tdee_on: TODAY, measured_tdee_prev: 2000 })
   await expect(heroNum(page)).not.toHaveText('1450')
-  await expect(src(page)).toContainText('用公式估的')
+  // 回到公式：不另寫出處那一行（v2.195），「用你最近 N 週的紀錄算的」也收掉
+  await expect(src(page).locator('.goal-hero-eq')).toHaveCount(0)
   await expect(page.locator('#g-activity')).toBeVisible()
   await expect(confirm(page), '剛改回公式就又跳卡片太吵').toHaveCount(0)
   await expect(est(page, '紀錄回推'), '改回之後點紀錄回推那一列可以再改用').toHaveJSProperty('tagName', 'BUTTON')
@@ -587,7 +590,9 @@ test('頂端是結果卡：每天吃、幾月到、來源；只有目標體重�
   await openGoal(page, { more: false })
 
   await expect(page.locator('.goal-hero-cap')).toHaveText('每天吃')
-  await expect(src(page)).toContainText('用公式估的，可能偏樂觀')
+  // 用公式估的不另寫一行出處（v2.195 拿掉「用公式估的，可能偏樂觀」）
+  await expect(src(page).locator('.goal-hero-eq')).toHaveCount(0)
+  await expect(src(page)).not.toContainText('可能偏樂觀')
   await expect(when(page), '還沒設目標體重').toHaveText('設一個目標體重，就算得出幾月到')
   await expect(goalInput(page)).toBeVisible()
   await expect(rateSeg(page)).toBeVisible()
@@ -1611,13 +1616,13 @@ test('目標體重打到一半直接點返回（iOS 不會失焦）：照樣存�
   expect((await profilePatches(page))[0].body).toEqual({ goal_weight_kg: 71.5, goal: 'cut' })
 })
 
-/* v2.166 樣張甲：存的舊值不在五格上時一格都不亮、下面一句說明；比最慢還慢的寫「比最慢那格還慢」。增重時單位寫「每月增幾 kg」 */
-test('舊速度不在五格上：一格都不亮、說是舊設定；點一格就換成那個速度', async ({ page }) => {
+/* v2.166 樣張甲：存的舊值不在五格上時一格都不亮、下面一句寫現在的速度（v2.195 拿掉「舊設定，比最慢那格還慢」的解說）。增重時單位寫「每月增幾 kg」 */
+test('舊速度不在五格上：一格都不亮、寫現在的速度；點一格就換成那個速度', async ({ page }) => {
   const fix = { ...FIX, profile: [{ ...FIX.profile[0], rate_kg_per_week: 0.05 }] } as unknown as typeof FIX
   await openApp(page, {}, fix)
   await openGoal(page, { more: false })
   // 0.05 kg/週 × 52 ÷ 12 ＝ 0.2167 → 0.22 kg/月
-  await expect(legacy(page)).toHaveText('現在是每月 0.22 kg（舊設定，比最慢那格還慢）。點一格就換成那個速度。')
+  await expect(legacy(page)).toHaveText('現在是每月 0.22 kg')
   await expect(pressedRate(page)).toHaveCount(0)
   await expect(page.locator('.goal-pace-unit')).toHaveText('每月瘦幾 kg')
   await expect(page.locator('.goal-pace-ends span')).toHaveText(['慢 · 吃多一點', '快 · 吃少一點'])
@@ -1633,7 +1638,7 @@ test('舊速度不在五格上：一格都不亮、說是舊設定；點一格�
   await expect(page.locator('.goal-pace-ends span')).toHaveText(['慢 · 吃少一點', '快 · 吃多一點'])
 })
 
-test('還沒設速度（減重但速度是 0）：一格都不亮、說「還沒設速度，點一格」；夾在兩格中間的舊值寫「不在這五格上」', async ({ page }) => {
+test('還沒設速度（減重但速度是 0）：一格都不亮、說「還沒設速度，點一格」', async ({ page }) => {
   const fix = { ...FIX, profile: [{ ...FIX.profile[0], rate_kg_per_week: 0 }] } as unknown as typeof FIX
   await openApp(page, {}, fix)
   await openGoal(page, { more: false })
@@ -1645,10 +1650,10 @@ test('還沒設速度（減重但速度是 0）：一格都不亮、說「還沒
   await expect(legacy(page)).toHaveCount(0)
 })
 
-test('舊速度夾在兩格中間（0.14 kg/週＝0.61 kg/月）：寫「不在這五格上」', async ({ page }) => {
+test('舊速度夾在兩格中間（0.14 kg/週＝0.61 kg/月）：一格都不亮、寫現在的速度', async ({ page }) => {
   const fix = { ...FIX, profile: [{ ...FIX.profile[0], rate_kg_per_week: 0.14 }] } as unknown as typeof FIX
   await openApp(page, {}, fix)
   await openGoal(page, { more: false })
   await expect(pressedRate(page)).toHaveCount(0)
-  await expect(legacy(page)).toHaveText('現在是每月 0.61 kg（舊設定，不在這五格上）。點一格就換成那個速度。')
+  await expect(legacy(page)).toHaveText('現在是每月 0.61 kg')
 })

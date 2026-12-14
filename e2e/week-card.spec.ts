@@ -7,7 +7,7 @@
    （FIX 的 75.95 kg 算出來 1693，比 AC 1 的打平 1673 還高，會被下限頂住）。 */
 import { test, expect, type Page } from '@playwright/test'
 import { FIX } from './fixtures'
-import { commitBtn, currentIso, gotoDate, openAppAt, pickFood } from './harness'
+import { commitBtn, currentIso, gotoDate, openAppAt, addFood } from './harness'
 
 const BMR = 1583.75
 const k = (eaten_on: string, meal: string, kcal: number) => ({ eaten_on, qty: 1, kcal, meal })
@@ -146,7 +146,8 @@ test('之前按過的「沒吃」開 App 就讀得到；「補記」開那一餐
   await expect(page.locator('.todo-ask[data-meal="breakfast"], .todo-ask[data-meal="lunch"]')).toHaveCount(0)
   await page.getByRole('button', { name: '復原「晚餐沒吃」' }).click()
   await page.locator('.todo-ask[data-meal="dinner"] .todo-row').click()
-  await expect(page.locator('.chiprow .chip[aria-pressed="true"]')).toHaveText('晚餐')
+  await expect(page.locator('[data-screen="log-sheet"] .sheet-title')).toHaveText('記一筆 · 晚餐')
+  await expect(page.getByLabel('換餐別')).toHaveValue('dinner')
 })
 
 test('今天：早餐過 11 點才問、晚餐當天不問；昨天的晚餐照問（AC 7）', async ({ page }) => {
@@ -245,7 +246,7 @@ const persistFix = () => {
 const addBanana = async (page: Page) => {
   const sheet = page.locator('[data-screen="log-sheet"]')
   await sheet.getByLabel('找食物').fill('香蕉')
-  await pickFood(sheet, '香蕉')
+  await addFood(sheet, '香蕉')
   await commitBtn(sheet).click()
   await expect(sheet).toHaveCount(0)
 }
@@ -342,8 +343,9 @@ test('這週卡底下「這週 N 餐沒記」：點了跳到最早那天；都�
   // 週一什麼都沒記（三餐）＋週二晚餐空著
   await openAppAt(page, WED, {}, tueFix({ kcalWindow: [k(TUE, 'breakfast', 400), k(TUE, 'lunch', 600)] }))
   const miss = page.locator('.wkb-miss')
-  await expect(miss).toHaveText('這週 4 餐沒記，至少照目標算從週一看')
-  await expect(miss).toHaveAccessibleName('這週 4 餐沒記，至少照目標算；從週一看')
+  // v2.195 拿掉「至少照目標算」的解說，數字照留
+  await expect(miss).toHaveText('這週 4 餐沒記從週一看')
+  await expect(miss).toHaveAccessibleName('這週 4 餐沒記；從週一看')
   // 跟柱子對得起來：沒記完的那兩天（週一、週二）是可點的虛線欄
   await expect(page.locator('.wkb-col.is-btn')).toHaveCount(2)
   await miss.click()
@@ -367,7 +369,8 @@ test('這週卡底下那一行：已經在最早那天，點了把那一餐的�
 test('這週卡底下那一行：按了沒吃就少一餐，剩 0 餐就收掉', async ({ page }) => {
   await openAppAt(page, WED, {}, tueFix())
   const miss = page.locator('.wkb-miss')
-  await expect(miss).toContainText('這週 1 餐沒記，至少照目標算')
+  await expect(miss).toContainText('這週 1 餐沒記')
+  await expect(miss).not.toContainText('至少照目標算')
   await expect(miss).toContainText('從週二看')
   await miss.click()
   expect(await currentIso(page)).toBe(TUE)

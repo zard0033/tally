@@ -1,54 +1,9 @@
-/* 記一筆「先選好一個」（spec「記一筆：先選好一個」）：預選、同名放店家、常吃組合。 */
+/* 記一筆的常吃組合（v2.195 起不預選，預選與同名放店家的測試隨函式拿掉）。 */
 import { describe, expect, it } from 'vitest'
 import type { Food } from './api'
 import { mealCombos } from './helpPick'
 import type { LogRecord } from './logFind'
-import { effectivePick, LAST_COMBO, oftenCombo, preselect, vendorKeys } from './logPick'
-
-const rows = [
-  { key: 'a', added: true },
-  { key: 'b', added: false },
-  { key: 'c', added: false },
-]
-
-describe('預選', () => {
-  it('框有字：第一個還沒加的（已加的跳過）', () => {
-    expect(preselect({ boxEmpty: false, cartEmpty: false, rows, hasLastCombo: true })).toBe('b')
-    expect(preselect({ boxEmpty: false, cartEmpty: true, rows: [{ key: 'x', added: false }], hasLastCombo: true })).toBe('x')
-  })
-  it('框有字、全都加了或沒結果：不預選', () => {
-    expect(preselect({ boxEmpty: false, cartEmpty: false, rows: [{ key: 'a', added: true }], hasLastCombo: false })).toBeNull()
-    expect(preselect({ boxEmpty: false, cartEmpty: true, rows: [], hasLastCombo: true })).toBeNull()
-  })
-  it('框空著、這一餐還沒加：有上次整組選整組，沒有選常吃第一名', () => {
-    expect(preselect({ boxEmpty: true, cartEmpty: true, rows, hasLastCombo: true })).toBe(LAST_COMBO)
-    expect(preselect({ boxEmpty: true, cartEmpty: true, rows: [{ key: 'b', added: false }], hasLastCombo: false })).toBe('b')
-  })
-  it('框空著、這一餐已經加了東西：不預選（按記下不能多記一樣沒選的）', () => {
-    expect(preselect({ boxEmpty: true, cartEmpty: false, rows, hasLastCombo: true })).toBeNull()
-    expect(preselect({ boxEmpty: true, cartEmpty: false, rows, hasLastCombo: false })).toBeNull()
-  })
-})
-
-describe('選的那個', () => {
-  it('自己點的還能選就用它，不能選（換了字、已加）就回預選', () => {
-    expect(effectivePick('c', 'b', () => true)).toBe('c')
-    expect(effectivePick('c', 'b', () => false)).toBe('b')
-    expect(effectivePick(null, 'b', () => true)).toBe('b')
-  })
-})
-
-describe('列上第二個資訊', () => {
-  it('同名兩列以上、有店家的放店家；不同名或沒店家的放熱量', () => {
-    const got = vendorKeys([
-      { key: '1', name: '雞腿便當', vendor: '大華' },
-      { key: '2', name: '雞腿便當', vendor: '池上' },
-      { key: '3', name: '雞腿便當', vendor: null },
-      { key: '4', name: '排骨便當', vendor: '大華' },
-    ])
-    expect([...got].sort()).toEqual(['1', '2'])
-  })
-})
+import { oftenCombo } from './logPick'
 
 describe('常吃組合', () => {
   const food = (id: number, name: string): Food => ({ id, name, vendor: null, kcal: 100, protein: 5, fat: 1, carb: 2, category: '早餐', aliases: [], category_manual: false, verified: true })

@@ -210,23 +210,26 @@ export function macroGap(cur: number, target: number): number | null {
 
 /* 補記過去某天時「剩 479」是錯的語意——那天已經過完了，沒有「剩」可言，
    歷史日看的是加進去之後那天總共吃了多少。剩餘／超出不用正負號，避免「+594」
-   被讀成「多攝取 594」。v2.10：熱量超標時「剩」讓位，超出量改掛在小計數字右邊
-   （`(+40)`），deltaText 與 remainText 因此互斥，同時只有一個非空。 */
+   被讀成「多攝取 594」。v2.195 起收據條寫「記下後還能吃 N 卡」／「記下後會超 N 卡」：
+   畫面字由呼叫端照 over 選，這裡給數字 amount（正數）與讀屏的 ariaLabel。 */
+/** 記一筆畫面上的卡數（v2.195）：四捨五入到整數、千分位逗號（1,300）。讀屏的 aria-label 照舊寫不帶逗號的數字。 */
+export const kcalText = (kcal: number): string => Math.round(kcal).toLocaleString('en-US')
+
 /* v2.47：參數從 `isToday` 更名為 `plannable`——**舊名字在明天這條路上是錯的**。
    分支要問的從來不是「是不是今天」而是「這天還能不能改變結果」，只是在只看得到今天以前，
    兩者剛好等價。明天開放之後名字就開始說謊，而說謊的名字正是漏改的溫床。 */
 export function pickBarRight(plannable: boolean, eatenKcal: number, targetKcal: number, picksKcal: number) {
   if (!plannable) {
     const total = Math.round(eatenKcal + picksKcal)
-    return { remainText: `共 ${total}`, deltaText: '', ariaLabel: `共 ${total} 大卡`, over: false }
+    return { ariaLabel: `共 ${total} 大卡`, over: false, amount: total }
   }
   const left = Math.round(targetKcal) - Math.round(eatenKcal + picksKcal)
   const over = left < 0
   return {
-    remainText: over ? '' : `剩 ${left}`,
-    deltaText: over ? `(+${-left})` : '',
     ariaLabel: over ? `超出 ${-left} 大卡` : `剩 ${left} 大卡`,
     over,
+    /** 收據條那一行的數字（v2.195）：還能吃多少，或會超多少（正數）；歷史日是當天總數 */
+    amount: Math.abs(left),
   }
 }
 
@@ -246,38 +249,6 @@ export function rowOverage(base: IntakeTotals, addKcal: number, addFat: number, 
     fat: over(base.fat + addFat, targets.fat),
     carb: over(base.carb + addCarb, targets.carb),
   }
-}
-
-/* 判定用 rowOverage 的 0.1 級精度（over.fat > 0 就代表「有超」），但顯示是整數——
-   兩個精度沒對齊會讓 0.1~0.4 這種超標量捨入成 0，畫面印出「+0g脂」這種語意錯亂的東西
-   （precommit review 抓到，2026-08-01）。兩支 format 函式都要用「捨到整數後還大於 0」
-   當顯示開關，而不是原始值大於 0。 */
-
-/** 「+26g脂 +32g碳」——不含熱量：kc 數字本身變色已經是熱量超標的訊號，sheet 底部的
- *  `(+40)` 也已經講了總計超出多少，delta 這裡再列一次「+110卡」會跟這兩處疊成三重複，
- *  使用者真機實測回報「看起來像同一件事講兩次」。只列真的觸發的，全部零回空字串
- *  （呼叫端據此決定要不要多畫一行）。只給視覺看——螢幕閱讀器要唸的版本見 formatOverAria，
- *  那邊沒有顏色可以借，熱量超標一樣要照唸。 */
-export function formatOverDelta(over: OverDelta): string {
-  const parts: string[] = []
-  const fat = Math.round(over.fat)
-  const carb = Math.round(over.carb)
-  if (fat > 0) parts.push(`+${fat}g脂`)
-  if (carb > 0) parts.push(`+${carb}g碳`)
-  return parts.join(' ')
-}
-
-/** formatOverDelta 的口語版，給 aria-label 唸——三項都照唸，螢幕閱讀器使用者沒有
- *  「kc 數字變色」這個視覺捷徑可以借，熱量超標一樣要用文字講出來。 */
-export function formatOverAria(over: OverDelta): string {
-  const parts: string[] = []
-  const kcal = Math.round(over.kcal)
-  const fat = Math.round(over.fat)
-  const carb = Math.round(over.carb)
-  if (kcal > 0) parts.push(`熱量會超出 ${kcal} 大卡`)
-  if (fat > 0) parts.push(`脂肪會超出 ${fat} 克`)
-  if (carb > 0) parts.push(`碳水會超出 ${carb} 克`)
-  return parts.join('，')
 }
 
 /** 計畫每週體重變化（kg，v2.137 體重趨勢頁的計畫線）：減重為負、增肌為正、維持 0。

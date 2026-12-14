@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  kcalText,
   computeTargets,
-  formatOverAria,
-  formatOverDelta,
   macroExceeds,
   num,
   numOrNull,
@@ -183,22 +182,34 @@ describe('macroExceeds（破表判定要跟顯示同粒度）', () => {
   })
 })
 
-describe('pickBarRight（DESIGN.md v2.10：超標時「剩」讓位給小計旁的 (+N)）', () => {
-  it('今日未超標：remainText 有值、deltaText 空、over 為 false', () => {
+describe('kcalText（DESIGN.md v2.195：記一筆的卡數千分位）', () => {
+  it('四捨五入到整數、千分位逗號', () => {
+    expect(kcalText(1299.6)).toBe('1,300')
+    expect(kcalText(980.4)).toBe('980')
+    expect(kcalText(12345)).toBe('12,345')
+  })
+  it('0 與負數照寫（超過多少由呼叫端取絕對值）', () => {
+    expect(kcalText(0)).toBe('0')
+    expect(kcalText(-1500)).toBe('-1,500')
+  })
+})
+
+describe('pickBarRight（DESIGN.md v2.195：收據條「記下後還能吃 N」／「記下後會超 N」）', () => {
+  it('今日未超標：還能吃的量、over 為 false', () => {
     const r = pickBarRight(true, 900, 1860, 300)
-    expect(r).toMatchObject({ remainText: '剩 660', deltaText: '', over: false })
+    expect(r).toEqual({ ariaLabel: '剩 660 大卡', over: false, amount: 660 })
   })
-  it('今日超標：deltaText 有值、remainText 讓位成空字串', () => {
+  it('今日超標：會超的量是正數、over 為 true', () => {
     const r = pickBarRight(true, 1500, 1860, 400)
-    expect(r).toMatchObject({ remainText: '', deltaText: '(+40)', over: true })
+    expect(r).toEqual({ ariaLabel: '超出 40 大卡', over: true, amount: 40 })
   })
-  it('剛好打平（== 不算超標）：走 remainText 那條、不是 deltaText', () => {
+  it('剛好打平（== 不算超標）：還能吃 0、不是會超', () => {
     const r = pickBarRight(true, 1000, 1860, 860)
-    expect(r).toMatchObject({ remainText: '剩 0', deltaText: '', over: false })
+    expect(r).toEqual({ ariaLabel: '剩 0 大卡', over: false, amount: 0 })
   })
-  it('非今日（歷史日）：一律「共 X」，deltaText 恆空、over 恆 false', () => {
+  it('非今日（歷史日）：一律當天總數，over 恆 false', () => {
     const r = pickBarRight(false, 1500, 1860, 400)
-    expect(r).toMatchObject({ remainText: '共 1900', deltaText: '', over: false })
+    expect(r).toEqual({ ariaLabel: '共 1900 大卡', over: false, amount: 1900 })
   })
 })
 
@@ -220,40 +231,6 @@ describe('rowOverage（逐筆超標預警，DESIGN.md v2.10——不含蛋白質
   it('== 不算超標，判定用捨入後的值（同 macroExceeds 的粒度）', () => {
     const base = { kcal: 1860, protein: 0, fat: 0, carb: 0 }
     expect(rowOverage(base, 0, 0, 0, targets).kcal).toBe(0)
-  })
-})
-
-describe('formatOverDelta（視覺版，不含熱量——kc 數字變色已經是那個訊號，避免三重複）', () => {
-  it('三個都觸發：熱量不出現在文字裡，只列脂肪／碳水', () => {
-    expect(formatOverDelta({ kcal: 110, fat: 26, carb: 12 })).toBe('+26g脂 +12g碳')
-  })
-  it('只有熱量觸發、脂肪碳水都沒有：回空字串（kc 數字自己變色就夠了）', () => {
-    expect(formatOverDelta({ kcal: 110, fat: 0, carb: 0 })).toBe('')
-  })
-  it('只有脂肪觸發：其餘不出現', () => {
-    expect(formatOverDelta({ kcal: 0, fat: 7, carb: 0 })).toBe('+7g脂')
-  })
-  it('全部沒觸發：空字串，呼叫端據此不畫這一行', () => {
-    expect(formatOverDelta({ kcal: 0, fat: 0, carb: 0 })).toBe('')
-  })
-  it('超出量在 0.1~0.4 之間：捨到整數是 0，不該顯示「+0g」（precommit review 2026-08-01 抓到）', () => {
-    expect(formatOverDelta({ kcal: 0, fat: 0.3, carb: 0.4 })).toBe('')
-  })
-  it('超出量剛好到 0.5：捨入後是 1，該顯示', () => {
-    expect(formatOverDelta({ kcal: 0, fat: 0.5, carb: 0 })).toBe('+1g脂')
-  })
-})
-
-describe('formatOverAria（口語版，三項都照唸——螢幕閱讀器沒有顏色可以借）', () => {
-  it('三個都觸發：熱量也要唸出來，跟 formatOverDelta 不同', () => {
-    expect(formatOverAria({ kcal: 110, fat: 26, carb: 12 }))
-      .toBe('熱量會超出 110 大卡，脂肪會超出 26 克，碳水會超出 12 克')
-  })
-  it('只有熱量觸發：formatOverDelta 這時是空字串，但 aria 版仍要講', () => {
-    expect(formatOverAria({ kcal: 110, fat: 0, carb: 0 })).toBe('熱量會超出 110 大卡')
-  })
-  it('超出量在 0.1~0.4 之間：捨到整數是 0，不該唸「超出 0 克」', () => {
-    expect(formatOverAria({ kcal: 0.2, fat: 0, carb: 0 })).toBe('')
   })
 })
 

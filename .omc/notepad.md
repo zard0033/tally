@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.193 段 3b 已部署（CI 540 綠）。v2.194 修記一筆／今日頁 5 個 bug（F5 只記熱量不再連猜的一起記、F18 估算中不算 0 卡、F26 垃圾桶收進卡內；F25／F28 原本就符合、補鎖），review APPROVE 級、3 MEDIUM 已修，push 後 CI 全量待確認。UI 整理：PRODUCT.md 已寫；Impeccable 擲方向，使用者 12-14 選「飲料杯貼」元件＋樣張 B 版面（保留記一筆卡片）；設計約定在本機 .impeccable/surfaces/（.impeccable 整個被 gitignore）。下一步：動工杯貼元件＋B 版記一筆 → finish review → DESIGN.md。3c 暫停到 UI 整理完。真機待看：搜尋打字時 sheet 高度、v2.187／188 舊項。
+v2.194 已部署（CI 546 綠）。v2.195 記一筆重新設計（飲料杯貼元件＋樣張 B 版面）：標題選單換餐、不預選（猜的不算進總數）、清單列是勾選、選項收進有標籤的小 sheet、收據兩行只有會超那行紅、主鈕不寫數字；新樣式只套記一筆（食品庫／今日頁仍舊樣子）；自言自語說明字刪除。finish review ship、code review APPROVE，vitest 997／smoke 34 綠；push 後 CI 全量待確認。下一步：今日頁、食品庫套杯貼元件（各自出方向）；3c 暫停到 UI 整理完。真機待看：標題 select 在 iOS 從標題往下拖、搜尋打字時 sheet 高度、v2.187／188 舊項。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
@@ -213,4 +213,6 @@ v2.193 段 3b 已部署（CI 540 綠）。v2.194 修記一筆／今日頁 5 個 
 [未修 2026-12-14] v2.193 review LOW：①照上次帶回 12 個代碼、又打了那筆沒有的條件字（「紅茶 中杯」），最後一個自訂代碼會被擠掉（LogSheet.tsx 約 724 行，要滿 12＋含自訂才會發生）②卡上數字改了沒存就加「打卡數」的選項，倍數照沒存的數字換算，之後取消不存就對不上（畫面有寫「現在一份 N 卡」）③listModLib 沒分頁（1000 筆上限，個人用量碰不到）。
 ### 2026-12-14 06:30
 [裁決 2026-12-14] 元件重新設計：方向＝「飲料杯貼」（現在這一樣是一張杯貼卡，已選短碼印在貼紙那一排、熱量靠右等寬；選項是 1px 墨框 4px 圓角短碼，選中＝實心墨白字小勾；底部收據式點線總計；唯一主鈕茶綠 #2F6B4F；底 #F1F1EE、墨 #111111）。版面＝ui-directions-bc 的 B（保留記一筆卡片）。草圖 .impeccable/mocks/decision/model-pick.html（本機、gitignore），seed:0750ab1ae1eeb7c0。另一台機器沒有這些檔，以這條為準。
+### 2026-12-14 10:04
+[裁決 2026-12-14] 記一筆清單上點已加的那列：跟這列會加的一樣（份數、微調相同）就只拿掉那一張；改過份數或微調的，改成打開它的選項小 sheet，要拿掉在裡面按。另：v2.195 的杯貼樣式刻意只 scope 在 .sheet[data-screen="log-sheet"]，其他畫面換世界時再一起換，避免同頁兩套。
 

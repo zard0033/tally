@@ -3,7 +3,7 @@
    店類換了套不上的、選項表讀不到的照 3a。規則與數字（倍數、套到哪、同名、12 個代碼）由 customMods.test.ts、portionMods.test.ts 釘；這裡驗畫面接線。
    各條都自己開 app、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { cardName, commitBtn, openApp, openFoodCard, openLibrary, openStore, pickFood } from './harness'
+import { closeOpts, commitBtn, openApp, openFoodCard, openLibrary, openStore, addFood, optSheet } from './harness'
 import { FIX, YDAY } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -40,7 +40,18 @@ const fixWith = (over: Record<string, unknown>) => ({ ...FIX, foods: [...FIX.foo
 
 const sheet = (page: Page) => page.locator('[data-screen="log-sheet"]')
 const box = (page: Page) => sheet(page).getByLabel('找食物', { exact: true })
-const card = (page: Page) => sheet(page).locator('.pick-card')
+/** 選項小 sheet（v2.195）：點貼紙打開；「加選項」收在右上「⋯」裡 */
+const optsOf = (page: Page) => optSheet(sheet(page))
+const openCur = async (page: Page) => {
+  await sheet(page).locator('.meal-row.is-current .mr-head').click()
+  await expect(optsOf(page)).toBeVisible()
+}
+const addModBtn = async (page: Page) => {
+  await optsOf(page).getByRole('button', { name: '更多', exact: true }).click()
+  return optsOf(page).locator('.os-more').getByRole('button', { name: '加選項', exact: true })
+}
+/** 一組裡的選項（不含最後那顆「在 X 裡加一個」） */
+const grpOpts = (page: Page, group: string) => optsOf(page).locator(`.os-grp[aria-label="${group}"] .os-opt:not(.os-add)`)
 const addMod = (page: Page) => page.locator('[data-screen="add-mod"]')
 const optRow = (page: Page, i: number) => addMod(page).locator('.am-opt').nth(i)
 const writes = async (page: Page, table: string, method: string) =>
@@ -51,15 +62,17 @@ async function openDinner(page: Page, fix: typeof FIX, opts = {}) {
   await openApp(page, opts, fix)
   await page.click('button.cta')
   await expect(sheet(page)).toBeVisible()
-  await sheet(page).locator('.chip', { hasText: '晚餐' }).click()
+  await sheet(page).getByLabel('換餐別').selectOption('dinner')
 }
 
-test('記一筆：薯條「＋ 加選項」加一組大小（中＝330、大打 479 卡、小 ×0.7）、只有這一樣；回來那一組開著，選大＝479，記下寫 x:<大>', async ({ page }) => {
+test('記一筆：薯條選項小 sheet「⋯ → 加選項」加一組大小（中＝330、大打 479 卡、小 ×0.7）、只有這一樣；回來小 sheet 開著有那一組，選大＝479，記下寫 x:<大>', async ({ page }) => {
   await openDinner(page, fixWith({}))
   await box(page).fill('麥當勞 薯條')
-  await pickFood(sheet(page), '薯條', '麥當勞')
-  await expect(card(page).locator('.mt-tok .mt-pill')).toHaveText(['1 份', '＋ 加選項'])
-  await card(page).locator('.mt-new').click()
+  await addFood(sheet(page), '薯條', '麥當勞')
+  await openCur(page)
+  // 還沒有自己的組：只有份數
+  await expect(optsOf(page).locator('.os-lb')).toHaveText(['份數'])
+  await (await addModBtn(page)).click()
 
   await expect(addMod(page)).toBeVisible()
   await expect(sheet(page).locator('.sheet-title')).toHaveText('加選項')
@@ -87,19 +100,21 @@ test('記一筆：薯條「＋ 加選項」加一組大小（中＝330、大打 
   await expect(addMod(page).locator('.am-sum')).toContainText('小 231 · 中 330 · 大 479 卡 · 粗估')
   await sheet(page).getByRole('button', { name: '存下來' }).click()
 
-  // 回到記一筆：同一樣還在卡上，「大小」那一排開著、寫存好了
-  await expect(cardName(sheet(page), '薯條', '麥當勞')).toHaveCount(1)
-  const panel = card(page).locator('.mt-opts[aria-label="大小"]')
-  await expect(panel.locator('.mt-pill')).toHaveText(['小', '中', '大', '＋'])
-  await expect(card(page).locator('.mt-saved')).toHaveText('「大小」存好了，只有這一樣')
+  // 回到記一筆：那一樣的選項小 sheet 開回來，有「大小」一組、寫存好了
+  await expect(optsOf(page).locator('.os-nm')).toHaveText('薯條，麥當勞')
+  await expect(grpOpts(page, '大小')).toHaveText(['小', '中', '大'])
+  await expect(optsOf(page).getByRole('button', { name: '在大小裡加一個' })).toBeVisible()
+  await expect(optsOf(page).locator('.mt-saved')).toHaveText('「大小」存好了，只有這一樣')
   const posted = (await writes(page, 'mod_groups', 'POST'))[0]
   expect(posted).toEqual({ name: '大小', choose: 'one', base_label: '中', scope: 'food', food_id: 61, scope_value: null })
   const opts = (await writes(page, 'mod_options', 'POST')).flat() as Record<string, unknown>[]
   expect(opts.map((o) => [o.label, o.factor, o.kcal, o.verified, o.group_id])).toEqual([['大', 1.4515, null, false, 500], ['小', 0.7, null, false, 500]])
 
-  await panel.getByRole('button', { name: '大', exact: true }).click()
-  await expect(card(page).locator('.mt-tok[data-group="x500"]')).toHaveText('大')
-  await expect(card(page).locator('.pc-kc b')).toHaveText('479')
+  await grpOpts(page, '大小').filter({ hasText: /^大$/ }).click()
+  await expect(grpOpts(page, '大小').filter({ hasText: /^大$/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(optsOf(page).locator('.os-kc-v')).toHaveText('479卡')
+  await closeOpts(sheet(page))
+  await expect(sheet(page).locator('.meal-row.is-current .mr-code').first()).toHaveText('大')
   await commitBtn(sheet(page)).click()
   await expect(sheet(page)).toHaveCount(0)
   const rows = await intakeRows(page)
@@ -110,8 +125,9 @@ test('記一筆：薯條「＋ 加選項」加一組大小（中＝330、大打 
 test('同名的組：已有店類的「加料」，新的只能套「只有這一樣」（蓋過它）；「大小」已經是只有這一樣的，擋下來', async ({ page }) => {
   await openDinner(page, fixWith({ modGroups: [SIZE, CHEESE], modOptions: [...SIZE_OPTS, ...CHEESE_OPTS] }))
   await box(page).fill('麥當勞 薯條')
-  await pickFood(sheet(page), '薯條', '麥當勞')
-  await card(page).locator('.mt-new').click()
+  await addFood(sheet(page), '薯條', '麥當勞')
+  await openCur(page)
+  await (await addModBtn(page)).click()
   await addMod(page).getByLabel('這一組叫', { exact: true }).fill('大小')
   await addMod(page).getByLabel('第一格（例：中）', { exact: true }).fill('一般')
   await optRow(page, 1).getByLabel('選項 1', { exact: true }).fill('超大')
@@ -125,73 +141,83 @@ test('同名的組：已有店類的「加料」，新的只能套「只有這�
   await expect(scopes.nth(0)).toBeEnabled()
   await expect(scopes.nth(1)).toBeDisabled()
   await expect(scopes.nth(2)).toBeDisabled()
-  await expect(addMod(page).locator('.fc-note', { hasText: '蓋過去' })).toHaveText('這一樣原本的「加料」（店類速食店都有）會被這一組蓋過去；同名的只出套得最窄的那一組')
+  await expect(addMod(page).locator('.fc-note', { hasText: '蓋過去' })).toHaveText('這一樣原本的「加料」（店類速食店都有）會被這一組蓋過去')
   await sheet(page).getByRole('button', { name: '存下來' }).click()
-  await expect(card(page).locator('.mt-saved')).toHaveText('「加料」存好了，只有這一樣')
+  await expect(optsOf(page).locator('.mt-saved')).toHaveText('「加料」存好了，只有這一樣')
   expect(await writes(page, 'mod_groups', 'POST')).toEqual([expect.objectContaining({ name: '加料', scope: 'food', food_id: 61 })])
 })
 
-test('打開的組最後「＋」在這一組多一個（特大 ×2＝660）；肯德基薯條沒有麥當勞那組大小', async ({ page }) => {
+test('組的最後一顆「在 X 裡加一個」在這一組多一個（特大 ×2＝660）；肯德基薯條沒有麥當勞那組大小', async ({ page }) => {
   await openDinner(page, fixWith({ modGroups: [SIZE], modOptions: SIZE_OPTS }))
   await box(page).fill('麥當勞 薯條')
-  await pickFood(sheet(page), '薯條', '麥當勞')
-  await card(page).locator('.mt-tok[data-group="x1"]').click()
-  await card(page).getByRole('button', { name: '在大小裡加一個' }).click()
+  await addFood(sheet(page), '薯條', '麥當勞')
+  await openCur(page)
+  await optsOf(page).getByRole('button', { name: '在大小裡加一個' }).click()
   await expect(sheet(page).locator('.sheet-title')).toHaveText('在「大小」加一個')
   await optRow(page, 0).getByLabel('選項 1', { exact: true }).fill('特大')
   await optRow(page, 0).getByLabel('倍數', { exact: true }).fill('2')
   await expect(optRow(page, 0).locator('.am-res')).toHaveText('＝ 660 卡')
   await sheet(page).getByRole('button', { name: '存下來' }).click()
-  await expect(card(page).locator('.mt-opts[aria-label="大小"] .mt-pill')).toHaveText(['小', '中', '大', '特大', '＋'])
-  await expect(card(page).locator('.mt-saved')).toHaveText('「特大」加進「大小」了')
+  await expect(grpOpts(page, '大小')).toHaveText(['小', '中', '大', '特大'])
+  await expect(optsOf(page).locator('.mt-saved')).toHaveText('「特大」加進「大小」了')
   const opts = (await writes(page, 'mod_options', 'POST')).flat() as Record<string, unknown>[]
   expect(opts).toEqual([expect.objectContaining({ group_id: 1, label: '特大', factor: 2, kcal: null, sort: 2 })])
 
+  await closeOpts(sheet(page))
   await box(page).fill('肯德基 薯條')
-  await pickFood(sheet(page), '薯條', '肯德基')
-  await expect(card(page).locator('.mt-tok .mt-pill')).toHaveText(['1 份', '＋ 加選項'])
+  await addFood(sheet(page), '薯條', '肯德基')
+  await openCur(page)
+  await expect(optsOf(page).locator('.os-nm')).toHaveText('薯條，肯德基')
+  await expect(optsOf(page).locator('.os-lb')).toHaveText(['份數'])
+  await expect(await addModBtn(page)).toBeEnabled()
 })
 
-test('12 個代碼滿了：「＋ 加選項」、組裡的「＋」停用', async ({ page }) => {
+test('12 個代碼滿了：「⋯」裡的「加選項」、組裡的「在 X 裡加一個」停用', async ({ page }) => {
   const many = group(3, { name: '配菜' })
   const twelve = Array.from({ length: 12 }, (_, i) => opt(31 + i, 3, `菜${i + 1}`, { kcal: 10, sort: i }))
   const mods = twelve.map((o) => `x:${o.id}`)
   await openDinner(page, fixWith({ modGroups: [many], modOptions: twelve, history: [{ eaten_on: YDAY, meal: 'dinner', food_id: 61, qty: 1, mods, kcal: 450, protein: 4, fat: 16, carb: 42 }] }))
   await box(page).fill('麥當勞 薯條')
-  await pickFood(sheet(page), '薯條', '麥當勞')
-  await expect(card(page).locator('.pc-kc b')).toHaveText('450')
-  await expect(card(page).locator('.mt-new')).toBeDisabled()
-  await card(page).locator('.mt-tok[data-group="x3"]').click()
-  await expect(card(page).getByRole('button', { name: '在配菜裡加一個' })).toBeDisabled()
+  await addFood(sheet(page), '薯條', '麥當勞')
+  await openCur(page)
+  await expect(optsOf(page).locator('.os-kc-v')).toHaveText('450卡')
+  await expect(optsOf(page).getByRole('button', { name: '在配菜裡加一個' })).toBeDisabled()
+  await expect(await addModBtn(page)).toBeDisabled()
 })
 
 test('料格「＋」補一樣進共用的料單：滷味補貢丸 60 卡，鹽水雞、麻辣燙也有；挑了照內建的算（＋一般調味）', async ({ page }) => {
   await openDinner(page, fixWith({}))
   await box(page).fill('滷味')
-  await expect(cardName(sheet(page), '滷味')).toHaveCount(1)
-  await expect(card(page).locator('.pk-lb')).toHaveText(['豆製品', '肉與內臟', '蛋', '蔬菜菇類', '主食', '自己加的'])
-  await card(page).getByRole('button', { name: '補一樣料' }).click()
+  // 挑料的底：點了直接打開選項小 sheet 挑料
+  await addFood(sheet(page), '滷味')
+  await expect(optsOf(page)).toBeVisible()
+  await expect(optsOf(page).locator('.pk-lb')).toHaveText(['豆製品', '肉與內臟', '蛋', '蔬菜菇類', '主食', '自己加的'])
+  await optsOf(page).getByRole('button', { name: '補一樣料' }).click()
   await expect(sheet(page).locator('.sheet-title')).toHaveText('補一樣料')
   await optRow(page, 0).getByLabel('名字', { exact: true }).fill('貢丸')
   await optRow(page, 0).getByLabel('一份幾卡', { exact: true }).fill('60')
   await optRow(page, 0).getByLabel('蛋白質 g', { exact: true }).fill('4')
   await sheet(page).getByRole('button', { name: '存下來' }).click()
 
-  await expect(card(page).locator('.mt-saved')).toHaveText('「貢丸」補進料單了，滷味、鹽水雞、麻辣燙都有')
+  await expect(optsOf(page).locator('.mt-saved')).toHaveText('「貢丸」補進料單了，滷味、鹽水雞、麻辣燙都有')
   expect(await writes(page, 'mod_groups', 'POST')).toEqual([expect.objectContaining({ scope: 'pick', choose: 'stack' })])
   expect((await writes(page, 'mod_options', 'POST')).flat()).toEqual([expect.objectContaining({ group_id: 500, label: '貢丸', kcal: 60, protein: 4, factor: null, sort: 0 })])
-  await card(page).locator('.pk-item[data-pick="u501"] .pk-add').click()
-  await expect(card(page).locator('.pc-kc b')).toHaveText('105')
+  await optsOf(page).locator('.pk-item[data-pick="u501"] .pk-add').click()
+  await expect(optsOf(page).locator('.os-kc-v')).toHaveText('105卡')
+  await closeOpts(sheet(page))
 
+  // 鹽水雞、麻辣燙的料格也有貢丸（看完從「⋯」拿掉，這一餐只記滷味）
   for (const name of ['鹽水雞', '麻辣燙']) {
     await box(page).fill(name)
-    await expect(cardName(sheet(page), name)).toHaveCount(1)
-    await expect(card(page).locator('.pk-item[data-pick="u501"] .pk-add b')).toHaveText('貢丸')
+    await addFood(sheet(page), name)
+    await expect(optsOf(page).locator('.pk-item[data-pick="u501"] .pk-add b')).toHaveText('貢丸')
+    await optsOf(page).getByRole('button', { name: '更多', exact: true }).click()
+    await optsOf(page).getByRole('button', { name: `拿掉${name}` }).click()
+    await expect(optsOf(page)).toHaveCount(0)
   }
-  await box(page).fill('滷味')
-  await expect(cardName(sheet(page), '滷味')).toHaveCount(1)
-  // 回到同一串字、同一樣：卡上剛挑的照留（selEdit）
-  await expect(card(page).locator('.pc-kc b')).toHaveText('105')
+  // 滷味剛挑的照留
+  await expect(sheet(page).locator('.meal-rows > li')).toHaveCount(1)
+  await expect(sheet(page).locator('.meal-row .mr-kc')).toHaveText('105卡')
   await commitBtn(sheet(page)).click()
   await expect(sheet(page)).toHaveCount(0)
   expect((await intakeRows(page))[0]).toMatchObject({ food_id: 89, mods: ['pick:u501:1', 'oil:normal'], kcal: 105 })
@@ -200,17 +226,17 @@ test('料格「＋」補一樣進共用的料單：滷味補貢丸 60 卡，鹽�
 test('料單兩台同時建：這一台讀到空、建的時候撞唯一索引（23505）就改用另一台建好的那組，貢丸照樣補進去', async ({ page }) => {
   await openDinner(page, fixWith({}), { pickRace: true })
   await box(page).fill('滷味')
-  await expect(cardName(sheet(page), '滷味')).toHaveCount(1)
-  await card(page).getByRole('button', { name: '補一樣料' }).click()
+  await addFood(sheet(page), '滷味')
+  await optsOf(page).getByRole('button', { name: '補一樣料' }).click()
   await optRow(page, 0).getByLabel('名字', { exact: true }).fill('貢丸')
   await optRow(page, 0).getByLabel('一份幾卡', { exact: true }).fill('60')
   await sheet(page).getByRole('button', { name: '存下來' }).click()
-  await expect(card(page).locator('.mt-saved')).toHaveText('「貢丸」補進料單了，滷味、鹽水雞、麻辣燙都有')
+  await expect(optsOf(page).locator('.mt-saved')).toHaveText('「貢丸」補進料單了，滷味、鹽水雞、麻辣燙都有')
   expect((await writes(page, 'mod_options', 'POST')).flat()).toEqual([expect.objectContaining({ group_id: 499, label: '貢丸', kcal: 60 })])
   const lib = await page.evaluate(() => (window as unknown as { __modLib: () => { groups: { scope: string }[] } }).__modLib())
   expect(lib.groups.filter((g) => g.scope === 'pick')).toHaveLength(1)
-  await card(page).locator('.pk-item[data-pick="u500"] .pk-add').click()
-  await expect(card(page).locator('.pc-kc b')).toHaveText('105')
+  await optsOf(page).locator('.pk-item[data-pick="u500"] .pk-add').click()
+  await expect(optsOf(page).locator('.os-kc-v')).toHaveText('105卡')
 })
 
 test('食品庫卡上「微調」：列出按得到的每一組與套到哪；自己加的點了改（大改 ×1.5）、兩下刪掉', async ({ page }) => {
@@ -301,7 +327,7 @@ test('店類換了、組套不上：舊紀錄的選項照留、名字照寫、�
   await expect(burger.locator('.pmods-sum')).toHaveCount(0)
 })
 
-test('選項表讀不到：記一筆照常（不出「＋ 加選項」）、記得下；帶自訂選項的紀錄照 3a 收起', async ({ page }) => {
+test('選項表讀不到：記一筆照常（「⋯」裡不出「加選項」、料格沒有「補一樣料」）、記得下；帶自訂選項的紀錄照 3a 收起', async ({ page }) => {
   const intake = [...FIX.intake, { id: 412, meal: 'dinner', qty: 1, kcal: 570, protein: 28, fat: 30, carb: 47, name: null, mods: ['x:21'], food_id: 63, foods: { name: '雞腿堡', vendor: '麥當勞', category: '速食' } }]
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -314,15 +340,22 @@ test('選項表讀不到：記一筆照常（不出「＋ 加選項」）、記�
 
   await page.click('button.cta')
   await expect(sheet(page)).toBeVisible()
-  await sheet(page).locator('.chip', { hasText: '晚餐' }).click()
+  await sheet(page).getByLabel('換餐別').selectOption('dinner')
   await box(page).fill('麥當勞 薯條')
-  await pickFood(sheet(page), '薯條', '麥當勞')
-  await expect(card(page).locator('.mt-tok .mt-pill')).toHaveText(['1 份'])
+  await addFood(sheet(page), '薯條', '麥當勞')
+  await openCur(page)
+  await expect(optsOf(page).locator('.os-lb')).toHaveText(['份數'])
+  await optsOf(page).getByRole('button', { name: '更多', exact: true }).click()
+  await expect(optsOf(page).locator('.os-more .os-more-item')).toHaveText(['拿掉'])
+  await closeOpts(sheet(page))
   await box(page).fill('滷味')
-  await expect(cardName(sheet(page), '滷味')).toHaveCount(1)
-  await expect(card(page).locator('.pk-new')).toHaveCount(0)
-  await box(page).fill('麥當勞 薯條')
-  await pickFood(sheet(page), '薯條', '麥當勞')
+  await addFood(sheet(page), '滷味')
+  await expect(optsOf(page).locator('.pk-item').first()).toBeVisible()
+  await expect(optsOf(page).locator('.pk-new')).toHaveCount(0)
+  // 這一餐只記薯條：滷味從「⋯」拿掉
+  await optsOf(page).getByRole('button', { name: '更多', exact: true }).click()
+  await optsOf(page).getByRole('button', { name: '拿掉滷味' }).click()
+  await expect(optsOf(page)).toHaveCount(0)
   await commitBtn(sheet(page)).click()
   await expect(sheet(page)).toHaveCount(0)
   expect((await intakeRows(page))[0]).toMatchObject({ food_id: 61, kcal: 330 })

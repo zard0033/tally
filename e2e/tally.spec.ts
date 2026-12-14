@@ -103,43 +103,32 @@ test('Tally UI 回歸', async ({ page }) => {
     await page.click('button.cta')
     await page.waitForSelector('.sheet', { timeout: 3000 })
     for (const [sel, label] of [
-      ['.chip-bar', 'chip 列'],
-      ['.chiprow .chip', '餐別 chip'],
+      ['.log-head .meal-select', '換餐別選單（標題就是餐別，v2.195）'],
       ['input[aria-label="找食物"]', '搜尋框'],
-      ['.log-tools', '工具列（v2.167）'],
+      ['.log-fallback .log-tools', '清單最後的備案（v2.195）'],
       ['.food-scroll', '清單捲動區'],
       ['button[aria-label="關閉"]', '關閉鈕'],
     ] as const) {
       await must(page, sel, label)
     }
-    // 清單屏不該有 .sheet-title（對齊 legacy v1.10 拿掉標題的決策；precommit review 抓到的
-    // TypeError 就是某次改動把它加回去、chip 分支假設反轉造成的——這裡繼續守著這條契約）
-    check(
-      (await page.locator('.sheet .sheet-title').count()) === 0,
-      '清單屏不該有 .sheet-title（v1.10 已移除；它回來會讓 chip 分支的假設反轉）',
-    )
+    // v2.195：標題回來了，而且就是餐別（「記一筆 · 晚餐」，樣張 B①）；餐別膠囊拿掉
+    check((await page.locator('.sheet .chiprow, .sheet .chip-bar').count()) === 0, '餐別膠囊應該拿掉了（標題就是餐別）')
+    await mustText(page, '.sheet .sheet-title', '記一筆 · ', '標題')
   })
 
-  await step('切餐別 chip — precommit 抓到的 TypeError 路徑的等效驗證', async () => {
-    // legacy 這條驗的是「chip 分支去改 .sheet-title、清單屏沒有它 → null.textContent
-    // 炸例外」；React 版 chip 的 onClick 只呼叫 setMeal，沒有直接操作 DOM 的分支，
-    // 這個特定的 bug class 在架構上不會發生了。保留這條路徑的價值在於「每顆 chip 都要點過」
-    // 這個一般性原則本身——precommit review 那次教訓正是「用真實點擊驗過」但沒點過 chip，
-    // 未捕捉例外的偵測交給 runner 層（每個 step 結束比對 pageErrs），這裡繼續全部點過。
-    const chips = page.locator('.chiprow .chip')
-    const n = await chips.count()
-    check(n === 4, `餐別 chip 數：預期 4，實際 ${n}`)
-    for (let i = 0; i < n; i++) {
-      const chip = chips.nth(i)
-      const label = (await chip.textContent()) ?? `#${i}`
-      await chip.click()
+  await step('換餐別 — 每一餐都切過一次', async () => {
+    // legacy 這條驗的是「chip 分支去改 .sheet-title、清單屏沒有它 → null.textContent 炸例外」；
+    // v2.195 換餐別是標題上的原生選單，標題文字跟著餐別換。保留「每一個選項都要切過」這個一般性原則，
+    // 未捕捉例外的偵測交給 runner 層（每個 step 結束比對 pageErrs）。
+    const select = page.getByLabel('換餐別')
+    const values = await select.locator('option:not([disabled])').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, (e.textContent ?? '').replace('（記過了）', '')]))
+    check(values.length === 4, `餐別選項數：預期 4，實際 ${values.length}`)
+    for (const [value, label] of values) {
+      await select.selectOption(value)
       await page.waitForTimeout(120)
-      // v2.30 起選中態是 aria-pressed（原本誤用 aria-current，見 LogSheet.tsx 該處註解）
-      check(
-        (await chip.getAttribute('aria-pressed')) === 'true',
-        `點了「${label}」後該 chip 沒有 aria-pressed="true"`,
-      )
-      check((await page.locator('.food-scroll').count()) === 1, `點「${label}」後清單捲動區消失`)
+      check((await select.inputValue()) === value, `選了「${label}」後選單的值不是 ${value}`)
+      check((await page.locator('.sheet .sheet-title').textContent()) === `記一筆 · ${label}`, `選了「${label}」後標題沒換成「記一筆 · ${label}」`)
+      check((await page.locator('.food-scroll').count()) === 1, `選「${label}」後清單捲動區消失`)
     }
   })
 
@@ -153,16 +142,16 @@ test('Tally UI 回歸', async ({ page }) => {
       await q.evaluate((el) => el === document.activeElement),
       '打完字後搜尋框失去焦點',
     )
-    // 先選好一個：第一名在頂端卡、其餘在列，兩邊都算結果
     const rowCount = await resultNames(page.locator('[data-screen="log-sheet"]')).count()
     check(rowCount >= 2, `搜尋「雞胸」預期至少 2 筆結果，實際 ${rowCount}`)
     await must(page, '.ai-card-btn', '「用 AI 估」（有輸入就該常駐搜尋結果最下面，v2.167）')
   })
 
   await step('選食物 — 確認列長出來、數字對', async () => {
-    // 先選好一個：第一名已預選在頂端卡，按「再加一樣」放進這一餐（份量在這一餐那一列調）
-    await page.locator('.pick-card').waitFor({ timeout: 2000 })
-    await page.locator('.pick-more-btn').click()
+    // 不預選（v2.195）：點第一列＝加進這一餐，列變成按下
+    const first = page.locator('[data-screen="log-sheet"] .pick-row:not([data-key^="combo:"])').first()
+    await first.click()
+    check((await first.getAttribute('aria-pressed')) === 'true', '點了的列沒有變成按下')
     await page.waitForSelector('.pick-bar', { timeout: 2000 })
     await must(page, '.pick-bar .sub', '確認列小計')
     await must(page, '.pick-bar .remain', '確認列剩餘')
@@ -172,11 +161,10 @@ test('Tally UI 回歸', async ({ page }) => {
   })
 
   await step('份數「其他」— 減到 0.1 停用、框跟著動', async () => {
-    // v2.167：份量在「這一餐」那一列點開裡
+    // v2.195：份數在那一樣的選項小 sheet（點貼紙打開）；框與 − ＋ 收在「其他」（v2.190）
     await page.locator('.meal-rows .mr-head').first().click()
-    // 份數在「1 份」那顆字裡（記一筆展開改一句話，樣張 ai-row.html 乙）；框與 − ＋ 收在「其他」（v2.190）
-    await page.locator('.meal-rows .mt-tok[aria-label^="份量："]').first().click()
-    await openStepper(page.locator('.meal-rows'))
+    await page.locator('.opt-sheet').waitFor({ timeout: 2000 })
+    await openStepper(page.locator('.opt-sheet'))
     const minus = page.locator('.qty-btn').nth(0)
     const plus = page.locator('.qty-btn').nth(1)
     const input = page.locator('.qty-value')
@@ -198,7 +186,9 @@ test('Tally UI 回歸', async ({ page }) => {
     await input.click()
     await input.press('Control+a')
     await input.pressSequentially('3', { delay: 60 })
-    await page.click('.pick-bar-btn') // 不先失焦，直接點
+    // v2.195：份數框在選項小 sheet 裡——不先失焦，直接點「好了」收起，再點記下
+    await page.click('.opt-sheet .os-done')
+    await page.click('.log-main .pick-bar-btn')
     await page.waitForTimeout(600)
     const writes = (await page.evaluate(() => (window as unknown as { __writes: { path: string; method: string; body: unknown }[] }).__writes)) ?? []
     const posted = writes.filter((w) => w.path.startsWith('intake') && w.method === 'POST')

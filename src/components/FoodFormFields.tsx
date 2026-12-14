@@ -311,7 +311,6 @@ export default function FoodFormFields(props: FoodFormFieldsProps) {
         <div className="form-more" id={id('more')}>
           <p className="form-more-label" aria-hidden="true">來源</p>
           <SegmentedControl label="來源" items={SOURCE_CHOICES} value={form.verified ? 'verified' : 'rough'} onPick={(k) => set({ verified: k === 'verified' })} />
-          <p className="form-more-hint">照產品標示或官網打的選官方標示</p>
           <div className="field-float alias-field">
             <input
               id={id('alias')}
@@ -331,10 +330,8 @@ export default function FoodFormFields(props: FoodFormFieldsProps) {
               }}
               onBlur={commitAlias}
             />
-            <label htmlFor={id('alias')}>別名（按 Enter 或打頓號加入）</label>
+            <label htmlFor={id('alias')}>別名</label>
           </div>
-          {/* spec「別名收一次」：一個「店家 品名」同時搜得到店名與品名，不必兩個都存 */}
-          <p className="form-more-hint alias-hint">可寫「店家 品名」，搜店名也找得到</p>
           {form.aliases.length > 0 && (
             <ul className="alias-chips" aria-label="別名">
               {form.aliases.map((a) => (

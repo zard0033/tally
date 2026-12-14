@@ -320,7 +320,7 @@ export default function Today(props: TodayProps) {
                   className="val pair"
                   role="group"
                   /* 「超出目標 126 克」會被讀成「超出了 126 克」，但 126 是目標值本身。
-                     拆成兩個子句消歧義（v2.20，同樣的寫法要記得同步 LogSheet 的 macro-line）。 */
+                     拆成兩個子句消歧義（v2.20）。 */
                   aria-label={cur === null ? undefined : `${MACRO_LABEL[key]} ${curTxt} 克，${macroOver ? '已超出，目標' : '目標'} ${tgtTxt} 克${gap === null ? '' : `，還差 ${gap} 克`}`}
                 >
                   <span aria-hidden="true">

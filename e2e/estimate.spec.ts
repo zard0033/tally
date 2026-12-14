@@ -2,7 +2,7 @@
    這裡守估的過程與「不對？跟 AI 說」的細節：一句回好幾樣、減少動態、Esc、修正失敗、修正中加入停用、AI 回的品名對到食品庫。
    read-label 由 stub 的 __estimate／__estimateFix 控制（預設 null＝502）；寫入看 __writes。各條都自己 openApp、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { openApp, pickQty } from './harness'
+import { closeOpts, commitBtn, openApp, optSheet, pickQty } from './harness'
 
 test.describe.configure({ mode: 'parallel' })
 
@@ -23,7 +23,10 @@ const FIXED = { name: '臭豆腐', kcal: 400, kcal_low: 320, kcal_high: 500, pro
 const sheet = (page: Page) => page.locator('[data-screen="log-sheet"]')
 const box = (page: Page) => sheet(page).getByLabel('找食物')
 const rows = (page: Page) => sheet(page).locator('.meal-rows > li')
-const addBtn = (page: Page) => sheet(page).locator('.pick-bar-btn')
+const addBtn = (page: Page) => commitBtn(sheet(page))
+/** 選項小 sheet（v2.195）：點貼紙打開；一份幾卡、不對？跟 AI 說收在「⋯」 */
+const opts = (page: Page) => optSheet(sheet(page))
+const more = (page: Page) => opts(page).getByRole('button', { name: '更多', exact: true })
 const set = (page: Page, key: '__estimate' | '__estimateFix', v: StubWindow['__estimate']) =>
   page.evaluate(([k, x]) => ((window as unknown as Record<string, unknown>)[k as string] = x), [key, v] as const)
 const writes = (page: Page, table: string) =>
@@ -32,9 +35,9 @@ const writes = (page: Page, table: string) =>
 async function openDinner(page: Page) {
   await page.click('button.cta')
   await expect(sheet(page)).toBeVisible()
-  await sheet(page).locator('.chip', { hasText: '晚餐' }).click()
+  await sheet(page).getByLabel('換餐別').selectOption('dinner')
 }
-/** 「夜市臭豆腐配珍奶」估回兩樣：第一樣自己展開。 */
+/** 「夜市臭豆腐配珍奶」估回兩樣：第一樣是現在這一樣。 */
 async function estimateStinky(page: Page, delayMs = 0) {
   await openApp(page)
   await openDinner(page)
@@ -43,52 +46,62 @@ async function estimateStinky(page: Page, delayMs = 0) {
   await sheet(page).locator('.ai-card-btn').click()
 }
 
-test('一句話回好幾樣：在原位換成兩列、第一樣展開；一次回好幾樣不學叫法（建的食物沒有別名）', async ({ page }) => {
+test('一句話回好幾樣：在原位換成兩張、第一樣是現在這一樣；一次回好幾樣不學叫法（建的食物沒有別名）', async ({ page }) => {
   await estimateStinky(page)
   await expect(rows(page)).toHaveCount(2)
   await expect(rows(page).locator('.mr-nm')).toHaveText(['臭豆腐', '珍珠奶茶'])
-  await expect(rows(page).nth(0).locator('.mr-body')).toBeVisible()
+  await expect(rows(page).nth(0)).toHaveClass(/is-current/)
   await expect(rows(page).nth(0).locator('.mr-sub')).toContainText('AI 估 380–600')
   await addBtn(page).click()
   await expect.poll(async () => (await writes(page, 'foods')).length).toBe(2)
   for (const f of (await writes(page, 'foods')) as Record<string, unknown>[]) expect(f).not.toHaveProperty('aliases')
 })
 
-test('估的時候繞光、寫在等什麼；減少動態時繞光不循環、新的列只淡入', async ({ page }) => {
+test('估的時候是同一種貼紙（色帶虛線、沒有光暈框）、寫在等什麼；減少動態時新的列只淡入', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await estimateStinky(page, 800)
   const busy = sheet(page).locator('.meal-row.est.busy')
   await expect(busy).toContainText('在看你吃了什麼…')
-  const ring = await busy.locator('.ai-ring').evaluate((el) => getComputedStyle(el, '::before').animationName)
-  expect(ring).toBe('none')
+  // 貼紙文法（v2.195）：白底、茶綠色帶，還在估的色帶是虛線；不再套 AI 光暈框
+  await expect(busy.locator('.ai-ring')).toHaveCount(0)
+  expect(await busy.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('dashed')
   await expect(rows(page)).toHaveCount(2)
   expect(await rows(page).first().evaluate((el) => getComputedStyle(el).animationName)).toBe('est-fade')
 })
 
-test('不對？跟 AI 說：Esc 只收起框、不關 sheet；修正中加入停用；失敗那一列維持原樣、說原本的估算還在', async ({ page }) => {
+test('不對？跟 AI 說（選項小 sheet 的「⋯」裡）：Esc 只收起框、不關小 sheet 與記一筆、焦點回 ⋯；修正中記下停用；失敗那一樣維持原樣、說原本的估算還在', async ({ page }) => {
   await estimateStinky(page)
   const first = rows(page).nth(0)
-  const fixBtn = first.getByRole('button', { name: '不對？跟 AI 說' })
-  await fixBtn.click()
-  const input = first.getByLabel('跟 AI 說臭豆腐哪裡不對')
+  await first.locator('.mr-head').click()
+  await more(page).click()
+  await opts(page).getByRole('button', { name: '不對？跟 AI 說' }).click()
+  const input = opts(page).getByLabel('跟 AI 說臭豆腐哪裡不對')
   await expect(input).toBeFocused()
   await input.press('Escape')
   await expect(input).toHaveCount(0)
   await page.waitForTimeout(400)
+  await expect(opts(page)).toBeVisible()
   await expect(sheet(page)).toBeVisible()
-  await expect(fixBtn).toBeFocused()
-  await fixBtn.click()
+  await expect(more(page)).toBeFocused()
+  await more(page).click()
+  await opts(page).getByRole('button', { name: '不對？跟 AI 說' }).click()
   await set(page, '__estimateFix', { mode: 'fail', delayMs: 600 })
-  await first.getByLabel('跟 AI 說臭豆腐哪裡不對').fill('5 塊')
-  await first.getByRole('button', { name: '重估' }).click()
+  await opts(page).getByLabel('跟 AI 說臭豆腐哪裡不對').fill('5 塊')
+  await opts(page).getByRole('button', { name: '重估' }).click()
   await expect(addBtn(page)).toBeDisabled()
   await expect(sheet(page).locator('.pick-hint')).toHaveText('正在跟 AI 說，好了才能記下')
-  await expect(first.locator('.est-fix-err')).toHaveText('修正沒成功，原本的估算還在')
-  await expect(first.locator('.mr-kc')).toHaveText('480')
+  await expect(opts(page).locator('.est-fix-err')).toHaveText('修正沒成功，原本的估算還在')
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('480卡')
+  await expect(first.locator('.mr-kc')).toHaveText('480卡')
   await set(page, '__estimateFix', { mode: 'ok', body: { items: [FIXED] } })
-  await first.getByRole('button', { name: '重試' }).click()
-  await expect(first.locator('.mr-kc')).toHaveText('400')
-  await expect(first.locator('.est-fixed')).toHaveText('☀ 已照「5 塊」修正')
+  await opts(page).getByRole('button', { name: '重試' }).click()
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('400卡')
+  await expect(first.locator('.mr-kc')).toHaveText('400卡')
+  await expect(opts(page).locator('.est-fixed')).toHaveText('已照「5 塊」修正')
+  await expect(opts(page).locator('.est-fixed .mt-dot')).toHaveCount(1)
+  // 修好了框收掉：焦點接回「⋯」，不掉到 body
+  await expect(opts(page).getByLabel('跟 AI 說臭豆腐哪裡不對')).toHaveCount(0)
+  await expect(more(page)).toBeFocused()
   const sent = await page.evaluate(() => (window as unknown as StubWindow).__estimateFixCalls.at(-1))
   expect(sent).toMatchObject({ text: '夜市臭豆腐配珍奶', fix: '5 塊', item: { name: '臭豆腐', kcal: 480 } })
 })
@@ -96,13 +109,15 @@ test('不對？跟 AI 說：Esc 只收起框、不關 sheet；修正中加入停
 test('改一份幾卡：三大照比例縮放，寫入照改過的；份量 2 份寫 qty 2', async ({ page }) => {
   await estimateStinky(page)
   const first = rows(page).nth(0)
-  // 一份幾卡收在「⋯」、份數在「1 份」那顆字（樣張乙）
-  await first.getByRole('button', { name: /^更多：/ }).click()
-  await first.getByLabel('一份幾卡', { exact: true }).fill('240')
-  await first.getByLabel('一份幾卡', { exact: true }).blur()
-  await first.locator('.mt-tok[aria-label^="份量："]').click()
-  await pickQty(first, '2')
-  await expect(first.locator('.mr-kc')).toHaveText('480')
+  // 一份幾卡收在選項小 sheet 的「⋯」、份數在小 sheet 裡（樣張 B③）
+  await first.locator('.mr-head').click()
+  await more(page).click()
+  await opts(page).getByLabel('一份幾卡', { exact: true }).fill('240')
+  await opts(page).getByLabel('一份幾卡', { exact: true }).blur()
+  await pickQty(opts(page), '2')
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('480卡')
+  await closeOpts(sheet(page))
+  await expect(first.locator('.mr-kc')).toHaveText('480卡')
   await addBtn(page).click()
   await expect.poll(async () => ((await writes(page, 'intake')) as Record<string, unknown>[][]).flat().length).toBe(2)
   const [row] = ((await writes(page, 'intake')) as Record<string, unknown>[][]).flat()
@@ -115,7 +130,9 @@ test('AI 回的品名完全對到食品庫（沒店家的地瓜）：換成食�
   await set(page, '__estimate', { mode: 'ok', body: { items: [{ name: '地瓜', kcal: 200, kcal_low: 150, kcal_high: 250, protein_g: 3, fat_g: 0, carb_g: 45, assumption: null }] } })
   await box(page).fill('烤番薯')
   await sheet(page).locator('.ai-card-btn').click()
-  await expect(rows(page).first().locator('.mr-sub')).toHaveText('食品庫 · 蛋白 2g')
+  // 換成食品庫那一筆：不寫 AI 估、蛋白在右下
+  await expect(rows(page).first().locator('.mr-sub')).toHaveCount(0)
+  await expect(rows(page).first().locator('.mr-pro')).toHaveText('蛋白 2 g')
   await addBtn(page).click()
   await expect.poll(async () => ((await writes(page, 'intake')) as Record<string, unknown>[][]).flat().map((r) => [r.food_id, r.kcal])).toEqual([[14, 130]])
   expect(await writes(page, 'foods')).toEqual([])

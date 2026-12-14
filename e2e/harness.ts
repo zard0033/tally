@@ -284,41 +284,50 @@ export async function touch(target: Locator, type: 'touchstart' | 'touchmove' | 
   )
 }
 
-/* ── 記一筆「先選好一個」（spec「記一筆：先選好一個」）──────────────────────────
-   以前是「點列上的 ＋ 加進這一餐、再按加入」；現在清單上面一張卡（.pick-card）放選好的那一樣，
-   點一列＝換上卡（列不是開關、沒有 aria-pressed），「再加一樣」把卡上的放進這一餐，「記下」寫已加＋卡上的。
-   各 spec 改用下面這幾支，入口再改只改這裡。sheet 傳記一筆 sheet 的 locator（`[data-screen="log-sheet"]`）。 */
+/* ── 記一筆清單（v2.195 杯貼，樣張 ui-directions-bc.html 方向 B）──────────────────────────
+   清單的列是開關：點了就加進這一餐（上面「這餐加了」多一張貼紙，列 aria-pressed＝true），再點一次拿掉；沒有預選、猜的不算。
+   貼紙點了打開那一樣的選項小 sheet（.opt-sheet）。各 spec 改用下面這幾支，入口再改只改這裡。
+   sheet 傳記一筆 sheet 的 locator（`[data-screen="log-sheet"]`）。 */
 
-/** 字串＝整個品名一字不差（整組卡的名字「雞胸餐盒、無糖豆漿」才不會被「雞胸餐盒」對到）；RegExp 照給的比。 */
+/** 字串＝整個品名一字不差（整組的名字「照上次晚餐」才不會被別的列對到）；RegExp 照給的比。 */
 const exactName = (name: string | RegExp) => (typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) : name)
 
-/** 找東西的列（不含整組那兩列：它們的名字裡有其他列的品名）。name 對的是品名那段；同名兩家以上時列上放店家，給 vendor 分得開。 */
+/** 找東西的列（不含整組那兩列）。name 對的是品名那段；給了 vendor 還要名字旁的店家灰字一樣。 */
 export const pickRow = (sheet: Locator, name: string | RegExp, vendor?: string) => {
   const rows = sheet.locator('.pick-row:not([data-key^="combo:"])').filter({ has: sheet.page().locator('.fr-name', { hasText: exactName(name) }) })
-  return vendor === undefined ? rows : rows.filter({ has: sheet.page().locator('.fr-kc-wrap', { hasText: exactName(vendor) }) })
+  return vendor === undefined ? rows : rows.filter({ has: sheet.page().locator('.fr-vd', { hasText: exactName(vendor) }) })
 }
 
-/** 頂端卡上的品名（含對到的粗體）；卡上是 name 那一樣（整組就是「A、B」）才對得到。給了 vendor 還要卡上的店家灰字一樣。 */
-export const cardName = (sheet: Locator, name: string | RegExp, vendor?: string) =>
-  (vendor === undefined ? sheet.locator('.pick-card') : sheet.locator('.pick-card').filter({ has: sheet.page().locator('.fr-vd', { hasText: exactName(vendor) }) })).locator(
-    '.pc-nm > .fr-nm',
+/** 「這餐加了」裡叫 name 的貼紙的品名；給了 vendor 還要貼紙上的店家灰字一樣。 */
+export const stickerName = (sheet: Locator, name: string | RegExp, vendor?: string) =>
+  (vendor === undefined ? sheet.locator('.meal-row') : sheet.locator('.meal-row').filter({ has: sheet.page().locator('.mr-vd', { hasText: exactName(vendor) }) })).locator(
+    '.mr-name',
     { hasText: exactName(name) },
   )
 
-/** 搜尋結果裡叫 name 的那一樣：在卡上就是卡、不然是那一列（.locator('b.hl') 之類兩邊都查得到）。 */
-export const pickHit = (sheet: Locator, name: string | RegExp) =>
-  sheet.locator('.pick-card').filter({ has: sheet.page().locator('.pc-nm > .fr-nm', { hasText: exactName(name) }) }).or(pickRow(sheet, name))
+/** 現在這一樣（最後加的或改的那張貼紙，色帶比較粗）的品名。 */
+export const curName = (sheet: Locator, name: string | RegExp, vendor?: string) =>
+  (vendor === undefined ? sheet.locator('.meal-row.is-current') : sheet.locator('.meal-row.is-current').filter({ has: sheet.page().locator('.mr-vd', { hasText: exactName(vendor) }) })).locator(
+    '.mr-name',
+    { hasText: exactName(name) },
+  )
 
-/** 搜尋結果（卡上那樣＋列，不含整組）的品名，照畫面順序。超過 3 樣的要先按「還有 N 筆」。 */
-export const resultNames = (sheet: Locator) => sheet.locator('.pick-card .pc-nm > .fr-nm, .pick-row:not([data-key^="combo:"]) .fr-name')
+/** 叫 name 的那張貼紙（整張是一顆鈕，點了開選項小 sheet）。 */
+export const sticker = (sheet: Locator, name: string | RegExp) =>
+  sheet.locator('.meal-row').filter({ has: sheet.page().locator('.mr-name', { hasText: exactName(name) }) })
+
+/** 搜尋結果裡叫 name 的那一列（.locator('b.hl') 之類查對到的粗體）。 */
+export const pickHit = (sheet: Locator, name: string | RegExp) => pickRow(sheet, name)
+
+/** 搜尋結果（不含整組）的品名，照畫面順序。超過 3 樣的要先按「還有 N 筆」。 */
+export const resultNames = (sheet: Locator) => sheet.locator('.pick-row:not([data-key^="combo:"]) .fr-name')
 
 /** 記下鈕（以前的「加入」）。 */
-export const commitBtn = (sheet: Locator) => sheet.locator('.pick-bar-btn')
+export const commitBtn = (sheet: Locator) => sheet.locator('.log-main .pick-bar-btn')
 
 /** 框裡的字已經反映到清單：有搜尋結果段，而且「用 AI 估『…』」送的那段是框裡字的結尾（送的是去掉店名的那段）。
- *  剛打完那一刻畫面可能還是上一串字或框空著的樣子（useDeferredValue），卡上的名字會誤對到。
- *  記下鈕在而且能按也算跟上（框的字跟清單不同步時它停用）；AI 送的字不是框裡字結尾的（品名裡有份量字會被拿掉），靠這條。
- *  只打店名時沒有 AI 鈕，只能等到上一串的 AI 鈕不見；上一串也是只打店名、又沒有記下鈕時分不出來（已知限制）。 */
+ *  剛打完那一刻畫面可能還是上一串字或框空著的樣子（useDeferredValue），列的名字會誤對到。
+ *  AI 送的字不是框裡字結尾的（品名裡有份量字會被拿掉）、只打店名時沒有 AI 鈕：等到沒有 AI 鈕為止（上一串也只打店名時分不出來，已知限制）。 */
 async function searchSettled(sheet: Locator) {
   const value = await sheet.getByLabel('找食物').inputValue()
   if (value === '') return
@@ -326,39 +335,53 @@ async function searchSettled(sheet: Locator) {
     .poll(
       async () => {
         if ((await sheet.locator('section[aria-label="搜尋結果"]').count()) === 0) return false
-        // 記下鈕在框裡的字還沒反映到清單時停用（LogSheet 的 typing）：鈕在而且能按＝已經跟上
-        const commit = sheet.locator('.pick-bar-btn')
-        if ((await commit.count()) > 0 && (await commit.isEnabled())) return true
         const ai = sheet.locator('.ai-card-btn')
         if ((await ai.count()) === 0) return true
         const sent = /「(.*)」/.exec((await ai.textContent()) ?? '')?.[1]
-        return sent !== undefined && value.endsWith(sent)
+        // 送出去的字會把全形標點正規化成半形（NFKC），比之前兩邊都正規化
+        return sent !== undefined && value.normalize('NFKC').endsWith(sent.normalize('NFKC'))
       },
       { message: `清單一直沒換成「${value}」的搜尋結果` },
     )
     .toBe(true)
 }
 
-/** 讓 name 那一樣在頂端卡上：已經在卡上就不動，不然點那一列（收在「還有 N 筆」裡就先展開）。框有字時先等清單跟上框裡的字。 */
-export async function pickFood(sheet: Locator, name: string | RegExp, vendor?: string) {
+/** 把 name 那一樣加進這一餐：已經加了就不動，不然點那一列（收在「還有 N 筆」裡就先展開）。框有字時先等清單跟上框裡的字。
+ *  挑料的底加了會直接打開選項小 sheet（呼叫端接著在 .opt-sheet 裡挑料）。 */
+export async function addFood(sheet: Locator, name: string | RegExp, vendor?: string) {
   await searchSettled(sheet)
-  const card = cardName(sheet, name, vendor)
   const row = pickRow(sheet, name, vendor)
   const more = sheet.locator('.pick-more')
-  await expect(card.or(row).or(more).first(), `找不到「${name}」：卡上、清單、還有 N 筆都沒有`).toBeVisible()
-  if ((await card.count()) > 0) return
+  await expect(row.or(more).first(), `找不到「${name}」：清單、還有 N 筆都沒有`).toBeVisible()
   if ((await row.count()) === 0) await more.click()
+  if ((await row.getAttribute('aria-pressed')) === 'true') return
+  const before = await sheet.locator('.meal-rows > li').count()
   await row.click()
-  await expect(card).toHaveCount(1)
+  await expect(row).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => sheet.locator('.meal-rows > li').count(), { message: '點了列之後這一餐沒有多一張貼紙' }).toBeGreaterThan(before)
 }
 
-/** 選好 name 再按「再加一樣」：它進這一餐（.meal-rows），框清空、卡收掉——等於以前點一下 ＋。 */
-export async function addFood(sheet: Locator, name: string | RegExp, vendor?: string) {
-  await pickFood(sheet, name, vendor)
-  const before = await sheet.locator('.meal-rows > li').count()
-  await sheet.locator('.pick-more-btn').click()
-  await expect.poll(() => sheet.locator('.meal-rows > li').count(), { message: '再加一樣之後這一餐沒有多一列' }).toBeGreaterThan(before)
-  await expect(sheet.locator('.pick-card')).toHaveCount(0)
+/** 選項小 sheet（點貼紙打開）。 */
+export const optSheet = (sheet: Locator) => sheet.locator('.opt-sheet')
+
+/** 點 name 那張貼紙，打開它的選項小 sheet。 */
+export async function openOpts(sheet: Locator, name: string | RegExp): Promise<Locator> {
+  await sticker(sheet, name).locator('.mr-head').click()
+  await expect(optSheet(sheet)).toBeVisible()
+  return optSheet(sheet)
+}
+
+/** 選項小 sheet 裡某一組（杯型、甜度、配料……）的某個選項。 */
+export const optBtn = (scope: Locator, group: string, label: string | RegExp) =>
+  scope.locator(`.os-grp[aria-label="${group}"] .os-opt`, {
+    // 字要整格對上（「糖」不會對到「半糖」）；AI 假設的那格讀屏名稱多「，AI 估計」，字不變
+    hasText: typeof label === 'string' ? new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) : label,
+  })
+
+/** 按「好了」收起選項小 sheet。 */
+export async function closeOpts(sheet: Locator) {
+  await optSheet(sheet).locator('.os-done').click()
+  await expect(optSheet(sheet)).toHaveCount(0)
 }
 
 /** 記下某個元素文字的每一次變化（MutationObserver），抓「一閃而過」的值：輪詢斷言只看得到最後停在哪。

@@ -6,10 +6,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SHEET_CLOSE_GUARD_MS } from '../src/lib/durations'
 import { FIX, TODAY, TOMORROW, USER_ID, YDAY } from './fixtures'
-import {
-  armClickDuringClose, centerOf, check, closeClickResult, currentIso, deleteViaTap, gotoDate, grabPoint, leg, must, mustText, nextDay, numFrom, openApp, openAppAt, pickFood, prevDay, rowState,
-  shiftIso, slowDrag, waitCount,
-} from './harness'
+import { armClickDuringClose, centerOf, check, closeClickResult, currentIso, deleteViaTap, gotoDate, grabPoint, leg, must, mustText, nextDay, numFrom, openApp, openAppAt, addFood, prevDay, rowState, shiftIso, slowDrag, waitCount } from './harness'
 import { seedFetchStub, type AuthMode } from './stub'
 
 /** window.__intakeCalls 的型別斷言（stub.ts 掛在 window 上，e2e 這邊只讀）。 */
@@ -452,15 +449,15 @@ test('v2.47 ③ 在明天記一筆會記到明天，今天的數字不受影響'
   await page.click('button.cta')
   // v2.167：框空著只列這一餐的常吃（跟著時刻可能是空的），用搜尋找一樣
   await page.getByLabel('找食物').fill('地瓜')
-  await pickFood(page.locator('[data-screen="log-sheet"]'), '地瓜')
+  await addFood(page.locator('[data-screen="log-sheet"]'), '地瓜')
   await page.waitForSelector('.pick-bar', { timeout: 2000 })
   /* deep review 抓到的真缺陷：`pickBarRight` 的分支原本問「是不是今天」，明天會走進
      「歷史日」那條回傳「共 N」——而**「看會不會超過」正是這個功能存在的全部理由**，
      等於在最該用的畫面上失效。第一版四條 e2e 沒有一條讀過確認列的文字，所以全綠。 */
   const remain = ((await page.locator('.pick-bar .remain').textContent()) ?? '').trim()
   check(
-    remain.startsWith('剩'),
-    `明天的確認列應該回答「還剩多少」（「剩 N」或超標時的 (+N)），實際是「${remain}」`,
+    remain.startsWith('記下後還能吃'),
+    `明天的確認列應該回答「還剩多少」（「記下後還能吃 N」或超標時的「記下後會超 N」），實際是「${remain}」`,
   )
   await page.click('.pick-bar-btn')
   await page.waitForTimeout(700)
@@ -1069,22 +1066,18 @@ test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得�
    `padding-bottom` 不算進去——編輯區下緣會落在底部列底下，右側的刪除鈕剛好在 CTA 底下。
    修法是時間軸的 `scroll-padding-bottom`。不縮視窗：編輯區約 322px，393×745 的時間軸扣掉底部列還剩約 360px 放得下；
    視窗再矮，編輯區本身就大過可見範圍，量出來的是別的事。展開後內容才溢出，所以 scrollIntoView 會被觸發。 */
-/* v2.166：今日頁的踏腳石拿掉，「這天哪幾餐記過了」搬到記一筆的餐別膠囊——記過的前面一個小勾，讀屏名多「記過了」；預選照舊 */
-test('記一筆的餐別膠囊：這天記過的餐前面有勾、讀屏說記過了；預選照舊', async ({ page }) => {
+/* v2.166：今日頁的踏腳石拿掉，「這天哪幾餐記過了」搬到記一筆的換餐選單；預選照舊。
+   v2.195：餐別膠囊拿掉，標題「記一筆 · 晚餐」就是餐別，點了是原生選單（樣張 B①），記過的那幾餐在選單上寫「記過了」 */
+test('記一筆的換餐選單：標題就是預選的餐；這天記過的餐在選單上寫記過了', async ({ page }) => {
   await openAppAt(page, TODAY, {}, FIX, '19:00:00') // FIX 今天記了早、午餐；晚上 7 點預選晚餐
   await expect(page.locator('.stone-hit, .scene .stone'), '踏腳石拿掉了').toHaveCount(0)
   await page.click('button.cta')
   const sheet = page.locator('[data-screen="log-sheet"]')
-  const chips = sheet.locator('.chiprow .chip')
-  await expect(sheet.locator('.chiprow .chip[aria-pressed="true"]')).toHaveText('晚餐')
-  await expect(sheet.getByRole('button', { name: '早餐，記過了' })).toHaveCount(1)
-  await expect(sheet.getByRole('button', { name: '午餐，記過了' })).toHaveCount(1)
-  await expect(chips.filter({ has: page.locator('.chip-done') })).toHaveText(['早餐', '午餐'])
-  await expect(sheet.getByRole('button', { name: '晚餐', exact: true })).toHaveCount(1)
-  // 勾是主藍描邊（.screen svg 的 1.6px 預設不能蓋過它）
-  const tick = chips.first().locator('.chip-done')
-  await expect(tick).toHaveCSS('stroke', 'rgb(46, 94, 147)')
-  await expect(tick).toHaveCSS('stroke-width', '2.5px')
+  await expect(sheet.locator('.sheet-title')).toHaveText('記一筆 · 晚餐')
+  const select = sheet.getByLabel('換餐別')
+  await expect(select).toHaveValue('dinner')
+  await expect(select.locator('option')).toHaveText(['早餐（記過了）', '午餐（記過了）', '晚餐', '點心'])
+  await expect(sheet.locator('.chiprow, .chip-bar')).toHaveCount(0)
 })
 
 /* v2.166 AC 4：今日頁的山坡帶只留到稜線（20）。
@@ -1199,7 +1192,7 @@ test('記一筆送出後，sheet 還在收的時候點分頁鈕：點擊不會�
   await page.click('button.cta')
   await page.getByLabel('找食物').fill('地瓜')
   await page.waitForTimeout(800)
-  await pickFood(page.locator('[data-screen="log-sheet"]'), '地瓜')
+  await addFood(page.locator('[data-screen="log-sheet"]'), '地瓜')
   await page.waitForSelector('.pick-bar')
   await armClickDuringClose(page, 'log-sheet', await centerOf(page.locator('.tab[aria-label="設定"]')), SHEET_CLOSE_GUARD_MS + 60)
   await page.click('.pick-bar-btn')
@@ -1446,7 +1439,7 @@ test('視覺規則：掃描填入時熱量欄延遲生效', async ({ page }) => 
   expect(r).toBe('0.09s')
 })
 
-/* generic 的 <div> 禁止用 aria-label 命名，要有 role（LogSheet 的 .pick-line、.macro-line 已經這樣做）。 */
+/* generic 的 <div> 禁止用 aria-label 命名，要有 role（LogSheet 的 .pick-line 已經這樣做）。 */
 test('今日頁熱量與三大營養素的數字：aria-label 掛在 role=group 上', async ({ page }) => {
   await openApp(page)
   await expect(page.locator('.gauge-side.pair')).toHaveAttribute('role', 'group')

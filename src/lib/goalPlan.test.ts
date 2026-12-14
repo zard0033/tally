@@ -103,15 +103,15 @@ describe('rateSpot：速度五格亮哪一格（v2.166）', () => {
   })
   it('舊值：比最快還快、比最慢還慢、夾在兩格中間；照寫真實值（捨到兩位）', () => {
     // 0.5 kg/週 × 52 ÷ 12 ＝ 2.1667
-    expect(rateSpot(monthlyOf(0.5))).toEqual({ kind: 'legacy', kgPerMonth: 2.17, where: 'faster' })
+    expect(rateSpot(monthlyOf(0.5))).toEqual({ kind: 'legacy', kgPerMonth: 2.17 })
     // 0.05 kg/週 → 0.2167
-    expect(rateSpot(monthlyOf(0.05))).toEqual({ kind: 'legacy', kgPerMonth: 0.22, where: 'slower' })
+    expect(rateSpot(monthlyOf(0.05))).toEqual({ kind: 'legacy', kgPerMonth: 0.22 })
     // 0.14 kg/週 → 0.6067：在 0.5 與 0.75 中間，離兩格都超過容差 0.03
-    expect(rateSpot(monthlyOf(0.14))).toEqual({ kind: 'legacy', kgPerMonth: 0.61, where: 'between' })
+    expect(rateSpot(monthlyOf(0.14))).toEqual({ kind: 'legacy', kgPerMonth: 0.61 })
   })
   it('容差邊界：差 0.03 內算那一格', () => {
     expect(rateSpot(1.02)).toEqual({ kind: 'preset', index: 2 })
-    expect(rateSpot(1.04)).toEqual({ kind: 'legacy', kgPerMonth: 1.04, where: 'between' })
+    expect(rateSpot(1.04)).toEqual({ kind: 'legacy', kgPerMonth: 1.04 })
   })
 })
 

@@ -90,25 +90,17 @@ export const RATE_MATCH_KG_PER_MONTH = 0.03
 /** 每日目標「要多快」五格裡亮哪一格（v2.166）：
  *  - preset：對得上某一格（容差內）。
  *  - unset：還沒有速度（null／0）——一格都不亮，叫人點一格。
- *  - legacy：舊值對不上任何一格（2.17 kg/月）——一格都不亮、照寫真實值（捨到兩位），不寫回；where 說它在五格的哪一邊。 */
+ *  - legacy：舊值對不上任何一格（2.17 kg/月）——一格都不亮、照寫真實值（捨到兩位），不寫回。 */
 export type RateSpot =
   | { kind: 'preset'; index: number }
   | { kind: 'unset' }
-  | { kind: 'legacy'; kgPerMonth: number; where: 'faster' | 'slower' | 'between' }
+  | { kind: 'legacy'; kgPerMonth: number }
 
 export function rateSpot(kgPerMonth: number | null, presets: readonly number[] = RATE_PRESETS_KG_PER_MONTH): RateSpot {
   if (kgPerMonth === null || !Number.isFinite(kgPerMonth) || kgPerMonth <= 0) return { kind: 'unset' }
   const index = presets.findIndex((p) => Math.abs(p - kgPerMonth) <= RATE_MATCH_KG_PER_MONTH)
   if (index >= 0) return { kind: 'preset', index }
-  const where = kgPerMonth > presets[presets.length - 1] ? 'faster' : kgPerMonth < presets[0] ? 'slower' : 'between'
-  return { kind: 'legacy', kgPerMonth: Math.round(kgPerMonth * 100) / 100, where }
-}
-
-/** 舊值那句括號裡的說法。 */
-export const RATE_WHERE_TEXT: Record<'faster' | 'slower' | 'between', string> = {
-  faster: '比最快那格還快',
-  slower: '比最慢那格還慢',
-  between: '不在這五格上',
+  return { kind: 'legacy', kgPerMonth: Math.round(kgPerMonth * 100) / 100 }
 }
 
 /** 「要多快」兩端的字：減重時快＝吃少，增重時快＝吃多（v2.166 修：原本增重也寫減重那組，方向反了）。 */

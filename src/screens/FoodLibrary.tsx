@@ -427,7 +427,7 @@ export default function FoodLibrary(props: FoodLibraryProps) {
           <span>食品庫已有「{foodLabel(d.block)}」</span>
         </div>
       )
-    if (d.note) return <p className="dup-note">食品庫已有{d.note.vendor ? ` ${d.note.vendor} 的` : ''}「{d.note.name}」，不同店家照樣可以存</p>
+    if (d.note) return <p className="dup-note">食品庫已有{d.note.vendor ? ` ${d.note.vendor} 的` : ''}「{d.note.name}」</p>
     return null
   }
 

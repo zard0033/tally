@@ -134,7 +134,7 @@ test('選了之後：整組放進這一餐、回記一筆、焦點在第一列�
   const mealRows = sheet(page).locator('.meal-rows > li')
   await expect(mealRows.locator('.mr-nm')).toHaveText([/雞胸餐盒/, /茶葉蛋/])
   await expect(mealRows.first().locator('.mr-head')).toBeFocused()
-  await expect(sheet(page).locator('.chip[aria-pressed="true"]')).toHaveText('晚餐')
+  await expect(sheet(page).getByLabel('換餐別')).toHaveValue('dinner')
   await expect(sheet(page).locator('.dm-from')).toContainText('從吃什麼挑的')
 
   await sheet(page).locator('.dm-from').getByRole('button', { name: '換一個' }).click()
@@ -144,7 +144,7 @@ test('選了之後：整組放進這一餐、回記一筆、焦點在第一列�
   await tile(page, '速食').click()
   await rowsOf(page).first().click()
   await expect(mealRows.locator('.mr-nm'), '換掉、不是疊上去').toHaveText([/鹹酥雞/, /珍奶/])
-  await sheet(page).locator('.pick-bar-btn').click()
+  await sheet(page).locator('.log-main .pick-bar-btn').click()
   await expect(sheet(page)).toHaveCount(0)
   const written = await page.evaluate(() =>
     (window as unknown as StubWindow).__writes.filter((w) => w.table === 'intake' && w.method === 'POST').flatMap((w) => w.body as Record<string, unknown>[]),
@@ -157,9 +157,11 @@ test('挑來的那組自己拿掉了：「從吃什麼挑的」那行收起', as
   await tile(page, '麵食').click()
   await rowsOf(page).first().click()
   await expect(sheet(page).locator('.dm-from')).toBeVisible()
-  // 展開那一列才有「拿掉」
+  // 「拿掉」在那一樣的選項小 sheet 的「⋯」裡（v2.195）
   await sheet(page).locator('.meal-rows .mr-head').first().click()
-  await sheet(page).locator('.meal-rows').getByRole('button', { name: '拿掉牛肉麵' }).first().click()
+  const opts = sheet(page).locator('.opt-sheet')
+  await opts.getByRole('button', { name: '更多', exact: true }).click()
+  await opts.getByRole('button', { name: '拿掉牛肉麵' }).click()
   await expect(sheet(page).locator('.meal-rows > li')).toHaveCount(0)
   await expect(sheet(page).locator('.dm-from')).toHaveCount(0)
 })
@@ -177,7 +179,7 @@ test('今日頁晚餐建議的燈泡＝開吃什麼（晚餐）；✕ 關回今�
   await expect(bulb).toBeFocused()
   await page.click('button.cta')
   await expect(sheet(page).getByLabel('找食物')).toBeVisible()
-  await expect(sheet(page).locator('.log-tool')).toHaveText(['食品庫', '只記熱量'])
+  await expect(sheet(page).locator('.log-tool')).toHaveText(['只記熱量', '去食品庫找'])
   await expect(sheet(page).locator('.dm-from')).toHaveCount(0)
 })
 
@@ -348,9 +350,9 @@ test('在那家挑不分店的東西：進記一筆這一餐，送出的紀錄�
   await sheet(page).locator('.dm-all').click()
   await sheet(page).locator('.sd-choose .dm-row').filter({ hasText: '茶葉蛋' }).click()
   await expect(sheet(page).getByLabel('找食物')).toBeVisible()
-  await expect(sheet(page).locator('.chip[aria-pressed="true"]')).toHaveText('晚餐')
+  await expect(sheet(page).getByLabel('換餐別')).toHaveValue('dinner')
   await expect(sheet(page).locator('.meal-rows > li .mr-nm')).toHaveText([/茶葉蛋/])
-  await sheet(page).locator('.pick-bar-btn').click()
+  await sheet(page).locator('.log-main .pick-bar-btn').click()
   await expect(sheet(page)).toHaveCount(0)
   const written = await page.evaluate(() =>
     (window as unknown as StubWindow).__writes.filter((w) => w.table === 'intake' && w.method === 'POST').flatMap((w) => w.body as Record<string, unknown>[]),
@@ -366,7 +368,7 @@ test('在那家挑叫法掛在那家、還沒在那家記過的不分店東西�
   await sheet(page).getByRole('textbox', { name: '找想吃的' }).fill('大和')
   await sheet(page).locator('.dm-all').click()
   await sheet(page).locator('.sd-choose .dm-row').filter({ hasText: '滷豆干' }).click()
-  await sheet(page).locator('.pick-bar-btn').click()
+  await sheet(page).locator('.log-main .pick-bar-btn').click()
   await expect(sheet(page)).toHaveCount(0)
   const written = await page.evaluate(() =>
     (window as unknown as StubWindow).__writes.filter((w) => w.table === 'intake' && w.method === 'POST').flatMap((w) => w.body as Record<string, unknown>[]),

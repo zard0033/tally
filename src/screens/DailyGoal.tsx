@@ -36,7 +36,6 @@ import {
   monthlyOf,
   paceEnds,
   RATE_MATCH_KG_PER_MONTH,
-  RATE_WHERE_TEXT,
   rateSpot,
   reached,
   snapGoal,
@@ -463,7 +462,8 @@ export default function DailyGoal(props: DailyGoalProps) {
 
   const heroKcal = isCustom ? (Number.isFinite(customKcal) ? customKcal : null) : (preview?.kcal ?? null)
   const customSource = !customValid ? '填完才生效' : customDirty ? '未儲存' : '自己填的，不從維持熱量算'
-  const autoSource = usingMeasured ? `用你最近 ${WINDOW_WEEKS} 週的紀錄算的` : '用公式估的，可能偏樂觀'
+  // 用公式估的不另外寫一行（v2.195 拿掉「用公式估的，可能偏樂觀」）；用實際紀錄算的才寫出處
+  const autoSource = usingMeasured ? `用你最近 ${WINDOW_WEEKS} 週的紀錄算的` : null
 
   /* 每種變動都蓋今天的日期（7 天內不再自動也不問，不然還原完下次開 App 又被調回去）、記下變動前的值給「還原」。 */
   const measuredNow = numOrNull(effective.measured_tdee)
@@ -530,7 +530,7 @@ export default function DailyGoal(props: DailyGoalProps) {
           </button>
         )}
         <div className="goal-hero-src">
-          <span className="goal-hero-eq">{isCustom ? customSource : autoSource}</span>
+          {(isCustom || autoSource) && <span className="goal-hero-eq">{isCustom ? customSource : autoSource}</span>}
           <span className={basicsDirty && !isCustom ? 'goal-unsaved' : 'goal-saved'} role="status">
             {basicsDirty && !isCustom ? '未儲存' : saved ? '已儲存' : ''}
           </span>
@@ -603,7 +603,7 @@ export default function DailyGoal(props: DailyGoalProps) {
               <div className="goal-pace-ends" aria-hidden="true"><span>{paceEnds(goal)[0]}</span><span>{paceEnds(goal)[1]}</span></div>
               {spot.kind === 'legacy' && (
                 <p className="goal-pace-legacy">
-                  現在是<b>每月 {spot.kgPerMonth} kg</b>（舊設定，{RATE_WHERE_TEXT[spot.where]}）。點一格就換成那個速度。
+                  現在是<b>每月 {spot.kgPerMonth} kg</b>
                 </p>
               )}
               {spot.kind === 'unset' && <p className="goal-pace-legacy">還沒設速度，點一格</p>}

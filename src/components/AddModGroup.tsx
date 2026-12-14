@@ -430,7 +430,6 @@ export default function AddModGroup({ mode, food, foods, kindOf, edits, backLabe
                 <button className="row-pill" type="button" disabled={busy} onClick={del}>
                   {confirmDel ? `確定刪掉「${editing.name}」` : '刪掉這一組'}
                 </button>
-                <span className="lib-del-note">記過的照樣寫得出名字、數字不變</span>
               </div>
             )}
           </>
@@ -457,16 +456,15 @@ export default function AddModGroup({ mode, food, foods, kindOf, edits, backLabe
             </div>
             {shadow && (
               <p className="fc-note">
-                這一樣原本的「{shadow.name}」（{scopeTag(shadow)}）會被這一組蓋過去；同名的只出套得最窄的那一組
+                這一樣原本的「{shadow.name}」（{scopeTag(shadow)}）會被這一組蓋過去
               </p>
             )}
             {preview && (
               <p className="am-sum">
-                以後記{food.name}，句子裡多一顆「{preview.tok}」：<br />
+                多一顆「{preview.tok}」：<br />
                 <span className="num">{preview.cells}</span> 卡 · {verified ? '官方標示' : '粗估'}
               </p>
             )}
-            <p className="fc-note">之後在食品庫那一樣的卡上看得到、改得到（「微調」那一段）。</p>
           </>
         )}
       </div>

@@ -349,7 +349,7 @@ test('AI 辨識中：Escape、點 scrim、下滑都收不掉記一筆 sheet；�
   const q = page.locator('input[aria-label="找食品庫"]')
   await q.click()
   await q.pressSequentially('測試奶茶', { delay: 30 })
-  await page.getByRole('button', { name: '新增食物（自己填營養標示）' }).click()
+  await page.getByRole('button', { name: '新增食物', exact: true }).click()
   await page.waitForSelector('#f-kcal')
   await page.evaluate((body) => {
     ;(window as unknown as { __scan: unknown }).__scan = { mode: 'ok', body, delayMs: 4500 }
@@ -405,12 +405,12 @@ test('AI 辨識中：Escape、點 scrim、下滑都收不掉記一筆 sheet；�
   await expect(logSheet(page), '辨識結束後 Escape 應該收得掉').toHaveCount(0)
 })
 
-/* 記一筆 sheet 沒有標題列，頂端把手只有約 12px 高、很難拉（真機回報）。餐別列（以及新增食物頁的標題列）
-   也當下滑起手區；點 chip 仍然是切餐別，不能被當成拖曳。 */
-test('記一筆 sheet：從餐別列往下拖也能關閉', async ({ page }) => {
+/* 頂端把手只有約 12px 高、很難拉（真機回報）。標題列（v2.195 起標題「記一筆 · 晚餐」就是換餐選單；新增食物頁的標題列同）
+   也當下滑起手區；點標題仍然是換餐，不能被當成拖曳。 */
+test('記一筆 sheet：從標題列往下拖也能關閉', async ({ page }) => {
   await openLogSheet(page)
-  const bar = (await logSheet(page).locator('.chip-bar').boundingBox())!
-  const x = bar.x + 60 // 落在 chip 上
+  const bar = (await logSheet(page).locator('.log-head').boundingBox())!
+  const x = bar.x + 60 // 落在標題（換餐選單）上
   const y0 = bar.y + bar.height / 2
   await page.mouse.move(x, y0)
   await page.mouse.down()
@@ -418,22 +418,25 @@ test('記一筆 sheet：從餐別列往下拖也能關閉', async ({ page }) => 
     await page.mouse.move(x, y0 + 40 * i)
     await page.waitForTimeout(25)
   }
-  expect(await ty(logSheet(page)), '從餐別列起手，sheet 應該跟著手指走').toBeGreaterThan(100)
+  expect(await ty(logSheet(page)), '從標題列起手，sheet 應該跟著手指走').toBeGreaterThan(100)
   await page.mouse.up()
   await expect(logSheet(page)).toHaveCount(0)
 })
 
-test('記一筆 sheet：點餐別 chip 仍是切換餐別，sheet 不動、不關', async ({ page }) => {
+test('記一筆 sheet：點標題仍是換餐，sheet 不動、不關', async ({ page }) => {
   await openLogSheet(page)
-  // 挑「目前沒被選中」的 chip：15–21 點預選的是晚餐，固定點第 3 顆的話那段時間 aria-pressed 斷言是空的
-  // locator 是惰性的：點下去後 aria-pressed 變 true，`[aria-pressed="false"]` 的 first() 會換成別顆——先固定 index
-  const chips = logSheet(page).locator('.chiprow .chip')
-  const idx = await chips.evaluateAll((els) => els.findIndex((e) => e.getAttribute('aria-pressed') === 'false'))
-  const chip = chips.nth(idx)
-  await chip.click()
-  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  const select = logSheet(page).getByLabel('換餐別')
+  // 點一下（不拖）：sheet 不動
+  await select.click()
   await page.waitForTimeout(300)
-  expect(Math.abs(await ty(logSheet(page))), '點 chip 後 sheet 應停在 y=0').toBeLessThan(2)
+  expect(Math.abs(await ty(logSheet(page))), '點標題後 sheet 應停在 y=0').toBeLessThan(2)
+  await expect(logSheet(page)).toBeVisible()
+  // 換一個目前沒選的餐：標題跟著換，sheet 照樣在
+  const now = await select.inputValue()
+  const other = now === 'lunch' ? 'dinner' : 'lunch'
+  await select.selectOption(other)
+  await expect(logSheet(page).locator('.sheet-title')).toHaveText(other === 'lunch' ? '記一筆 · 午餐' : '記一筆 · 晚餐')
+  expect(Math.abs(await ty(logSheet(page))), '換餐後 sheet 應停在 y=0').toBeLessThan(2)
   await expect(logSheet(page)).toBeVisible()
 })
 
@@ -450,12 +453,13 @@ test('鍵盤升起時近全高 sheet 的頂緣留 12px；沒有鍵盤時仍是 9
 })
 
 /* 滑鼠不走 touch-action，桌面測不出實際手勢仲裁（只能真機）；這條守的是「線有接上」：
-   `.chiprow` 是 overflow-x 捲動容器，touch-action 到它為止、算不到外層，所以它自己也要是 pan-x，
-   否則從 chip 起手的垂直拖曳會被瀏覽器接走（pointercancel）。 */
-test('下滑起手區的 touch-action 接線：起手列與 .chiprow 都是 pan-x', async ({ page }) => {
+   標題列（SheetGrabZone）要是 pan-x，否則從標題起手的垂直拖曳會被瀏覽器接走（pointercancel）。
+   v2.195 拿掉餐別膠囊那條橫向捲動列之後，標題列裡沒有捲動容器，touch-action 一路算到標題列為止。 */
+test('下滑起手區的 touch-action 接線：標題列是 pan-x、裡面沒有橫向捲動容器', async ({ page }) => {
   await openLogSheet(page)
   const ta = (sel: string) => logSheet(page).locator(sel).first().evaluate((el) => getComputedStyle(el).touchAction)
-  expect(await ta('.chip-bar'), '.chip-bar（SheetGrabZone）應為 pan-x').toBe('pan-x')
-  expect(await ta('.chiprow'), '.chiprow 是捲動容器，要自己是 pan-x，否則從 chip 起手的下滑會被瀏覽器接走').toBe('pan-x')
+  expect(await ta('.log-head'), '.log-head（SheetGrabZone）應為 pan-x').toBe('pan-x')
+  const scrollers = await logSheet(page).locator('.log-head *').evaluateAll((els) => els.filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowX)).length)
+  expect(scrollers, '標題列裡有捲動容器，touch-action 會到它為止').toBe(0)
   expect(await ta('.sheet-grab'), '頂端把手維持 none').toBe('none')
 })

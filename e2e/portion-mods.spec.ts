@@ -2,7 +2,7 @@
    規則與數字由 src/lib/portionMods.test.ts 釘；這裡驗畫面接線：摘要行、展開控件、照上次、寫進 intake 的快照與 mods、
    今日頁就地編輯重算、食品庫不被動到。各條都自己 openApp、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, cardName, commitBtn, openApp, openEditMore, pickHit, pickQty } from './harness'
+import { addFood, closeOpts, commitBtn, openApp, openEditMore, optBtn, optSheet, pickHit, pickQty } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -31,26 +31,25 @@ const intakeRows = async (page: Page) => (await writes(page, 'intake', 'POST')).
 async function openDinner(page: Page) {
   await page.click('button.cta')
   await page.waitForSelector('.sheet', { timeout: 3000 })
-  await page.locator('.chip', { hasText: '晚餐' }).click()
+  await page.getByLabel('換餐別').selectOption('dinner')
 }
 async function search(page: Page, q: string) {
   await page.fill('input[aria-label="找食物"]', q)
 }
-/* 展開後一句話（樣張 ai-row.html 乙）：每組一顆字（.mt-tok），點了下面出那一組（.mt-opt） */
+/* 選項小 sheet（v2.195，樣張 B③）：點這一餐的貼紙打開，杯型、甜度、配料、飯量……每組一行標籤、選項全攤開 */
 type Row = ReturnType<Page['locator']>
-const GROUP_KEY: Record<string, string> = { 杯型: 'cup', 甜度: 'sweet', 配料: 'top', 飯量: 'rice', 麵量: 'noodle', 加主菜: 'main', 雞皮: 'skin', 份量: 'qty' }
-const tok = (row: Row, group: string) => row.locator(`.mt-tok[data-group="${GROUP_KEY[group]}"]`)
-const opt = (row: Row, label: string) => row.locator('.mt-opts .mt-opt', { hasText: new RegExp(`^${label}$`) })
-async function pick(row: Row, group: string, label: string) {
-  await tok(row, group).click()
-  await opt(row, label).click()
-}
 const sheet = (page: Page) => page.locator('[data-screen="log-sheet"]')
-/** v2.167：從搜尋結果加進這一餐（先選好一個：選上卡再按再加一樣），點開那一列。 */
-async function addAndOpen(page: Page, name: string | RegExp) {
-  await addFood(sheet(page), name)
-  const row = page.locator('.meal-rows > li', { has: page.locator('.mr-nm', { hasText: name }) })
+const opts = (page: Page) => optSheet(sheet(page))
+const choice = (page: Page, group: string, label: string) => optBtn(opts(page), group, label)
+const pressed = (page: Page, group: string) => opts(page).locator(`.os-grp[aria-label="${group}"] .os-opt[aria-pressed="true"]`)
+/** 貼紙上那一排短碼（選了什麼＋份數） */
+const codes = (row: Row) => row.locator('.mr-code')
+/** 從搜尋結果點一列加進這一餐，點那張貼紙打開選項小 sheet。 */
+async function addAndOpen(page: Page, name: string | RegExp, vendor?: string) {
+  await addFood(sheet(page), name, vendor)
+  const row = page.locator('.meal-rows > li', { has: page.locator('.mr-name', { hasText: name }) })
   await row.locator('.mr-head').click()
+  await expect(opts(page)).toBeVisible()
   return row
 }
 
@@ -61,24 +60,26 @@ test('記一筆：沒有店家段的別名、「店家 品名」別名都搜得�
   const row = pickHit(sheet(page), TEA.name)
   await expect(row).toHaveCount(1)
   await expect(pickHit(sheet(page), '紅萱波波')).toHaveCount(0)
-  // 只有它一樣：在頂端卡上，小字也叫
-  await expect(cardName(sheet(page), TEA.name)).toHaveCount(1)
-  await expect(row.locator('.pc-aka')).toContainText('也叫 紅萱波波')
+  // 只有它一列，小字也叫
+  await expect(row.locator('.fr-sub')).toContainText('也叫 紅萱波波')
   await expect(row.locator('b.hl')).toHaveCount(0)
 })
 
-test('記一筆：飲料按中杯＋微糖，寫入調整後的單份快照與 mods；那一句話跟著變', async ({ page }) => {
+test('記一筆：飲料按中杯＋微糖，寫入調整後的單份快照與 mods；貼紙上那一排跟著變', async ({ page }) => {
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '手搖飲')
   const row = await addAndOpen(page, TEA.name)
-  await expect(row.locator('.mt-tok .mt-pill')).toHaveText(['大杯', '無糖', '＋配料', '1 份', '＋ 加選項'])
-  await pick(row, '杯型', '中杯')
-  await pick(row, '甜度', '微糖')
-  await expect(row.locator('.mt-tok .mt-pill')).toHaveText(['中杯', '微糖', '＋配料', '1 份', '＋ 加選項'])
-  // 165 × 0.7 ＋ 微糖 11 g；列上與確認列的小計用調整後的值
-  await expect(row.locator('.mr-kc')).toHaveText('160')
-  await expect(page.locator('.pick-line .sub')).toContainText('160 卡')
+  await expect(codes(row)).toHaveText(['大杯', '無糖', '1 份'])
+  await expect(opts(page).locator('.os-lb')).toHaveText(['杯型', '甜度', '配料 · 可以選好幾個', '份數'])
+  await choice(page, '杯型', '中杯').click()
+  await choice(page, '甜度', '微糖').click()
+  // 165 × 0.7 ＋ 微糖 11 g；小 sheet、貼紙與收據行的小計用調整後的值
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('160卡')
+  await closeOpts(sheet(page))
+  await expect(codes(row)).toHaveText(['中杯', '微糖', '1 份'])
+  await expect(row.locator('.mr-kc')).toHaveText('160卡')
+  await expect(page.locator('.pick-line .sub')).toContainText('160卡') // 收據行數字與「卡」分兩個 span（v2.195）
   await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   expect((await intakeRows(page))[0]).toMatchObject({ food_id: 40, kcal: 159.6, protein: 0, fat: 0, carb: 39.7, mods: ['cup:m', 'sweet:slight'], name: null })
@@ -91,65 +92,66 @@ test('記一筆：配料可複選、不隨中杯縮；按回「大杯」「無�
   await openDinner(page)
   await search(page, '手搖飲')
   const row = await addAndOpen(page, TEA.name)
-  await tok(row, '配料').click()
-  await opt(row, '寒天').click()
-  await opt(row, '椰果').click()
-  await expect(row.locator('.mt-opt[aria-pressed="true"]')).toHaveText(['寒天', '椰果'])
-  await expect(tok(row, '配料')).toHaveText('＋寒天＋椰果')
-  await pick(row, '杯型', '中杯')
+  await choice(page, '配料', '寒天').click()
+  await choice(page, '配料', '椰果').click()
+  await expect(pressed(page, '配料')).toHaveText(['寒天', '椰果'])
+  await choice(page, '杯型', '中杯').click()
   // 165 × 0.7 ＋ 寒天 60 ＋ 椰果 90
-  await expect(row.locator('.mr-kc')).toHaveText('266')
-  await pick(row, '杯型', '大杯')
-  await tok(row, '配料').click()
-  await opt(row, '寒天').click()
-  await opt(row, '椰果').click()
-  await expect(tok(row, '配料')).toHaveText('＋配料')
-  await expect(row.locator('.mr-kc')).toHaveText('165')
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('266卡')
+  await closeOpts(sheet(page))
+  await expect(codes(row)).toHaveText(['中杯', '無糖', '寒天', '椰果', '1 份'])
+  await expect(row.locator('.mr-kc')).toHaveText('266卡')
+  await row.locator('.mr-head').click()
+  await choice(page, '杯型', '大杯').click()
+  await choice(page, '配料', '寒天').click()
+  await choice(page, '配料', '椰果').click()
+  await expect(pressed(page, '配料')).toHaveCount(0)
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('165卡')
+  await closeOpts(sheet(page))
+  await expect(codes(row)).toHaveText(['大杯', '無糖', '1 份'])
   await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   expect((await intakeRows(page))[0]).toMatchObject({ kcal: 165 })
   expect((await intakeRows(page))[0], '沒調不帶 mods（DB 預設空陣列，跟其他寫入路徑同形狀）').not.toHaveProperty('mods')
 })
 
-test('記一筆：照上次——便當上次半飯，從搜尋勾也預設半飯、列上寫「上次 半飯」；改了照改的寫', async ({ page }) => {
+test('記一筆：照上次——便當上次半飯，從搜尋點了也預設半飯、貼紙上寫半飯；改了照改的寫', async ({ page }) => {
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '排骨')
-  // 先選好一個：預選在頂端卡，卡上的微調就是照上次的半飯（列上不再寫「上次 半飯」小字）
-  await expect(cardName(sheet(page), BENTO.name)).toHaveCount(1)
-  await expect(sheet(page).locator('.pick-card .mt-tok[data-group="rice"]')).toHaveText('半飯')
   const row = await addAndOpen(page, BENTO.name)
-  await expect(tok(row, '飯量')).toHaveText('半飯')
+  await expect(pressed(page, '飯量')).toHaveText('半飯')
   // 858 − 半飯 229
-  await expect(row.locator('.mr-kc')).toHaveText('629')
-  await tok(row, '飯量').click()
-  await expect(row.locator('.mt-opt')).toHaveText(['正常飯量', '少飯', '半飯', '不要飯'])
-  await expect(row.locator('.mt-opt[aria-pressed="true"]')).toHaveText('半飯')
-  await opt(row, '少飯').click()
-  await expect(tok(row, '飯量')).toHaveText('少飯')
-  await pick(row, '飯量', '半飯')
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('629卡')
+  await expect(opts(page).locator('.os-grp[aria-label="飯量"] .os-opt')).toHaveText(['正常飯量', '少飯', '半飯', '不要飯'])
+  await choice(page, '飯量', '少飯').click()
+  await expect(pressed(page, '飯量')).toHaveText('少飯')
+  await choice(page, '飯量', '半飯').click()
+  await closeOpts(sheet(page))
+  await expect(codes(row).first()).toHaveText('半飯')
+  await expect(row.locator('.mr-kc')).toHaveText('629卡')
   await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   expect((await intakeRows(page))[0]).toMatchObject({ food_id: 41, kcal: 629.3, carb: 68.3, mods: ['rice:half'] })
 })
 
-test('記一筆：健康餐盒加主菜可複選（＋雞胸＋蛋），寫入加上去的單份與 mods', async ({ page }) => {
+test('記一筆：健康餐盒加主菜可複選（雞胸＋蛋），寫入加上去的單份與 mods', async ({ page }) => {
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '雞胸')
-  await addFood(sheet(page), '雞胸餐盒', '健康盒')
-  const row = page.locator('.meal-rows > li').first()
-  await row.locator('.mr-head').click()
-  await expect(tok(row, '加主菜')).toHaveText('＋主菜')
-  await expect(tok(row, '加主菜')).toHaveAccessibleName('＋主菜，沒加')
-  await tok(row, '加主菜').click()
-  await expect(row.locator('.mt-opt')).toHaveText(['雞胸', '雞腿', '牛肉', '豬肉', '鮭魚', '鯛魚', '蛋'])
-  await opt(row, '雞胸').click()
-  await opt(row, '蛋').click()
-  await expect(opt(row, '雞胸')).toHaveAttribute('aria-pressed', 'true')
-  await expect(tok(row, '加主菜')).toHaveText('＋雞胸＋蛋')
+  const row = await addAndOpen(page, '雞胸餐盒', '健康盒')
+  await expect(opts(page).locator('.os-lb')).toContainText(['加主菜 · 可以選好幾個'])
+  await expect(pressed(page, '加主菜')).toHaveCount(0)
+  await expect(opts(page).locator('.os-grp[aria-label="加主菜"] .os-opt')).toHaveText(['雞胸', '雞腿', '牛肉', '豬肉', '鮭魚', '鯛魚', '蛋'])
+  await choice(page, '加主菜', '雞胸').click()
+  await choice(page, '加主菜', '蛋').click()
+  await expect(choice(page, '加主菜', '雞胸')).toHaveAttribute('aria-pressed', 'true')
+  await expect(pressed(page, '加主菜')).toHaveText(['雞胸', '蛋'])
   // 420 ＋ 雞胸 117 ＋ 蛋 79
-  await expect(row.locator('.mr-kc')).toHaveText('616')
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('616卡')
+  await closeOpts(sheet(page))
+  await expect(codes(row)).toContainText(['雞胸', '蛋'])
+  await expect(row.locator('.mr-kc')).toHaveText('616卡')
   await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   // 420／45／12／30 ＋ 雞胸 117／23.3／1.9／0.6 ＋ 蛋 79／7.7／5.1／0.9
@@ -161,16 +163,15 @@ test('記一筆：健康餐盒也有飯量（2026-12-03），半飯照碳水回�
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '雞胸')
-  await addFood(sheet(page), '雞胸餐盒', '健康盒')
-  const row = page.locator('.meal-rows > li').first()
-  await row.locator('.mr-head').click()
-  await expect(tok(row, '飯量')).toHaveText('正常飯量')
-  await pick(row, '飯量', '半飯')
-  await expect(tok(row, '飯量')).toHaveText('半飯')
+  await addAndOpen(page, '雞胸餐盒', '健康盒')
+  await expect(pressed(page, '飯量')).toHaveText('正常飯量')
+  await choice(page, '飯量', '半飯').click()
+  await expect(pressed(page, '飯量')).toHaveText('半飯')
   // 碳水 30 g ÷ 0.41 ＝ 73.2 g 飯（未到餐盒上限 150 g），半飯扣 36.6 g：420 − 67 ＝ 353
-  await expect(row.locator('.mr-kc')).toHaveText('353')
-  await pick(row, '加主菜', '蛋')
-  await expect(row.locator('.mr-kc')).toHaveText('432')
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('353卡')
+  await choice(page, '加主菜', '蛋').click()
+  await expect(opts(page).locator('.os-kc-v')).toHaveText('432卡')
+  await closeOpts(sheet(page))
   await commitBtn(sheet(page)).click()
   await expect.poll(async () => (await intakeRows(page)).length).toBe(1)
   const r = (await intakeRows(page))[0]
@@ -179,15 +180,16 @@ test('記一筆：健康餐盒也有飯量（2026-12-03），半飯照碳水回�
   expect(Math.abs((r.kcal as number) - 432.05)).toBeLessThanOrEqual(0.06)
 })
 
-test('記一筆：沒有適用微調的食物（蛋白質補充）點開只有份數與拿掉', async ({ page }) => {
+test('記一筆：沒有適用微調的食物（蛋白質補充）打開只有份數；「⋯」裡有拿掉', async ({ page }) => {
   await openApp(page, {}, MODS_FIX)
   await openDinner(page)
   await search(page, '乳清')
   const row = await addAndOpen(page, '乳清（1匙）')
-  await expect(row.locator('.mt-tok .mt-pill')).toHaveText(['1 份', '＋ 加選項'])
-  await tok(row, '份量').click()
-  await expect(row.locator('.qty-chips')).toHaveCount(1)
-  await expect(row.getByRole('button', { name: '拿掉乳清（1匙）' })).toBeVisible()
+  await expect(codes(row)).toHaveText(['1 份'])
+  await expect(opts(page).locator('.os-lb')).toHaveText(['份數'])
+  await expect(opts(page).locator('.qty-chips')).toHaveCount(1)
+  await opts(page).getByRole('button', { name: '更多', exact: true }).click()
+  await expect(opts(page).getByRole('button', { name: '拿掉乳清（1匙）' })).toBeVisible()
 })
 
 test('今日頁：調過的紀錄品名後接「（半飯）」；就地編輯改回正常飯量，用食品庫現在的數字重算、一次送 mods 與四個值', async ({ page }) => {

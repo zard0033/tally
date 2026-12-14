@@ -35,7 +35,7 @@ const SCREENS = {
   Today: [...FOOD, ...SHEETS],
   ItemEditor: [...FOOD, ...SHEETS], LogSheet: [...FOOD, ...SHEETS], FoodLibrary: [...FOOD, 'settings-nav'],
   // 記一筆的三個子元件（v2.167）：這一餐的列、找東西的列、食品庫頁
-  MealSection: [...FOOD, ...SHEETS], FindRow: [...FOOD, ...SHEETS], LogLibrary: [...FOOD, ...SHEETS],
+  MealSection: [...FOOD, ...SHEETS], NameRuns: [...FOOD, ...SHEETS], LogLibrary: [...FOOD, ...SHEETS],
   DecideMeal: [...FOOD, ...SHEETS], // 吃什麼（v2.187 取代幫我想）
   LogPick: [...FOOD, ...SHEETS], // 記一筆「先選好一個」的頂端卡與列
   // 一家店（食品庫「整理」＋吃什麼「挑」）、食品庫的卡（段 3a）
@@ -65,7 +65,7 @@ const FILES = {
   // 份量微調：記一筆已選與今日頁就地編輯共用（v2.156）
   'src/lib/portionMods.ts': FOOD,
   'src/components/PortionMods.tsx': FOOD,
-  // 挑料的料格（v2.191）：記一筆的 ModTokens 與今日頁的 PortionMods 共用
+  // 挑料的料格（v2.191）：記一筆的 ModOptions 與今日頁的 PortionMods 共用
   'src/components/PickGrid.tsx': FOOD,
   // 段 3a：店家目錄與一家店、改店（食品庫與吃什麼用）；吃什麼與一家店「挑」共用的列；食品庫的列
   'src/lib/storeDirectory.ts': FOOD,
