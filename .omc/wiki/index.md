@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 71 pages | Last updated: 2026-12-14T03:04:37.719Z
+> 72 pages | Last updated: 2026-12-14T06:30:16.784Z
 
 ## debugging
 
@@ -16,6 +16,7 @@
 
 - [lesson-absence-marks-legacy 用「沒有某個標記」認舊資料，新資料不能走到同一個狀態（2026-12-11）](lesson-absence-marks-legacy-2026-12-11.md) — # lesson-absence-marks-legacy 用「沒有某個標記」認舊資料，新資料不能走到同一個狀態（2026-12-11）
 - [lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）](lesson-ai-accuracy-tests-ai-2026-11-22.md) — # lesson-ai-accuracy-tests AI 準度測試的八條通則（2026-11-22）
+- [lesson-audit-measures-box 盤點量外框會誤報觸控區與遮擋（2026-12-14）](lesson-audit-measures-box-2026-12-14.md) — # lesson-audit-measures-box 盤點量外框會誤報觸控區與遮擋（2026-12-14）
 - [lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）](lesson-b2-sort-and-mutation-b2-mutation-2026-10-17.md) — # lesson-b2-sort-and-mutation B2 排序與 mutation 的四條通則（2026-10-17）
 - [lesson-background-learning 背景推斷寫入要等輸入讀齊（2026-12-09）](lesson-background-learning-2026-12-09.md) — # lesson-background-learning 背景推斷寫入要等輸入讀齊（2026-12-09）
 - [lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）](lesson-baseline-weekly-weighin-2026-12-07.md) — # lesson-baseline-weekly-weighin 回推要照實際量測頻率回測（2026-12-07）

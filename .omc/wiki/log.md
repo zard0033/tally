@@ -296,3 +296,7 @@
 - **Pages:** lesson-capped-list-truncation-2026-12-14.md
 - **Summary:** Created new page "lesson-capped-list-truncation 有上限的清單靠正規化截斷，就等於悄悄刪使用者的選擇（2026-12-14）"
 
+## [2026-12-14T06:30:16.623Z] ingest
+- **Pages:** lesson-audit-measures-box-2026-12-14.md
+- **Summary:** Created new page "lesson-audit-measures-box 盤點量外框會誤報觸控區與遮擋（2026-12-14）"
+
