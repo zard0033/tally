@@ -238,3 +238,5 @@ schemaVersion: 1
 2026-12-14 v2.193 CI（9af3146，run 49203997839）：build、pw、burn-in 75 過；e2e 8 份 67＋91＋15＋93＋73＋58＋76＋67＝540 過、0 flaky，deploy success。
 2026-12-14 v2.194 修 5 個 bug（本機，push 前）：新增 7 條（log-pick F5×3、log-sheet F18、inline-edit F26/F28、meal-suggest F28）。vitest 40 檔 1013、build、lint 過；`e2e:affected` 判 FULL → smoke 34 過；受影響 7 檔 173 過。mutation：F5 守衛改無條件、拿掉 setSaid、aria 單位改回卡、is-edit 列 margin 放回、::before 內縮歸零，全紅。
 2026-12-14 v2.194 CI（0e6e1da，run 49229428346）：build（vitest 1013）、pw、burn-in 30 過；e2e 8 份 91＋73＋94＋16＋68＋68＋78＋58＝546 過、0 flaky，deploy success；`--list` 546 條 27 檔。
+2026-12-14 v2.195 記一筆重新設計（本機，push 前）：行為改變（不預選、選項小 sheet、收據兩行），約 20 個 spec 改寫，`e2e/smoke.json` 7 條標題重新對應、仍 34 條。vitest 40 檔 997（刪掉沒人用的 export 連同測試，自 1009 減 12）、build、lint 過；`e2e:affected` 判 FULL → smoke 34 過；受影響 24 檔 506 條 502 過 4 紅（3 條改錯已修、1 條計時類單跑過）。批次中兩條負載下紅、單跑過、不在本表：spring-sheet:249 遮罩透明度 0.4607＞0.45（之後全負載再跑過）、food-library:583 掃描鎖（掃描比斷言先完成）。
+2026-12-14 v2.195 CI（42a41f1，run 49267047723）：build、pw、burn-in 過；e2e 8 份 91＋73＋94＋14＋68＋68＋78＋57＝543 過＋1 flaky＝544，deploy success；flaky 是 shard 8 `tally.spec:35`「刪除後焦點沒接到復原鈕，停在 BODY」（本表已列，量得太早類）。

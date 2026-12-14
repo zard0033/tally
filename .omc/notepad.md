@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.194 已部署（CI 546 綠）。v2.195 記一筆重新設計（飲料杯貼元件＋樣張 B 版面）：標題選單換餐、不預選（猜的不算進總數）、清單列是勾選、選項收進有標籤的小 sheet、收據兩行只有會超那行紅、主鈕不寫數字；新樣式只套記一筆（食品庫／今日頁仍舊樣子）；自言自語說明字刪除。finish review ship、code review APPROVE，vitest 997／smoke 34 綠；push 後 CI 全量待確認。下一步：今日頁、食品庫套杯貼元件（各自出方向）；3c 暫停到 UI 整理完。真機待看：標題 select 在 iOS 從標題往下拖、搜尋打字時 sheet 高度、v2.187／188 舊項。
+v2.195 記一筆重新設計已部署（42a41f1，CI 544 綠＋1 已知 flaky）：飲料杯貼元件＋樣張 B 版面——標題選單換餐、不預選、清單勾選、選項小 sheet、收據兩行只有會超那行紅、主鈕不寫數字；新樣式只套記一筆（食品庫／今日頁仍舊樣子）；自言自語說明字刪除。等使用者真機試用回饋。下一步：今日頁、食品庫套杯貼元件（各自出方向）；3c 暫停到 UI 整理完。真機待看：標題 select 在 iOS 從標題往下拖、搜尋打字時 sheet 高度、v2.187／188 舊項。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
