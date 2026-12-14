@@ -233,3 +233,6 @@ schemaVersion: 1
 
 2026-12-11 v2.192 段 3a（本機，push 前）：`--list` 528 條 26 檔（新檔 library-stores、unknown-mods）。vitest 39 檔 986（刪 8 條死碼測試）、build、lint 過。`e2e:affected` 判 FULL → smoke 34 過；受影響 6 檔（library-stores、unknown-mods、food-library、decide-meal、pick-items、meal-suggest）166 過。mutation：M1–M9／E1–E11、review 修 G1–G4／H1–H8、最後一輪 I1–I3 全紅（H5、I1 第一次的寫法讓 build 掛掉、是假紅，換寫法重驗）。DDL 對線上 authenticated begin…rollback 試跑：改名、併店、別名改寫、改回舊名字照給的店類、三種該擋的全對。
 2026-12-11 v2.192 CI（bc30f88，run 48754094928）：build、pw、burn-in 過；e2e 8 份 79＋73＋93＋19＋66＋66＋74＋58＝528 過、0 flaky，deploy success。
+
+2026-12-14 v2.193 段 3b（本機，push 前）：`--list` 540 條 27 檔（新檔 custom-mods 12 條）。vitest 40 檔 1012、build、lint 過。`e2e:affected` 判 FULL → smoke 34 過；受影響 5 檔（custom-mods、portion-mods、pick-items、inline-edit、log-sheet）109 過（第一次 3 紅：三條精確列表斷言沒算到「＋ 加選項」「自己加的」，屬預期改動）。mutation：479/330 倍數取 2 位、自訂倍數排到甜度後、飯量吃倍數（原測試撞 250 g 上限而存活，補低於上限的案例才紅）、刪掉的選項不進 names、12 碼停用、刪食物的紀錄名字，全紅。DDL 對線上 authenticated begin…rollback 試跑 13 種該擋的全擋、刪食物組標刪除。
+2026-12-14 v2.193 CI（9af3146，run 49203997839）：build、pw、burn-in 75 過；e2e 8 份 67＋91＋15＋93＋73＋58＋76＋67＝540 過、0 flaky，deploy success。

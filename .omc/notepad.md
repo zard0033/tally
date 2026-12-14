@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-v2.192 段 3a 已部署（CI 528 綠）。3b 自己加選項（v2.193）：DDL（mod_groups／mod_options、foods unique、trigger，本機 .omc/plans/stage3b-ddl.sql；verified 放選項上、料單一人一組）12-14 試跑全過、使用者點頭後已上線並回讀；前端做完、review 兩輪 APPROVE、vitest 1012／smoke 34 綠，推了等 CI 全量（540 條）。下一步 3c（要你看一下、今日頁提醒、合併）。plan 本機 .omc/plans/stage3-library-b.md。等使用者：~/.claude/scratch/tfnd 清理（留 20_2.csv）。真機待看：料格 21 樣好不好點、搜尋打字時 sheet 高度、份數膠囊、v2.187／188 舊項。
+v2.192 段 3a 已部署（CI 528 綠）。3b 自己加選項（v2.193）：DDL（mod_groups／mod_options、foods unique、trigger，本機 .omc/plans/stage3b-ddl.sql；verified 放選項上、料單一人一組）12-14 試跑全過、使用者點頭後已上線並回讀；前端做完、review 兩輪 APPROVE、vitest 1012／smoke 34 綠，9af3146 CI 全量 540 綠、已部署（手機已確認 ≥ v2.192）。真機驗收：麥當勞薯條加大小→大約 479、肯德基沒有。下一步 3c（要你看一下、今日頁提醒、合併）。plan 本機 .omc/plans/stage3-library-b.md。等使用者：~/.claude/scratch/tfnd 清理（留 20_2.csv）。真機待看：料格 21 樣好不好點、搜尋打字時 sheet 高度、份數膠囊、v2.187／188 舊項。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
