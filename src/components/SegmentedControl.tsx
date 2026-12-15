@@ -2,7 +2,7 @@
    DOM 與改版前一致：`div.seg[role=group]` 裡是 `button[aria-pressed]`（e2e 與讀屏都吃這個），
    白塊 `.seg-thumb` 是選中那顆鈕的子節點，靠 motion 的 `layoutId` 在鈕與鈕之間用 spring 滑過去。
    沒有升級成 radiogroup 是刻意的取捨（半套 roving tabindex 比不做更糟，見 DESIGN.md「餐別分段控制」條）。 */
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { SPRING_CARD } from '@/lib/durations'
 
@@ -11,6 +11,10 @@ export interface SegItem<K extends string> {
   label: string
   /** 單一格停用（份量微調：12 個代碼滿了，選了會多佔一個的那幾格）。 */
   disabled?: boolean
+  /** 標籤底下的小字（每日目標的速度：每格的「每天吃 N」，v2.196）。 */
+  sub?: ReactNode
+  /** 有 sub 時給讀屏的完整說法（不然會念成兩段不相干的字）。 */
+  ariaLabel?: string
 }
 
 interface SegmentedControlProps<K extends string> {
@@ -31,11 +35,12 @@ export default function SegmentedControl<K extends string>({ label, items, value
   return (
     <div className={className ? `seg ${className}` : 'seg'} role="group" aria-label={label}>
       {items.map((it) => (
-        <button key={it.key} type="button" aria-pressed={it.key === value} disabled={disabled || it.disabled} onClick={() => onPick(it.key)}>
+        <button key={it.key} type="button" aria-pressed={it.key === value} aria-label={it.ariaLabel} disabled={disabled || it.disabled} onClick={() => onPick(it.key)}>
           {it.key === value && (
             <motion.span className="seg-thumb" layoutId={thumbId} layoutDependency={value} transition={reduced ? { duration: 0.01 } : SPRING_CARD} aria-hidden="true" />
           )}
           <span className="seg-label">{it.label}</span>
+          {it.sub !== undefined && <span className="seg-sub">{it.sub}</span>}
         </button>
       ))}
     </div>

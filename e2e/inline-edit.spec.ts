@@ -150,27 +150,56 @@ test('份量標記不在會截斷的 .nm 裡，長品名也吃不掉它', async 
 })
 
 /* 迴歸鎖（v2.20 ➍ 評審回修，使用者裁決）：蛋白質吃超過目標不轉破表色。
-   減脂情境下蛋白質吃足是好事，染紅等於告訴使用者「你做錯了」；DESIGN.md 的
-   「三大營養素判定」一直只列舉脂肪與碳水，是實作對三項一視同仁。 */
-test('蛋白質超過目標不轉破表，脂肪碳水的判定不受影響', async ({ page }) => {
+   減脂情境下蛋白質吃足是好事，染紅等於告訴使用者「你做錯了」。v2.196 起蛋白質是下限（標籤寫「至少 N g」），
+   脂肪、碳水也沒有超過狀態了（spec「上游重做」第 10 條），三條都不該有 over。 */
+test('蛋白質超過目標不轉破表：標籤寫「至少 N g」，數值只寫吃了多少', async ({ page }) => {
   await openApp(page)
   await expand(page)
-  // fixture 蛋白質 69/126；把午餐那筆拉到 2.5 份 → 45×2.5+24 = 136.5 > 126
+  // fixture 蛋白質 69/137；把午餐那筆拉到 3 份 → 45×3+24 = 159 > 137
   await openStepper(page.locator(ROW))
-  await page.locator(`${ROW} .qty-value`).fill('2.5')
+  await page.locator(`${ROW} .qty-value`).fill('3')
   await page.locator(`${ROW} .qty-value`).blur()
-  await expect(page.locator(`${ROW} .qty`)).toHaveText('×2.5')
+  await expect(page.locator(`${ROW} .qty`)).toHaveText('×3')
 
-  const macros = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('.macros .macro')).map((m) => ({
-      label: m.querySelector('.lbl')?.textContent?.trim(),
-      value: m.querySelector('.cur')?.textContent?.trim(),
-      over: m.classList.contains('over'),
-    })),
-  )
-  const protein = macros.find((m) => m.label === '蛋白質')!
-  expect(Number(protein.value), '前提不成立：蛋白質沒有超過目標 126，測不到這條').toBeGreaterThan(126)
-  expect(protein.over, '蛋白質超標被染成破表色').toBe(false)
+  const protein = page.locator('.macros .macro').first()
+  await expect(protein.locator('.lbl')).toHaveText(/^蛋白質至少 \d+ g$/)
+  const min = Number(((await protein.locator('.lbl .min').textContent()) ?? '').replace(/[^\d]/g, ''))
+  await expect(protein.locator('.cur')).toHaveText('159.0')
+  expect(159, '前提不成立：蛋白質沒有超過目標，測不到這條').toBeGreaterThan(min)
+  await expect(protein.locator('.tgt'), '下限不寫「/ 目標」').toHaveCount(0)
+  await expect(protein.locator('.val')).toHaveAttribute('aria-label', `蛋白質 159.0 克，至少 ${min} 克`)
+  for (const m of await page.locator('.macros .macro').all()) await expect(m).not.toHaveClass(/\bover\b/)
+})
+
+/* spec「上游重做」第 10 條（使用者 2026-12-15）：判定只看熱量和蛋白質。碳水吃超過目標照樣寫吃了多少／目標，
+   但不轉紅、不加高、讀屏不念「已超出」——跟沒超過的脂肪長得一樣。 */
+test('碳水超過目標沒有超過狀態：顏色、條高跟沒超過的脂肪一樣，讀屏不念已超出', async ({ page }) => {
+  // 今天吃了碳水 32／脂肪 13.5（fixture 的 intake）；目標碳水 20（超過）、脂肪 60（沒超過），熱量 540／2000 沒超過
+  const fix = { ...FIX, profile: [{ ...FIX.profile[0], use_custom_targets: true, custom_kcal: 2000, custom_protein_g: 150, custom_fat_g: 60, custom_carb_g: 20 }] } as unknown as typeof FIX
+  await openApp(page, {}, fix)
+  const fat = page.locator('.macros .macro').nth(1)
+  const carb = page.locator('.macros .macro').nth(2)
+  await expect(carb.locator('.val')).toHaveAttribute('aria-label', '碳水 32.0 克，目標 20 克')
+  await expect(fat.locator('.val')).toHaveAttribute('aria-label', '脂肪 13.5 克，目標 60 克，還差 47 克')
+  await expect(carb.locator('.cur')).toHaveText('32.0')
+  await expect(carb.locator('.tgt')).toHaveText('20')
+  await expect(carb).not.toHaveClass(/\bover\b/)
+
+  const look = (m: typeof carb) =>
+    m.evaluate((el) => {
+      const fill = getComputedStyle(el.querySelector('.fill')!)
+      return {
+        fill: fill.backgroundColor,
+        track: getComputedStyle(el.querySelector('.track')!).height,
+        box: getComputedStyle(el.querySelector('.track-box')!).height,
+        cur: getComputedStyle(el.querySelector('.cur')!).color,
+        tgt: getComputedStyle(el.querySelector('.tgt')!).color,
+      }
+    })
+  expect(await look(carb), '碳水超過時長得跟沒超過的脂肪不一樣').toEqual(await look(fat))
+  // 條滿了就停在 100%，不會撐出框
+  const w = await carb.evaluate((el) => ({ fill: el.querySelector('.fill')!.getBoundingClientRect().width, track: el.querySelector('.track')!.getBoundingClientRect().width }))
+  expect(w.fill).toBeLessThanOrEqual(w.track + 0.5)
 })
 
 /* 迴歸鎖（precommit review 抓到的 confirmed，本輪自己引入的迴歸）：失敗訊息提到 Today 層

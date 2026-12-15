@@ -8,6 +8,7 @@
 import type { Food, IntakeDetailPatch, IntakeRow, NewFood, NewIntake, NewWeight, ProfileRow, Weight } from '@/lib/api'
 import type { FoodCategory } from '@/lib/categories'
 import type { Targets } from '@/lib/formulas'
+import type { WeekBasis } from '@/lib/weightTrend'
 import type { MonthKey } from '@/lib/dates'
 import type { MealKey } from '@/lib/meals'
 import type { ModEdits, ModLib } from '@/lib/customMods'
@@ -71,7 +72,7 @@ export interface TodayProps {
   onDecide: (meal: MealKey) => void
   /** 「這週」卡的資料（正在看的那天所在的週；spec「熱量看這一週」）。 */
   week: WeekData
-  /** 打平的下限：公式 BMR（自訂目標時也照公式算）。 */
+  /** 打平的下限：公式 BMR（自訂目標時也照公式算），用本週的快照。 */
   weekBmr: number
   /** 這週讀不到時的重試。 */
   onWeekRetry: () => void
@@ -105,7 +106,7 @@ export interface LogSheetProps {
   /** 每一餐自己的三大營養素比例（近 28 天，餐建議那份回看算的；v2.142）。估一筆的檔位與自己打的熱量用它粗估三大；
    *  那一餐紀錄太少是 null，回看還沒載到時整份是空物件——都退回只估熱量。 */
   macroRatios: Partial<Record<MealKey, MacroRatio | null>>
-  /** 最新一筆體重（kg）：吃什麼排序的每餐蛋白質目標（0.4～0.55 g/kg）。沒有是 null。 */
+  /** 本週快照的體重（kg，v2.196 起同每日目標；讀不到快照才是最新一筆）：吃什麼排序的每餐蛋白質目標（0.4～0.55 g/kg）。沒有是 null。 */
   weightKg: number | null
   onClose: () => void
   /**
@@ -133,7 +134,9 @@ export interface SettingsProps {
   profile: ProfileRow
   targets: Targets
   latestWeight: Weight
-  /** 回推估算（App 層開 App 就算，v2.143）：設定頁入口與每日目標頁讀同一份。 */
+  /** 本週算目標用的體重、體脂（週快照，v2.196）：每日目標頁的「現在」、幾月到、每格的每天吃都用它。 */
+  basis: WeekBasis
+  /** 本週窗口的回推估算與體重清單（App 層開 App 就抓）：每日目標頁的「怎麼算的」讀它。 */
   estimate: MaintenanceEstimate
   /** 食品庫，與 LogSheet 共用同一份 App state——食品庫管理頁直接拿這份，不必自己重撈一次。 */
   foods: Food[]

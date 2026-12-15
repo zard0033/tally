@@ -20,7 +20,6 @@ import { BODY_FAT_MAX, BODY_FAT_MIN, isValidBodyFatPct, isValidWeightKg, sparkli
 import AiSection, { type CreditsState } from './AiSection'
 import DailyGoal from './DailyGoal'
 import FoodLibrary from './FoodLibrary'
-import { adviceContext, adviceOf } from '@/useMaintenanceEstimate'
 import type { SettingsProps } from './types'
 
 const WeightTrend = lazy(() => import('./WeightTrend')) // recharts 不進主 bundle
@@ -43,7 +42,7 @@ function reqNum(ref: React.RefObject<HTMLInputElement | null>): number {
 
 export default function Settings(props: SettingsProps) {
   const {
-    profile, targets, latestWeight, foods, estimate,
+    profile, targets, latestWeight, basis, foods, estimate,
     onSaveProfile, onSaveLost, onSaveWeight, onCreateFood, onUpdateFood, onDeleteFood, onSetFoodCategory, onStoresChanged, onSignOut,
     onSubViewChange, modLib, modEdits,
   } = props
@@ -187,7 +186,7 @@ export default function Settings(props: SettingsProps) {
             從這天起換了秤或電池（體脂前後不能直接比）
           </label>
           <p className="note">同一天再記一次會覆蓋當天那筆。</p>
-          <p className="note">有填體脂，熱量算得比較準；沒填也能算，但每日目標可能會跟著變一點。</p>
+          <p className="note">有填體脂，熱量算得比較準。每日目標每週一才照新的體重更新。</p>
         </form>
         <div className="confirm-wrap">
           {err && <p className="sheet-error" role="alert">{err}</p>}
@@ -202,7 +201,7 @@ export default function Settings(props: SettingsProps) {
   if (view === 'goal') {
     return (
       <>
-        <DailyGoal profile={profile} latestWeight={latestWeight} weights={weights} estimate={estimate} onSaveProfile={onSaveProfile} onSaveLost={onSaveLost} onBack={() => setView('list')} onOpenBodyUpdate={openBodyUpdate} />
+        <DailyGoal profile={profile} basis={basis} latestWeight={latestWeight} estimate={estimate} onSaveProfile={onSaveProfile} onSaveLost={onSaveLost} onBack={() => setView('list')} onOpenBodyUpdate={openBodyUpdate} />
         {bodyUpdateSheet}
       </>
     )
@@ -259,9 +258,8 @@ export default function Settings(props: SettingsProps) {
             <span className="lb-wrap">
               <span className="lb">每日目標</span>
               <span className="lb-sub">
-                {Math.round(targets.kcal)} 卡・蛋白 {Math.round(targets.protein)}g・脂 {Math.round(targets.fat)}g・碳水 {Math.round(targets.carb)}g
+                {Math.round(targets.kcal)} 卡・蛋白至少 {Math.round(targets.protein)}g・脂 {Math.round(targets.fat)}g・碳水 {Math.round(targets.carb)}g
               </span>
-              {adviceOf(estimate, adviceContext(profile, targets))?.kind === 'ask' && <span className="lb-sub lb-new">依你的紀錄算出新的每日消耗，點進去看</span>}
             </span>
             <svg className="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
           </button>

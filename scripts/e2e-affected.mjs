@@ -24,7 +24,7 @@ const FOOD = [
   'log-sheet', 'estimate', 'meal-vendor', 'decide-meal', 'log-pick', 'pick-items',
   'library-stores', 'unknown-mods',
 ]
-const SETTINGS = ['settings-nav', 'daily-goal', 'weight-trend', 'weekly-compare']
+const SETTINGS = ['settings-nav', 'daily-goal', 'weekly-check', 'weight-trend', 'weekly-compare']
 /* spring-sheet 的元件行為測試用記一筆 sheet 驗（v2.182 訓練移除後） */
 const SHEETS = ['spring-sheet']
 
@@ -45,9 +45,10 @@ const SCREENS = {
   Login: ['interaction'],
 }
 
-/* 邏輯層與 hook（import 關係查過）。體重趨勢頁只有 settings-nav、weight-trend、weekly-compare 會開 */
+/* 邏輯層與 hook（import 關係查過）。體重趨勢頁只有 settings-nav、weight-trend、weekly-compare 會開。
+   src/lib/weightTrend.ts 刻意不列（升全量）：v2.196 起週快照（weekBasis、weekSnapshot、snapshotPatch）在裡面，
+   每一頁的目標與週檢查的寫入都靠它，影響面跟 formulas.ts 一樣看不出來 */
 const FILES = {
-  'src/lib/weightTrend.ts': ['settings-nav', 'weight-trend', 'weekly-compare'],
   'src/lib/weeklyCompare.ts': ['settings-nav', 'weight-trend', 'weekly-compare'],
   'src/lib/baseline.ts': SETTINGS,
   'src/useMaintenanceEstimate.ts': SETTINGS,

@@ -54,25 +54,25 @@ describe('幾月到', () => {
     expect(arrivalText('2026-11-24', 'cut', 70, 70.3, 1)).not.toBeNull()
     expect(arrivalText('2026-11-24', 'bulk', 70.3, 70, 1)).not.toBeNull()
   })
-  it('月初／中／底：1–10、11–20、21 以後', () => {
-    expect(arrivalLabel('2026-11-24', '2027-04-10')).toBe('4 月初')
-    expect(arrivalLabel('2026-11-24', '2027-04-11')).toBe('4 月中')
-    expect(arrivalLabel('2026-11-24', '2027-04-20')).toBe('4 月中')
-    expect(arrivalLabel('2026-11-24', '2027-04-21')).toBe('4 月底')
+  it('只寫到月（v2.196 拿掉初／中／底）：同一個月的 1 號、20 號、月底都寫一樣', () => {
+    expect(arrivalLabel('2026-11-24', '2027-04-01')).toBe('4 月')
+    expect(arrivalLabel('2026-11-24', '2027-04-20')).toBe('4 月')
+    expect(arrivalLabel('2026-11-24', '2027-04-30')).toBe('4 月')
+    expect(arrivalLabel('2026-11-24', '2027-04-30')).not.toMatch(/[初中底]/)
   })
   it('年份看日期：今年不帶、明年但月份比這個月早不帶；明年同月或更晚寫「明年」、再之後寫西元年', () => {
-    expect(arrivalLabel('2026-11-24', '2026-12-05')).toBe('12 月初')
-    expect(arrivalLabel('2026-11-24', '2027-02-05')).toBe('2 月初')
-    expect(arrivalLabel('2026-11-24', '2027-10-28')).toBe('10 月底')
-    expect(arrivalLabel('2026-11-24', '2027-11-02')).toBe('明年 11 月初') // 不帶年會被讀成這個月
-    expect(arrivalLabel('2026-11-24', '2027-12-28')).toBe('明年 12 月底')
-    expect(arrivalLabel('2026-11-24', '2028-03-02')).toBe('2028 年 3 月初')
+    expect(arrivalLabel('2026-11-24', '2026-12-05')).toBe('12 月')
+    expect(arrivalLabel('2026-11-24', '2027-02-05')).toBe('2 月')
+    expect(arrivalLabel('2026-11-24', '2027-10-28')).toBe('10 月')
+    expect(arrivalLabel('2026-11-24', '2027-11-02')).toBe('明年 11 月') // 不帶年會被讀成這個月
+    expect(arrivalLabel('2026-11-24', '2027-12-28')).toBe('明年 12 月')
+    expect(arrivalLabel('2026-11-24', '2028-03-02')).toBe('2028 年 3 月')
     // 剛好 12 個月：11/24 ＋ 364 天＝隔年 11/23
-    expect(arrivalText('2026-11-24', 'cut', 64, 76, 1)).toBe('明年 11 月底')
+    expect(arrivalText('2026-11-24', 'cut', 64, 76, 1)).toBe('明年 11 月')
   })
-  it('arrivalText 串起來：11/24 起、差 4.4 kg、每月 1 kg → 4 月初', () => {
+  it('arrivalText 串起來：11/24 起、差 4.4 kg、每月 1 kg → 4 月', () => {
     expect(addMonths('2026-11-24', 4.4)).toBe('2027-04-06') // 4.4 × 30.33 ≈ 133 天
-    expect(arrivalText('2026-11-24', 'cut', 66, 70.4, 1)).toBe('4 月初')
+    expect(arrivalText('2026-11-24', 'cut', 66, 70.4, 1)).toBe('4 月')
     expect(arrivalText('2026-11-24', 'cut', 70.4, 70.4, 1)).toBeNull()
   })
 })

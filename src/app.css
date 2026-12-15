@@ -255,7 +255,7 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 .macro { flex: 1; min-width: 0; }
 .macro .lbl { font-size: var(--t-xs); color: var(--ink-muted); margin-bottom: var(--s-1);
   white-space: nowrap; letter-spacing: var(--track-xs); }
-/* 容器固定 8px、條靠底：破表長高時才不會把標籤列頂歪（實測過的 3px 錯位） */
+/* 容器固定 8px、條靠底（v2.196 起三條都沒有破表加高，容器高度留著，版面不跳） */
 .macro .track-box { height: 8px; display: flex; align-items: flex-end; }
 .macro .track { width: 100%; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
 /* 脂肪、碳水用墨色填；蛋白質（唯一「要追」的那條）用主藍。墨對軌道 10.31:1、主藍 4.88:1 */
@@ -265,6 +265,8 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 /* 當前值放大一級到 14px／800（Nunito）：393 寬最壞字寬「100.1/263 差 163」實量仍在欄寬內（e2e 鎖住），再大就擠不下 */
 .macro .val .cur { font-size: var(--t-base); font-weight: 800; }
 .macro .val .gap { margin-left: var(--s-1); color: var(--ink-muted); font-weight: 400; }
+/* 蛋白質是下限（v2.196）：標籤寫「蛋白質 至少 126 g」，數值只寫吃了多少與還差多少 */
+.macro .lbl .min { margin-left: var(--s-1); }
 
 /* ── 這週卡（v2.165，spec「熱量看這一週」，樣張 weekly-v2.html B） ──
    class 一律 wkb- 開頭：wk- 已經是體重趨勢頁「吃、練、體重並排」（v2.148）在用的，撞名會互相蓋（review S1）。
@@ -329,16 +331,12 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 
 /* ── 破表狀態（DESIGN.md v1.1 · C + F） ── */
 .is-over .gauge-lead, .is-over .gauge-num { color: var(--over); }
-.is-over .bar .fill, .macro.over .fill {
+.is-over .bar .fill {
   background:
     repeating-linear-gradient(-45deg, var(--over-stripe) 0 2px, transparent 2px 6px),
     var(--over-fill); }
-.macro.over .lbl { color: var(--over); }
-/* 破表的是「已吃」那個值，目標值本身沒有超標——只染前半 */
-.macro.over .val .cur, .is-over .gauge-side .cur { color: var(--over); }
-/* 主訊號：破表的營養素條長高一倍，三條並排時直接分成兩類 */
-.macro.over .track { height: 8px; border-radius: 4px; }
-.macro.over .fill { border-radius: 4px; }
+/* 破表的是「已吃」那個值，目標值本身沒有超標——只染前半。營養素條沒有破表狀態（v2.196：判定只看熱量和蛋白質） */
+.is-over .gauge-side .cur { color: var(--over); }
 
 /* ── 時間軸 ── */
 /* v2.122：.timeline 是今日頁整頁唯一的捲動區——天空（日期、還能吃、插圖）與三大營養素都在裡面，跟著餐別一起捲走。
@@ -751,10 +749,6 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
    「只動 opacity／transform」的動效硬規則。 */
 .tab-indicator { position: absolute; inset: 0; z-index: 0; border-radius: var(--r-pill);
   background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-/* 設定圖示右上角的小點（v2.143）：每日目標有新的維持熱量要人判斷。圖示 18px 置中在 56×44 裡，點貼在圖示右上角；
-   描一圈 --card 跟齒輪的線分開 */
-.tab-dot { position: absolute; z-index: 2; top: 9px; left: calc(50% + 5px); width: 8px; height: 8px; border-radius: 50%;
-  background: var(--accent); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 
 /* ═══════════ 登入頁、開機畫面、整頁錯誤：同一幅畫（v2.135，components/Gate.tsx） ═══════════ */
 /* 不放 Google 彩色 logo——fill-based 圖示與「全部 inline SVG / stroke 1.6 / fill:none」相斥。
@@ -882,7 +876,6 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 .entry-row .lb-sub { display: block; font-size: var(--t-xs); color: var(--ink-muted);
   margin-top: 2px; font-family: var(--font-num); font-variant-numeric: tabular-nums;
   letter-spacing: var(--track-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entry-row .lb-sub.lb-new { color: var(--accent); font-weight: 600; }
 .entry-row .chev { width: 14px; height: 14px; color: var(--ink-muted); flex-shrink: 0; }
 /* 體重趨勢入口的 sparkline：純示意，沒有座標軸／刻度，只暗示「有資料」 */
 .entry-row .spark { width: 72px; height: 24px; flex-shrink: 0; margin-left: var(--s-2); }
@@ -963,6 +956,12 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 .goal-rate { flex: none; }
 .goal-rate button { min-height: 48px; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-base); font-weight: 700; }
 .goal-rate button[aria-pressed="true"] { font-weight: 800; }
+/* 每格底下的「每天吃 N」（v2.196）：選中那格的白塊連它一起蓋住，一眼看到選的這格吃多少 */
+.goal-rate button:has(.seg-sub) { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--s-2) var(--s-1); }
+.seg-sub { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; margin-top: 2px;
+  font-size: var(--t-xs); font-weight: 400; line-height: 1.35; color: var(--ink-muted); }
+.seg-sub > span:first-child { font-family: var(--font-body); }
+.seg button[aria-pressed="true"] .seg-sub { color: var(--ink); }
 .goal-pace-ends { display: flex; justify-content: space-between; margin-top: var(--s-1); font-size: var(--t-xs); color: var(--ink-muted); }
 /* 舊值（2.17 kg/月）不在五格上：一格都不亮，這一句說現在是多少、點一格就換掉 */
 .goal-pace-legacy { margin: var(--s-2) 0 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-tab); background: var(--accent-soft);
@@ -975,30 +974,15 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 .goal-more summary .lb small { display: block; font-size: var(--t-xs); color: var(--ink-faint); }
 .goal-more-body { padding: var(--s-3) var(--s-3) var(--s-1); background: var(--paper); }
 .goal-more-body .goal-seg-wrap { padding: 0 0 var(--s-2); }
-/* 確認卡：記錄算出的數字和現在用的不同才出現，不按什麼都不變。 */
-.goal-confirm { margin: 0 0 var(--s-4); padding: var(--s-4); border-radius: var(--r-tab); background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--accent); }
-.goal-confirm-t { margin: 0; font-size: var(--t-base); font-weight: 600; color: var(--ink); }
-.goal-confirm-cmp { margin: var(--s-2) 0 0; font-family: var(--font-num); font-variant-numeric: tabular-nums;
-  font-size: var(--t-lg); font-weight: 600; color: var(--ink); }
-.goal-confirm-cmp .old { color: var(--ink-muted); font-weight: 400; }
-.goal-confirm-why { margin: var(--s-2) 0 0; font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.6; }
-.goal-confirm-warn { margin: var(--s-1) 0 0; font-size: var(--t-xs); color: var(--over); line-height: 1.6; }
-.goal-confirm-acts { display: flex; gap: var(--s-2); margin-top: var(--s-3); }
 .goal-btn { flex: 1; min-height: 44px; border: none; border-radius: var(--r-pill); font-family: inherit;
   font-size: var(--t-base); font-weight: 600; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .goal-btn.primary { background: var(--accent); color: var(--on-accent); }
-.goal-btn.quiet { background: var(--fill); color: var(--ink-muted); }
 .goal-btn:active { opacity: .7; }
 .goal-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 記得越多越準：還不能改用時直接說差什麼。 */
-.goal-meter { padding: var(--s-1) var(--s-4) var(--s-3); font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.6; }
-.goal-meter-track { height: 4px; margin-bottom: var(--s-2); border-radius: 2px; background: var(--track); overflow: hidden; }
-.goal-meter-track i { display: block; height: 100%; background: var(--accent); }
 .goal-note-in { margin: 0 var(--s-3) var(--s-3); }
-/* 每週自動調整後的「M/D 依紀錄調整 −80 卡　還原」（v2.143）：左緣對齊上一列的文字（不對齊圓點），還原鈕命中區 44px */
+/* 每週調整後的「M/D 依紀錄調整 −80 卡　還原」（v2.143；v2.196 加「從公式改成照紀錄」那種）：左緣對齊上一列的文字，還原鈕命中區 44px */
 .goal-undo { display: flex; align-items: center; gap: var(--s-2); margin-top: calc(-1 * var(--s-2));
-  padding: 0 var(--s-4) 0 calc(var(--s-4) + 18px + var(--s-3)); font-size: var(--t-xs); color: var(--ink-muted); }
+  padding: 0 var(--s-4); font-size: var(--t-xs); color: var(--ink-muted); }
 .goal-undo-btn { min-height: 44px; padding: 0 var(--s-2); border: none; background: none; color: var(--accent);
   font-family: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
 .goal-undo-btn:active { opacity: .6; }
@@ -1012,28 +996,18 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
   font-size: var(--t-sm); font-weight: 700; color: var(--ink); }
 .goal-sec-h .out { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--t-xs); color: var(--ink-muted); }
 .goal-sec-title { display: inline-flex; align-items: center; }
-.goal-tag { display: inline-flex; align-items: center; min-height: 20px; margin-left: var(--s-2); padding: 0 var(--s-2); border-radius: var(--r-pill);
-  background: var(--accent-soft); color: var(--accent-dark); font-size: var(--t-xs); font-weight: 600; }
-/* 維持熱量的兩種算法並排、圓點標使用中的。沒在用的那一列是 button，整列可點（＝單選）。
-   右邊只放數字：算式那行（BMR 1693 × 活動係數 1.375）才有寬度、不換行——桌機有捲軸時會少約 15px，樣張在那個寬度驗過。 */
+/* 維持熱量那一列（v2.196 起一次只有一個：照紀錄算的，從沒算出過才用公式；不並排、不能點）。
+   數字在段標題右邊，這列只寫怎麼來的：算式那行（BMR 1693 × 活動係數 1.375）不換行——桌機有捲軸時會少約 15px，樣張在那個寬度驗過。 */
 .goal-est { position: relative; display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: var(--s-2) var(--s-4);
   border: none; border-top: 1px solid var(--rule-subtle); background: none; color: var(--ink); font-family: inherit; text-align: left; }
 .goal-group > .goal-est:first-child { border-top: none; }
-button.goal-est { cursor: pointer; }
-button.goal-est:active { background: var(--raised); }
-button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.goal-radio { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--rule-field); }
-.goal-est.on .goal-radio { box-shadow: inset 0 0 0 5px var(--accent); }
 .goal-est-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .goal-est-lb { display: flex; align-items: center; font-size: var(--t-base); }
-.goal-est-lb .goal-tag { margin-left: var(--s-2); }
 .goal-est-sub { margin-top: 2px; font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.5; white-space: nowrap; }
 .goal-est-sub b { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
-.goal-est-val { flex-shrink: 0; white-space: nowrap; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; }
-.goal-est:not(.on) .goal-est-val { color: var(--ink-muted); font-weight: 400; }
-/* 活動係數只影響公式推導：縮排掛在那一列下面（左緣對齊文字，不對齊圓點） */
+/* 活動係數只影響公式：冷啟動時掛在那一列下面 */
 .goal-sub-pick { position: relative; display: flex; align-items: center; gap: var(--s-2); min-height: 44px;
-  margin: 0 var(--s-4) var(--s-2) calc(var(--s-4) + 18px + var(--s-3)); padding: 0 var(--s-3); border-radius: var(--r-tab);
+  margin: 0 var(--s-4) var(--s-2); padding: 0 var(--s-3); border-radius: var(--r-tab);
   background: var(--fill); font-size: var(--t-sm); cursor: pointer; }
 .goal-sub-pick .lb { flex: 1; color: var(--ink-muted); }
 .goal-sub-pick .val { font-weight: 600; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
@@ -1042,9 +1016,6 @@ button.goal-est:focus-visible { outline: 2px solid var(--accent); outline-offset
   stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .goal-sub-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: var(--t-md); cursor: pointer; }
 .goal-sub-pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.goal-group .goal-confirm { margin: 0 var(--s-3) var(--s-3); background: var(--paper); }
-.goal-confirm-cmp { display: flex; align-items: baseline; gap: var(--s-2); }
-.goal-confirm-cmp small { font-family: var(--font-body); font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); }
 /* ⓘ：「想確認才看」的規則收進 popover（v2.24 裁決：點了才開，不用 tooltip——手機沒有 hover）。
    圖示 18px，命中區用 ::before 補到 44px */
 .goal-info { position: relative; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: var(--s-1); padding: 0;

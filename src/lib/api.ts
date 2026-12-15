@@ -234,7 +234,7 @@ const withMods = <R extends object>(r: R): R & { mods: string[]; vendor: string 
 }
 
 /** 區間內每筆的 eaten_on／qty／kcal（單份快照），實測維持熱量用。只撈三欄、不 join foods。
- *  **分頁抓到完**：PostgREST 單次最多 1000 列，超過會被**靜默截斷**——窗口拉到 146 天之後（56 天＋往回 90 天）
+ *  **分頁抓到完**：PostgREST 單次最多 1000 列，超過會被**靜默截斷**——窗口 112 天（v2.196，16 週）
  *  不能再靠「每天不到幾筆」估。排序鍵含 id，翻頁才不會漏列或重複。 */
 export async function listIntakeKcal(
   from: string,
@@ -663,8 +663,8 @@ export interface Weight {
 
 const WEIGHT_COLS = 'weight_kg,measured_on,body_fat_pct,method_break'
 
-/** body_fat_pct 一併撈：目標計算（Katch-McArdle）要用最新一筆的體脂率，
- *  沒有就是沒有，呼叫端不再往回找更舊的值（見 formulas.ts computeTargets 註解）。 */
+/** 最新一筆：設定頁、每日目標頁「身體數據」那列顯示用；本週的目標照週快照算（v2.196，weightTrend.ts weekBasis），
+ *  只有快照讀不到、體重清單也還沒到時才退回拿這筆算。 */
 export async function getLatestWeight(): Promise<Weight | null> {
   const rows = unwrap<Weight[]>(await supabase
     .from('weight')

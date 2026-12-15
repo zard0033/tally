@@ -12,12 +12,24 @@ import {
   tableDate,
   monthGrid,
   monthKeyOf,
+  mondayOf,
   monthTitle,
   shiftDate,
   weekDates,
   weekSwipeTarget,
   weekdayDate,
 } from './dates'
+
+describe('mondayOf', () => {
+  it('週一回自己、週日回前六天（週一起算）', () => {
+    expect(mondayOf('2026-12-21')).toBe('2026-12-21')
+    expect(mondayOf('2026-12-27')).toBe('2026-12-21')
+    expect(mondayOf('2026-12-23')).toBe('2026-12-21')
+  })
+  it('跨年', () => {
+    expect(mondayOf('2027-01-01')).toBe('2026-12-28')
+  })
+})
 
 describe('localDate', () => {
   it('本地時區 yyyy-mm-dd，不受 UTC 偏移影響', () => {

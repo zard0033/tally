@@ -1,25 +1,19 @@
-/* 實測維持熱量（spec.md「實測維持熱量」節）：用「近 8 週吃了多少」加上「體重怎麼變」
-   反推這個人實際每天燒多少，拿來對帳 computeTargets 的公式上限；v2.143 起每週一次，差得不多就自動往它移一半（maintenanceAdvice）。
+/* 實測維持熱量與每週檢查（spec.md「上游重做：每日目標照紀錄走、一週一個數」）：用「上週日往前 16 週吃了多少」加上「體重怎麼變」
+   反推這個人實際每天燒多少；每週一檢查一次，全自動往它調（weeklyCheck），不出確認卡。
 
      維持熱量 ＝ 平均攝取 − 體重斜率(kg/天) × 7700
 
    體重持平 ⇒ 吃多少就燒多少；每週掉 0.3 kg ⇒ 吃的比燒的少 330 卡/天，所以燒的比吃的多 330。
-   斜率用窗口內全部體重做線性迴歸，不用首尾兩點——首尾兩點會把單次量測的水分波動
-   全部算進去。區間是斜率 ±1 個標準誤差換算過來的，**不是信賴區間的嚴格宣稱**，只是讓
-   使用者看到「這個數字大約有多不確定」。
+   斜率用窗口內的體重做線性迴歸，不用首尾兩點——首尾兩點會把單次量測的水分波動全部算進去。
+   區間是斜率 ±1 個標準誤差換算過來的，**不是信賴區間的嚴格宣稱**，只是讓使用者看到「這個數字大約有多不確定」。
 
-   口徑就是記錄口徑：漏記的油與飲料會讓結果偏低。
-   **2026-11-14 修四項**（spec.md「減重回饋圈 review」，使用者同日核可）：這個人漏記的正好是外食、聚餐這些吃得多的，
-   原本的假設讓結果系統性偏低——
-   ① 一天「完整」＝午餐、晚餐都有記（原本是合計 ≥ 1000 卡：只記早午餐也過）；
-   ② 最新 28 天也只用其中「完整記錄最多的一連串」，跟回溯段同一套（原本整窗平均，整天沒記的週末不在平均裡、卻照樣推高斜率）；
-   ③ 最近 7 天完整不到 4 天就暫停、不出新數字（畫面改顯示回溯到的舊段）。
-   原本的 ④ 已在 v2.182 隨訓練模組移除（spec.md「實測維持熱量」）。
-   **2026-12-07 窗口 28 → 56 天**（spec「實測維持熱量」窗口那條）：使用者一週量一次、不改成每天量，28 天湊不到 4 筆，
-   8–12 月最新窗口一次都沒算出來，目標一直停在公式值。拉長後改由跨度把關（14 → 35 天），體重筆數照使用者裁決維持 4。
+   口徑就是記錄口徑：漏記的油與飲料會讓結果偏低。一天「完整」＝午餐、晚餐都有記。
+   **v2.196 窗口 56 → 112 天、整窗多串**：一週量一次、8/1–12/15 逐日重跑只有 7 天算得出來，卡在「最長一串 ≥ 42 天、漏 > 2 天就斷串」
+   （一次空 4 天整串歸零）。改成空超過 7 天才切串、窗口裡所有串都用（每串自己的截距、共用斜率），門檻照合計口徑。
+   沒記的日子多半吃得多，仍不能讓它推高斜率——所以只用落在串內的體重。
    lib 內禁止碰 window／document。 */
 import { dayIndex, shiftDate } from './dates'
-import { KCAL_PER_KG } from './formulas'
+import { KCAL_PER_KG, numOrNull } from './formulas'
 
 export interface DailyKcal {
   /** yyyy-mm-dd */
@@ -34,7 +28,8 @@ export interface WeightPoint {
   /** yyyy-mm-dd */
   date: string
   kg: number
-  /** 量法斷點（v2.138，spec「⑤ 量法斷點」）：換了秤或電池之後的第一筆。斷點前後各自一段，迴歸共用斜率、各段自己的截距 */
+  /** 斷點（v2.138）：斷點前後各自一段，迴歸共用斜率、各段自己的截距。目前呼叫端不帶（量法斷點只切體脂，v2.146），
+   *  留給將來「換秤」那種體重也平移的斷點。切串不經過它——串號另外算（estimateMaintenance）。 */
   brk?: boolean
 }
 
@@ -66,9 +61,8 @@ export function segmentedFit(pts: readonly { x: number; y: number; seg: number }
 
 /**
  * 一串體重（任意順序）的可用筆數與跨度（v2.138 review）：每多一段就多一個截距要估，等於用掉一筆；
- * 跨度是**各段自己的跨度加總**——切段之後斜率只靠每段內部的分散，兩小段各量兩三天、中間隔很久，首尾相差照樣過關；
- * 只看最長一段又太嚴（斷點落在 28 天中間時兩段各 13 天，斷點後兩週都算不出來）。
- * 沒有斷點時就是筆數與首尾相差的天數，跟原本一樣。
+ * 跨度是**各段自己的跨度加總**——切段之後斜率只靠每段內部的分散，兩小段各量兩三天、中間隔很久，首尾相差照樣過關。
+ * 沒有斷點時就是筆數與首尾相差的天數。
  */
 export function segmentSpread(ws: readonly { date: string; brk?: boolean }[]): { usable: number; span: number } {
   const sorted = [...ws].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
@@ -85,42 +79,47 @@ export function segmentIds(points: readonly { brk?: boolean }[]): number[] {
   return points.map((p, i) => (p.brk && i > 0 ? ++seg : seg))
 }
 
-/** 窗口長度。spec 寫死 8 週、不開放調整。 */
-export const WINDOW_DAYS = 56
+/** 窗口長度：16 週（假設；照本節規則重播真資料，三種窗口裡 10/19 以後唯一沒有算不出來的）。 */
+export const WINDOW_DAYS = 112
 
-/** 畫面上講窗口用週數（「近 8 週」）。WINDOW_DAYS 必須是 7 的倍數，不然會印出小數。 */
+/** 畫面上講窗口用週數（「近 16 週」）。WINDOW_DAYS 必須是 7 的倍數，不然會印出小數。 */
 export const WINDOW_WEEKS = WINDOW_DAYS / 7
 
-/** 資料夠不夠的門檻，改數字要連 spec.md 一起改。loggedDays 照原本 21/28 的比例；weighIns 使用者 2026-10-27 裁決維持 4；
- *  weightSpanDays 35 是假設——窗口拉長後主要靠跨度壓誤差（4 筆攤在 35 天約 ±118 卡，6 筆約 ±105）。
- *  recentDays：最近 RECENT_DAYS 天裡至少幾天完整，不到就暫停（MacroFactor 的做法）。 */
+/** 兩個完整日之間空超過這麼多天才切串（假設：一週量一次，比量測間隔短的洞切不出新的體重差）。 */
+export const MAX_GAP_DAYS = 7
+
+/** 資料夠不夠的門檻（合計口徑），改數字要連 spec.md 一起改。loggedDays＝整窗完整日（假設）；weighIns 使用者 2026-10-12 定；
+ *  weightSpanDays 35 是假設（各串跨度加總）；recentDays：最近 RECENT_DAYS 天裡至少幾天完整，不到就沿用（MacroFactor 的做法）。 */
 export const BASELINE_NEEDS = { loggedDays: 42, weighIns: 4, weightSpanDays: 35, recentDays: 4 } as const
 
-/** 「最近一週」的長度（含窗尾）。 */
+/** 「最近一週」的長度（含窗尾＝上週日）。 */
 export const RECENT_DAYS = 7
 
 /* 生理上不可能的結果不給數字（review M1）：一筆打錯的體重（57.5 打成 75.5 的反向、多打一個 0）
-   放在窗口兩端或後段，會讓斜率變成每週好幾公斤，算出「−2160 卡」「5760 卡」這種結果，而卡片是要當
-   「上限的尺」的——錯得看起來像權威的數字，比「資料不足」糟。
+   放在窗口兩端或後段，會讓斜率變成每週好幾公斤，算出「−2160 卡」「5760 卡」這種結果。
    **這道守門只抓不可能的，不抓所有打錯的**：離群值放在中間時槓桿小，只會推到「看起來合理但錯」
    的地方，這個方法本身抓不到。界取得寬：每週 1.5 kg 對一個 75 kg 的人已是極端，維持熱量
    800–5000 涵蓋所有真實的人。 */
 const MAX_PLAUSIBLE_KG_PER_WEEK = 1.5
 
 /** 每天體重的隨機波動 σ（kg），算理論標準誤差用。Cheuvront 2004 晨起 0.51±0.20 kg；本 spec 2026-10-12 的 Monte Carlo 用 0.4。
- *  筆數少時殘差估本身不可靠（4 筆時自由度只剩 2，同一段資料隔天就從 ±141 變 ±78），所以取兩者較大。 */
+ *  筆數少時殘差估本身不可靠（4 筆時自由度只剩 2），所以取兩者較大。 */
 export const WEIGHT_SD_KG = 0.4
-const PLAUSIBLE_MAINTENANCE = { min: 800, max: 5000 } as const
+
+/** 維持熱量的合理範圍，也是資料庫 check（measured_tdee between 800 and 5000）。 */
+export const PLAUSIBLE_MAINTENANCE = { min: 800, max: 5000 } as const
 
 export type BaselineResult =
   | {
+      /** 資料不夠：沿用上次的值、不問、不顯示還差幾天（spec 第 5 條）。數字只給測試與除錯看，畫面不用。 */
       status: 'insufficient'
-      /** 用的那一連串裡完整的天數（窗口裡沒有任何完整的日子時為 0） */
+      /** 整窗完整的天數 */
       loggedDays: number
+      /** 可用體重（各串內的體重合計，每多一段扣一筆） */
       weighIns: number
-      /** 那一段裡最早與最晚體重相差幾天；不足 2 筆為 0 */
+      /** 各串第一筆到最後一筆體重的天數加總 */
       weightSpanDays: number
-      /** 最近 RECENT_DAYS 天裡完整的天數；不到 BASELINE_NEEDS.recentDays 就暫停 */
+      /** 最近 RECENT_DAYS 天裡完整的天數 */
       recentDays: number
     }
   | {
@@ -129,8 +128,7 @@ export type BaselineResult =
       maintenance: number
       /** kg/週，可能是 NaN／±Infinity（有非有限的體重時） */
       slopeKgPerWeek: number
-      /** 為什麼不可能——畫面要叫人去查對的東西：slope＝體重走勢離譜（查體重紀錄）、
-       *  range＝維持熱量落在界外而斜率正常（多半是飲食記錄的份量或熱量打錯）、non-finite＝算不出來。 */
+      /** slope＝體重走勢離譜（查體重紀錄）、range＝維持熱量落在界外而斜率正常（多半是飲食記錄打錯）、non-finite＝算不出來。 */
       reason: 'slope' | 'range' | 'non-finite'
     }
   | {
@@ -140,15 +138,19 @@ export type BaselineResult =
       /** ±1 標準誤差（殘差估） */
       low: number
       high: number
-      /** 判斷要不要調整用的 1 個標準誤差（卡/天）：殘差估與理論估取大（spec「每日目標省心」） */
+      /** 判斷要不要調整用的 1 個標準誤差（卡/天）：殘差估與理論估取大 */
       se: number
       meanIntake: number
       /** 體重斜率，kg/週（負＝在掉） */
       slopeKgPerWeek: number
+      /** 整窗完整的天數 */
       loggedDays: number
+      /** 落在串內、拿來迴歸的體重筆數 */
       weighIns: number
       weightSpanDays: number
-      /** 實際用的那一段（第一個到最後一個完整的日子，含） */
+      /** 切出來的串數（有完整日的） */
+      runs: number
+      /** 第一個完整日（窗口起點不早於它）與窗尾（上週日），含 */
       from: string
       end: string
     }
@@ -171,69 +173,18 @@ export function dailyKcalFromRows(
   return [...byDate].map(([date, d]) => ({ date, kcal: d.kcal, complete: d.meals.has('lunch') && d.meals.has('dinner') }))
 }
 
-/** 最新窗口不夠用時，最多往回找幾天（窗尾往回滑動的天數）。spec AC 11。 */
-export const LOOKBACK_DAYS = 90
-
-/** 窗口的第一天（含）：窗尾往前 WINDOW_DAYS−1 天，窗口含窗尾共 WINDOW_DAYS 天。 */
-const windowStart = (end: string): string => shiftDate(end, -(WINDOW_DAYS - 1))
-
 /**
- * 呼叫端的窗口：窗尾是**昨天**（今天還沒記完不算），窗首往前 WINDOW_DAYS − 1 天。
- * 抓資料的範圍與 estimateMaintenance 的過濾共用這一處定義，不各自推一份（review L4）。
+ * 本週的窗口：窗尾是**上週日**（monday 是本週一），窗首往前 WINDOW_DAYS − 1 天。週中第一次開 App 也照本週一算。
+ * 抓資料的範圍與 estimateMaintenance 的過濾共用這一處定義，不各自推一份。
  */
-export function baselineWindow(today: string): { from: string; end: string } {
-  const end = shiftDate(today, -1)
-  return { from: windowStart(end), end }
-}
-
-/**
- * 回溯時要抓多少資料：最新窗口再往前加 LOOKBACK_DAYS。
- * 抓資料的範圍與過濾共用同一份窗口定義，不各自推算。
- */
-export function baselineFetchRange(today: string): { from: string; end: string } {
-  const { from, end } = baselineWindow(today)
-  return { from: shiftDate(from, -LOOKBACK_DAYS), end }
+export function baselineWindow(monday: string): { from: string; end: string } {
+  const end = shiftDate(monday, -1)
+  return { from: shiftDate(end, -(WINDOW_DAYS - 1)), end }
 }
 
 /** 兩個 yyyy-mm-dd 相差幾天（見 dayIndex：UTC 日界，不經本地時區的夏令時間）。 */
 function daysBetween(from: string, to: string): number {
   return dayIndex(to) - dayIndex(from)
-}
-
-/**
- * 最新窗口的估計。endDate 是窗尾（含）——呼叫端傳「昨天」，今天還沒記完不算。
- * 窗口外的資料（含 endDate 之後）完全不參與。
- *
- * 只用窗口裡「完整記錄最多的一連串」（同分取較近的），不是整窗：整天沒記的日子多半是吃得多的外食、聚餐，
- * 不在平均裡卻照樣推高體重斜率（修 ②）。最近 RECENT_DAYS 天完整不到 recentDays 就暫停（修 ③）。
- */
-export function estimateMaintenance(
-  dailyKcal: readonly DailyKcal[],
-  weights: readonly WeightPoint[],
-  endDate: string,
-): BaselineResult {
-  const start = windowStart(endDate)
-  const recentFrom = shiftDate(endDate, -(RECENT_DAYS - 1))
-  const recentDays = new Set(dailyKcal.filter((d) => d.complete && d.date >= recentFrom && d.date <= endDate).map((d) => d.date)).size
-  const winSpread = segmentSpread(weights.filter((w) => w.date >= start && w.date <= endDate))
-
-  const runs = loggedRuns(dailyKcal, start, endDate)
-  let best: LoggedRun | null = null
-  // runs 由舊到新；同分時換成後者＝取較近的
-  for (const run of runs) if (best === null || run.loggedDays >= best.loggedDays) best = run
-  const r = best === null ? null : estimateOnSpan(dailyKcal, weights, best.from, best.end)
-  if (r !== null && r.status === 'ok' && recentDays >= BASELINE_NEEDS.recentDays) return r
-  if (r !== null && r.status === 'implausible') return r
-  /* 算不出來時，體重筆數與跨度報哪一份：那一串的記錄已經夠了，缺的就是那一串裡的體重；記錄都還不夠時報整個窗口的——
-     否則體重量在另一串裡的人會被說「體重還差 4 筆」（v2.137 review）。 */
-  const enough = r !== null && r.loggedDays >= BASELINE_NEEDS.loggedDays ? r : null
-  return {
-    status: 'insufficient',
-    loggedDays: r?.loggedDays ?? 0,
-    weighIns: enough ? enough.weighIns : winSpread.usable,
-    weightSpanDays: enough ? enough.weightSpanDays : winSpread.span,
-    recentDays,
-  }
 }
 
 /** 一串日期裡最早與最晚相差幾天；不足 2 個為 0 */
@@ -243,46 +194,72 @@ function spanDays(dates: readonly string[]): number {
   return Math.max(...xs) - Math.min(...xs)
 }
 
-type SpanResult =
-  | Exclude<BaselineResult, { status: 'insufficient' }>
-  | Omit<Extract<BaselineResult, { status: 'insufficient' }>, 'recentDays'>
+const byDateAsc = <T extends { date: string }>(a: T, b: T) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
+
+/** 由舊到新的完整日 → 串（[第一天, 最後一天]，含）：兩個完整日之間空超過 MAX_GAP_DAYS 天才切。 */
+function loggedRuns(days: readonly string[]): { from: string; end: string }[] {
+  const runs: { from: string; end: string }[] = []
+  for (const day of days) {
+    const cur = runs[runs.length - 1]
+    // daysBetween 連續兩天是 1，所以中間空的天數 ＝ daysBetween − 1
+    if (cur !== undefined && daysBetween(cur.end, day) - 1 <= MAX_GAP_DAYS) cur.end = day
+    else runs.push({ from: day, end: day })
+  }
+  return runs
+}
 
 /**
- * 任意一段 [startDate, endDate]（含）的估計。最新窗口是固定 WINDOW_DAYS 天；回溯時用的是「一連串記錄」
- * 的整段，長度不一——所以把算法與窗口長度拆開。範圍外的攝取與體重完全不參與。
+ * 本週窗口的估計。endDate 是窗尾（含）——呼叫端傳 baselineWindow(本週一).end，也就是上週日。
+ * 窗口外的資料（含 endDate 之後）完全不參與。
+ *
+ * 窗口裡所有串都用：攝取平均整窗的完整日；體重只用落在串內的，每串（與串內的斷點段）自己的截距、共用斜率。
+ * 門檻照合計口徑（spec 第 4 條）；最近 RECENT_DAYS 天完整不到 recentDays 就是資料不夠。
  */
-
-function estimateOnSpan(
+export function estimateMaintenance(
   dailyKcal: readonly DailyKcal[],
   weights: readonly WeightPoint[],
-  startDate: string,
   endDate: string,
-): SpanResult {
-  const inWindow = (date: string) => date >= startDate && date <= endDate
+): BaselineResult {
+  const winStart = shiftDate(endDate, -(WINDOW_DAYS - 1))
+  const inWindow = (date: string) => date >= winStart && date <= endDate
 
   // 同一天若重複，後者覆蓋前者；呼叫端本來就該給每日合計，這裡不替它加總第二次
   const byDate = new Map<string, DailyKcal>()
   for (const d of dailyKcal) if (inWindow(d.date)) byDate.set(d.date, d)
-  const logged = [...byDate.values()].filter((d) => d.complete).map((d) => d.kcal)
+  const complete = [...byDate.values()].filter((d) => d.complete).sort(byDateAsc)
+  const recentFrom = shiftDate(endDate, -(RECENT_DAYS - 1))
+  const recentDays = complete.filter((d) => d.date >= recentFrom).length
+  const runs = loggedRuns(complete.map((d) => d.date))
+  // 起點不早於窗口裡第一個完整日（spec 第 2 條）
+  const start = complete[0]?.date ?? winStart
 
-  const inSpan = weights.filter((w) => inWindow(w.date)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-  const segs = segmentIds(inSpan)
-  const pts = inSpan.map((w, i) => ({ x: daysBetween(startDate, w.date), y: w.kg, seg: segs[i] }))
-  const { usable, span } = segmentSpread(inSpan)
+  const sortedW = weights.filter((w) => inWindow(w.date)).sort(byDateAsc)
+  const groups = runs.map((run) => sortedW.filter((w) => w.date >= run.from && w.date <= run.end)).filter((g) => g.length > 0)
 
-  if (
-    logged.length < BASELINE_NEEDS.loggedDays ||
-    usable < BASELINE_NEEDS.weighIns ||
-    span < BASELINE_NEEDS.weightSpanDays
-  ) {
-    return { status: 'insufficient', loggedDays: logged.length, weighIns: usable, weightSpanDays: span }
+  /* 串號直接給 segmentedFit 的 seg，不經過 brk（brk 留給體重也平移的斷點）：串內若還有 brk，再往下切段。
+     可用筆數與跨度照 segmentSpread 的合計口徑——每串各算，再每多一串扣一筆。 */
+  const pts: { x: number; y: number; seg: number }[] = []
+  let segBase = 0
+  let usable = 0
+  let span = 0
+  for (const g of groups) {
+    const ids = segmentIds(g)
+    g.forEach((w, i) => pts.push({ x: daysBetween(start, w.date), y: w.kg, seg: segBase + ids[i] }))
+    segBase += ids[ids.length - 1] + 1
+    const s = segmentSpread(g)
+    usable += s.usable
+    span += s.span
   }
+  usable -= Math.max(0, groups.length - 1)
 
-  const meanIntake = logged.reduce((s, k) => s + k, 0) / logged.length
+  const loggedDays = complete.length
+  const lacking = { status: 'insufficient', loggedDays, weighIns: usable, weightSpanDays: span, recentDays } as const
+  if (loggedDays < BASELINE_NEEDS.loggedDays || usable < BASELINE_NEEDS.weighIns || span < BASELINE_NEEDS.weightSpanDays) return lacking
 
+  const meanIntake = complete.reduce((s, d) => s + d.kcal, 0) / loggedDays
   const n = pts.length
   const { slope, sxx, sse, k } = segmentedFit(pts) // slope：kg/天
-  // 自由度＝筆數 − 截距數 − 斜率；只有一段時就是原本的 n − 2
+  // 自由度＝筆數 − 截距數 − 斜率；只有一段時就是 n − 2。usable ≥ 4 保證它 ≥ 2
   const slopeSe = Math.sqrt(sse / (n - k - 1) / sxx)
 
   const maintenance = meanIntake - slope * KCAL_PER_KG
@@ -295,6 +272,7 @@ function estimateOnSpan(
     const reason = nonFinite ? 'non-finite' : slopeOut ? 'slope' : 'range'
     return { status: 'implausible', maintenance, slopeKgPerWeek, reason }
   }
+  if (recentDays < BASELINE_NEEDS.recentDays) return lacking
 
   const half = slopeSe * KCAL_PER_KG
   // 假設每天的波動互相獨立；實際會連續幾天偏高或偏低，真實誤差更大
@@ -307,10 +285,11 @@ function estimateOnSpan(
     se: Math.max(half, theorySe),
     meanIntake,
     slopeKgPerWeek,
-    loggedDays: logged.length,
+    loggedDays,
     weighIns: n,
     weightSpanDays: span,
-    from: startDate,
+    runs: runs.length,
+    from: start,
     end: endDate,
   }
 }
@@ -323,150 +302,127 @@ export function expectedWeeklyChangeKg(maintenance: number, targetKcal: number):
   return ((targetKcal - maintenance) * 7) / KCAL_PER_KG
 }
 
-/** 距上次變動（measured_tdee_on）不到這麼多天就不自動也不問。MacroFactor、Carbon 都是每週 check-in 一次。 */
-export const ADJUST_COOLDOWN_DAYS = 7
+/* ── 每週檢查（spec 第 6、7 條）：全自動，不出確認卡。 ── */
 
-export interface AdviceContext {
-  /** 目標實際用的維持熱量 */
-  inUseTdee: number
-  /** 用的是公式（measured_tdee 是 null）：第一次換成回推一律問 */
-  usingFormula: boolean
-  /** 上次變動日（measured_tdee_on）；沒變過是 null */
-  changedOn: string | null
-  today: string
+/** 不動帶的下限（假設：SE 照每天獨立算，偏樂觀）。不動帶＝max(1 SE, 這個)。 */
+export const DEADBAND_MIN_KCAL = 50
+/** 每週最多調這麼多（假設：MacroFactor 例子裡 500 卡的落差 3 週只調 200–300）。 */
+export const WEEKLY_STEP_MAX_KCAL = 100
+
+/** 這週要不要跑週檢查：plan_week（最近一次週檢查的週一）還不是本週一。 */
+export function needsWeeklyCheck(planWeek: string | null | undefined, monday: string): boolean {
+  return planWeek == null || planWeek < monday
+}
+
+export interface WeeklyCheckInput {
+  /** profile.measured_tdee（現用的回推值）；null／讀不懂＝冷啟動，還在用公式 */
+  measuredTdee: number | string | null | undefined
+  /** profile.tdee_catching_up：冷啟動後第一次換過去起、還沒進不動帶 */
+  catchingUp: boolean
+  /** 本週的公式值（BMR × 活動係數，用本週快照算）：冷啟動時的現用值 */
+  formulaTdee: number
+  /** 本週的公式 BMR（同一份快照）；往下調時的底。null＝不設底 */
   bmr: number | null
-  /** 每日目標 − 維持熱量（減重是負的）：維持熱量換成 next 之後，目標＝next ＋ 這個 */
-  targetOffset: number
-}
-
-/** 每日目標該怎麼處理最新回推（spec.md「每日目標省心：小改自動、大改才問」）：lacking＝最新窗口記錄不夠；
- *  suspect＝算出來不可能是真的；same＝不動；auto＝自動往回推值移一半；ask＝差太多或第一次從公式換過去，要人判斷。
- *  **只吃最新窗口**：回溯到的舊一段不反映現在，不能改用。next＝這次要寫入的值（一律只移一半，三種都帶：
- *  按「改用」、自己點紀錄回推那一列寫的也是它）。1 SE、2 SE 是統計慣例、移一半取自 MacroFactor 範例的中間值，
- *  三個都是可調的設計決定，不是研究給的界線。 */
-export type MaintenanceAdvice =
-  | { kind: 'lacking'; result: Extract<BaselineResult, { status: 'insufficient' }> }
-  | { kind: 'suspect'; result: Extract<BaselineResult, { status: 'implausible' }> }
-  | { kind: 'same' | 'auto' | 'ask'; result: Extract<BaselineResult, { status: 'ok' }>; next: number }
-
-export function maintenanceAdvice(current: BaselineResult, ctx: AdviceContext): MaintenanceAdvice {
-  if (current.status === 'insufficient') return { kind: 'lacking', result: current }
-  if (current.status === 'implausible') return { kind: 'suspect', result: current }
-  // 比捨入後的整數：存的是整數，不捨入的話差距剛好等於 1 SE 這種邊界永遠碰不到，按完也可能馬上又被判成要動
-  const inUse = Math.round(ctx.inUseTdee)
-  const d = Math.round(current.maintenance) - inUse
-  const se = Math.round(current.se)
-  // 夾在資料庫 check 的範圍內：公式值離譜時移一半也可能出界，存檔會被擋（review LOW）
-  const next = Math.min(PLAUSIBLE_MAINTENANCE.max, Math.max(PLAUSIBLE_MAINTENANCE.min, Math.round(inUse + d / 2)))
-  const kind = (k: 'same' | 'auto' | 'ask') => ({ kind: k, result: current, next })
-  // 還原完、改回公式完也算變動：不擋的話下次開 App 又被調回去
-  if (ctx.changedOn !== null && daysBetween(ctx.changedOn, ctx.today) < ADJUST_COOLDOWN_DAYS) return kind('same')
-  if (Math.abs(d) <= se) return kind('same')
-  // 換算法不是小調：公式和回推可能差幾百卡
-  if (ctx.usingFormula) return kind('ask')
-  // 差這麼多，比較可能是漏記、秤或身體真的變了
-  if (Math.abs(d) > 2 * se) return kind('ask')
-  // 只擋往下調：目標本來就低於 BMR 時，往上調是往安全的方向，不用問（review MEDIUM）
-  if (d < 0 && ctx.bmr !== null && next + ctx.targetOffset < ctx.bmr) return kind('ask')
-  return kind('auto')
-}
-
-/** 畫面真正要顯示的那一段：可能是最新窗口，也可能是回溯找到的一連串記錄。 */
-export interface ShownBaseline {
-  result: Extract<BaselineResult, { status: 'ok' }>
-  /** 這一段的第一天／最後一天（含） */
-  from: string
-  end: string
-  /** true＝不是最新窗口，是回溯找到的——畫面必須明寫起訖日期，不能讓人當成最新窗口 */
-  stale: boolean
-}
-
-/** 「同一連串記錄」允許中間漏記幾天：連續記了三週、中間忘了一兩天，不該被切成兩段。 */
-const MAX_RUN_GAP_DAYS = 2
-
-interface LoggedRun {
-  from: string
-  end: string
-  loggedDays: number
-}
-
-/** 把完整的日子串成「連串記錄」，漏記不超過 MAX_RUN_GAP_DAYS 天視為同一串。 */
-function loggedRuns(dailyKcal: readonly DailyKcal[], from: string, end: string): LoggedRun[] {
-  const days = [...new Set(dailyKcal.filter((d) => d.date >= from && d.date <= end && d.complete).map((d) => d.date))].sort()
-  const runs: LoggedRun[] = []
-  let cur: LoggedRun | null = null
-  for (const day of days) {
-    // daysBetween 連續兩天是 1，所以漏記天數 ＝ daysBetween − 1
-    if (cur !== null && daysBetween(cur.end, day) - 1 <= MAX_RUN_GAP_DAYS) {
-      cur.end = day
-      cur.loggedDays += 1
-    } else {
-      if (cur !== null) runs.push(cur)
-      cur = { from: day, end: day, loggedDays: 1 }
-    }
-  }
-  if (cur !== null) runs.push(cur)
-  return runs
+  /** profile.use_custom_targets：自己填目標期間照跑但不調 */
+  useCustomTargets: boolean
+  /** estimateMaintenance(…, baselineWindow(本週一).end) */
+  result: BaselineResult
 }
 
 /**
- * 最新窗口不夠用就往回找（spec AC 11）。
- *
- * - 最新窗口 ok ⇒ 用它。
- * - 最新窗口 implausible ⇒ **不回溯**：資料有誤要讓人看見，不用一段乾淨的舊資料把它蓋過去。
- * - 最新窗口 insufficient ⇒ 在抓回來的範圍（最新窗口往前再 LOOKBACK_DAYS）裡找**記錄最多的一連串**，
- *   用**整段**（第一個有記的日子到最後一個有記的日子）與其中所有體重去估；同分取較近的。
- *
- * **為什麼是「一連串記錄的整段」，不是「滑動 28 天窗口」**（兩次踩到，都是真資料／探針抓到的）：
- * ① 取最近一個合格的 28 天窗口——停記後的前幾天仍 ≥ 21 天有記，但體重已經在漲，把數字往下拉
- *   （最近 28 天直接算出 1412，記錄完整那段是約 1780）。
- * ② 滑動窗口再「同分取區間最窄」——每窗只有 4 筆體重時，估計在 1552–1787 之間亂跳，最窄的那個只是
- *   剛好擬合得緊（贏家詛咒），而它的窄範圍連 ~1780 都沒包到。
- * 整段的好處是兩個洞一起補：窗尾落在最後有記的那天（不含停記後的上升），又用上整段的所有體重
- * （點數多、跨度長，斜率才穩）。
- *
- * `current` 一律回最新窗口的結果，讓卡片在顯示舊的一段時仍能說「最新窗口缺什麼」。
+ * 週檢查的結論：
+ * - hold：不寫維持熱量那幾欄。custom＝自己填目標；lacking／suspect＝資料不夠或不可能，沿用上次的值、不問。
+ * - same：回推在不動帶內（或被 BMR 底擋住動不了），不改值。bmrFloor＝回推比 BMR 還低、被擋在現值。
+ * - settle：追上階段的回推已進不動帶，或被 BMR 底／800–5000 擋住走不動——不改值，只把 tdee_catching_up 關掉。
+ * - adjust：改 measured_tdee。prev＝改之前的 measured_tdee（從公式換過去那次是 null，「還原」就回到冷啟動）；
+ *   fromFormula＝這次是從公式換過去；catchingUp＝寫回 tdee_catching_up 的值；bmrFloor＝往下調碰到 BMR、停在 BMR。
  */
-export function baselineWithFallback(
-  dailyKcal: readonly DailyKcal[],
-  weights: readonly WeightPoint[],
-  today: string,
-): { current: BaselineResult; shown: ShownBaseline | null } {
-  const win = baselineWindow(today)
-  const current = estimateMaintenance(dailyKcal, weights, win.end)
-  if (current.status === 'ok') return { current, shown: { result: current, from: current.from, end: current.end, stale: false } }
-  if (current.status === 'implausible') return { current, shown: null }
+export type WeeklyCheck =
+  | { kind: 'hold'; reason: 'custom' | 'lacking' | 'suspect' | 'no-tdee' }
+  | { kind: 'same'; bmrFloor: boolean }
+  | { kind: 'settle' }
+  | { kind: 'adjust'; tdee: number; prev: number | null; fromFormula: boolean; catchingUp: boolean; bmrFloor: boolean }
 
-  const { from: horizon } = baselineFetchRange(today)
-  const runs = loggedRuns(dailyKcal, horizon, win.end)
-  let best: ShownBaseline | null = null
-  // 由近到遠走，只在「嚴格更多」時才換，所以同分自然留下較近的
-  for (let i = runs.length - 1; i >= 0; i--) {
-    const run = runs[i]
-    if (run.loggedDays < BASELINE_NEEDS.loggedDays) continue
-    const r = estimateOnSpan(dailyKcal, weights, run.from, run.end)
-    if (r.status !== 'ok') continue
-    if (best === null || r.loggedDays > best.result.loggedDays) {
-      best = { result: r, from: run.from, end: run.end, stale: true }
+/**
+ * 每週一的檢查（spec 第 6 條）。d＝回推 − 現用，不動帶＝max(1 SE, DEADBAND_MIN_KCAL)。
+ * - 追上階段（冷啟動，或 catchingUp）：直接朝回推值走，每週最多 WEEKLY_STEP_MAX_KCAL，直到 |d| 進入不動帶或碰到 BMR 底。公式已知偏高，不移一半。
+ *   冷啟動一律寫入（從公式換過去，就算差在不動帶內）：從此用 measured_tdee（第 1 條）。
+ * - 之後：|d| 在不動帶內不動；超過就往回推值移一半，每週最多 WEEKLY_STEP_MAX_KCAL。
+ * - 往下調不低於 BMR（往上不管）；寫入值夾 800–5000（資料庫 check）。
+ * 全部比捨入後的整數：存的是整數，不捨入的話差距剛好等於不動帶這種邊界永遠碰不到。
+ */
+export function weeklyCheck(input: WeeklyCheckInput): WeeklyCheck {
+  if (input.useCustomTargets) return { kind: 'hold', reason: 'custom' }
+  const { result } = input
+  if (result.status === 'insufficient') return { kind: 'hold', reason: 'lacking' }
+  if (result.status === 'implausible') return { kind: 'hold', reason: 'suspect' }
+
+  const measured = numOrNull(input.measuredTdee)
+  const fromFormula = measured === null
+  const inUse = measured ?? input.formulaTdee
+  if (!Number.isFinite(inUse)) return { kind: 'hold', reason: 'no-tdee' }
+  const cur = Math.round(inUse)
+  const est = Math.round(result.maintenance)
+  const d = est - cur
+  const band = Math.max(Math.round(result.se), DEADBAND_MIN_KCAL)
+  const catching = fromFormula || input.catchingUp
+
+  if (!fromFormula && Math.abs(d) <= band) return catching ? { kind: 'settle' } : { kind: 'same', bmrFloor: false }
+
+  const cap = (x: number) => Math.max(-WEEKLY_STEP_MAX_KCAL, Math.min(WEEKLY_STEP_MAX_KCAL, x))
+  let next = Math.round(cur + cap(catching ? d : d / 2))
+  let bmrFloor = false
+  if (next < cur && input.bmr !== null && Number.isFinite(input.bmr)) {
+    // 現值已經低於 BMR 時就停在現值：往下調的底不能反過來把它往上推
+    const floor = Math.min(cur, Math.ceil(input.bmr))
+    if (next < floor) {
+      next = floor
+      bmrFloor = true
     }
   }
-  return { current, shown: best }
+  next = Math.min(PLAUSIBLE_MAINTENANCE.max, Math.max(PLAUSIBLE_MAINTENANCE.min, next))
+  /* 追上階段走不動了（被 BMR 底或 800–5000 擋住）也算結束：再等也進不了不動帶，旗標開著只會讓「剛從公式換過來」一直掛著。
+     之後的階段同樣受這個底限制，關掉旗標不改變往下的結果。 */
+  if (!fromFormula && next === cur) return catching ? { kind: 'settle' } : { kind: 'same', bmrFloor }
+  return {
+    kind: 'adjust',
+    tdee: next,
+    prev: measured,
+    fromFormula,
+    catchingUp: catching && !bmrFloor && Math.abs(est - next) > band,
+    bmrFloor,
+  }
 }
 
-/** 資料不足時缺哪一項。畫面依 kind 各自組文案（長版／短版），判定只在 insufficientShortfalls 寫一次。 */
-export type BaselineShortfall =
-  | { kind: 'loggedDays'; have: number; need: number }
-  | { kind: 'weighIns'; have: number; need: number }
-  | { kind: 'weightSpanDays'; have: number; need: number }
-  | { kind: 'recentDays'; have: number; need: number }
+/** 週檢查要寫進 profile 的維持熱量欄位（快照欄另外寫）。measured_tdee_on 蓋成本週一：調整是整週生效的。 */
+export interface TdeePatch {
+  measured_tdee?: number | null
+  measured_tdee_prev?: number | null
+  measured_tdee_on?: string | null
+  tdee_catching_up?: boolean
+}
 
-/** 缺的項目，順序固定：記錄天數、體重筆數、體重跨度、最近一週。**跨度只在筆數夠了才算缺**——筆數不夠時
- *  跨度必然也不夠（不足 2 筆算 0），兩句並列只是把同一件事講兩遍。 */
-export function insufficientShortfalls(r: Extract<BaselineResult, { status: 'insufficient' }>): BaselineShortfall[] {
-  const out: BaselineShortfall[] = []
-  if (r.loggedDays < BASELINE_NEEDS.loggedDays) out.push({ kind: 'loggedDays', have: r.loggedDays, need: BASELINE_NEEDS.loggedDays })
-  if (r.weighIns < BASELINE_NEEDS.weighIns) out.push({ kind: 'weighIns', have: r.weighIns, need: BASELINE_NEEDS.weighIns })
-  else if (r.weightSpanDays < BASELINE_NEEDS.weightSpanDays) out.push({ kind: 'weightSpanDays', have: r.weightSpanDays, need: BASELINE_NEEDS.weightSpanDays })
-  if (r.recentDays < BASELINE_NEEDS.recentDays) out.push({ kind: 'recentDays', have: r.recentDays, need: BASELINE_NEEDS.recentDays })
-  return out
+export function weeklyCheckPatch(check: WeeklyCheck, monday: string): TdeePatch {
+  if (check.kind === 'settle') return { tdee_catching_up: false }
+  if (check.kind !== 'adjust') return {}
+  return { measured_tdee: check.tdee, measured_tdee_prev: check.prev, measured_tdee_on: monday, tdee_catching_up: check.catchingUp }
+}
+
+/**
+ * 「還原」（spec 第 7 條）：只撤銷最近一次調整，不用確認、不另外凍結，下週一照規則再算。
+ * prev 是 null（那次是從公式換過去）＝清回 null、回到冷啟動，下週一重新進入追上階段。
+ * measured_tdee_on 一起清掉：調整紀錄那行靠它判斷要不要出（prev 為 null 而 on 有值＝「從公式改成照紀錄」那種）。
+ * tdee_catching_up 只在回到冷啟動時清（冷啟動本身就是追上）；其餘照舊——撤銷前的旗標沒有另外存，撤銷的是追上階段最後一步時，
+ * 旗標停在關掉，下週一照一般階段移一半（spec「維持熱量每週檢查」寫明的限制）。
+ */
+export function restoreTdeePatch(prev: number | string | null | undefined): TdeePatch {
+  const p = numOrNull(prev)
+  return p === null
+    ? { measured_tdee: null, measured_tdee_prev: null, measured_tdee_on: null, tdee_catching_up: false }
+    : { measured_tdee: p, measured_tdee_prev: null, measured_tdee_on: null }
+}
+
+/** 照紀錄算的維持熱量比 BMR 還低（「怎麼算的」那行「可能有漏記」用）：比捨入後的整數。 */
+export function estimateBelowBmr(result: BaselineResult, bmr: number | null): boolean {
+  return result.status === 'ok' && bmr !== null && Number.isFinite(bmr) && Math.round(result.maintenance) < Math.ceil(bmr)
 }

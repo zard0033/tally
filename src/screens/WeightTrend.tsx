@@ -1,6 +1,6 @@
 /* 體重趨勢獨立頁（spec.md「體重趨勢圖」；v2.146 改版＝樣張 _design-sample/weight-chart.html 的 A「先講結論」）。
    趨勢線用直線段：一週量一次時兩點之間沒有資料，平滑曲線會畫出不存在的弧。
-   一張卡：標題「體重」→ 讀數（v2.149：大數字固定＝平均體重；下一行最近一次／那天量到的；再下一行這段變化與比目標進度多少）
+   一張卡：標題「體重」→ 讀數（v2.149：大數字固定＝平均體重；下一行最近一次／那天量到的；再下一行這段變化與比計畫重/輕多少；「全部」不比、不畫計畫線，v2.196）
    → 體重圖 → 體脂小圖，兩張圖共用 X 軸與十字線（syncId）。手指拖曳時讀數換成指到的那一天，拖完放開回到現在——浮動框會蓋住圖，所以不用。
    讀數跟著 recharts 自己的 tooltip 狀態走（滑鼠、手指、鍵盤方向鍵是同一份），觸控的收放、點一下、重新起手規則在 useChartHover。
    用詞（v2.149，使用者看不懂「趨勢體重」）：平滑值叫「平均體重」、計畫線叫「照目標」、量法斷點叫「換秤」。
@@ -17,7 +17,7 @@ import TrendNoRecords from '@/components/TrendNoRecords'
 import { listWeights, setWeightBreak, type Weight } from '@/lib/api'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { dayIndex, localDate, monthDay, tableDate } from '@/lib/dates'
-import { fmt1, PACE_MIN_SPAN_DAYS, planAt, rangeStart, signed1, spanDomain, TREND_RANGES, trendPoints, withPlan, xDomain, xTicks, yTicks, type TrendPoint, type TrendRange } from '@/lib/weightTrend'
+import { fmt1, PACE_MIN_SPAN_DAYS, planAt, planRateIn, rangeStart, signed1, spanDomain, TREND_RANGES, trendPoints, withPlan, xDomain, xTicks, yTicks, type TrendPoint, type TrendRange } from '@/lib/weightTrend'
 import { trendXAxis } from '@/components/trendAxis'
 import WeeklyCompare from './WeeklyCompare'
 
@@ -91,9 +91,11 @@ export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, onB
   const source = full ?? weights
   // 自己的請求還沒回來、手上又沒有資料可畫：不下結論，先骨架（否則真空帳號與離線都會先閃一下「還沒有體重紀錄」）
   const loading = full === null && !failed
-  /* 計畫線（v2.137，spec「減重回饋圈 review」④，使用者 2026-11-14 選只放趨勢頁）：從這段第一點的趨勢起照現在的速度走 */
+  /* 計畫線（v2.137，spec「減重回饋圈 review」④，使用者 2026-11-14 選只放趨勢頁）：從這段第一點的趨勢起照現在的速度走。
+     「全部」不畫也不比（v2.196）：從第一筆照現在的速度畫到今天沒有意義（之前改過速度、停過）。planRate 是 null＝這個範圍不比 */
+  const planRate = planRateIn(range, plannedKgPerWeek)
   const points = useMemo(
-    () => withPlan(source ? trendPoints(source, range, today) : [], plannedKgPerWeek),
+    () => withPlan(source ? trendPoints(source, range, today) : [], plannedKgPerWeek, range),
     [source, range, today, plannedKgPerWeek],
   )
   const dom = useMemo(() => xDomain(points, range, today), [points, range, today])
@@ -109,7 +111,7 @@ export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, onB
   const last = points[points.length - 1]
   const hp: PlanPoint | null = hover.t === null ? null : points.find((p) => p.t === hover.t) ?? null
   const todayT = dayIndex(today)
-  const planNow = plannedKgPerWeek === null ? null : planAt(points, plannedKgPerWeek, todayT)
+  const planNow = planRate === null ? null : planAt(points, planRate, todayT)
 
   /* 體脂：段號由舊到新；最新一段畫實、之前的畫淡（換了量法，前後不能直接比） */
   const fatSegs = [...new Set(fatPoints.map((p) => p.seg))]
@@ -125,29 +127,29 @@ export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, onB
   /* 手指放開後兩張圖的 tooltip（十字線、亮點）一起收掉；其餘時候交給 recharts 自己判斷 */
   const tipActive = hover.tipActive
 
-  /* 讀數第三行（沒指著時）：這段變化＋比目標進度多少。頭尾不到 7 天不寫變化（一週以內幾乎全是水分） */
+  /* 讀數第三行（沒指著時）：這段變化＋比計畫重/輕多少。頭尾不到 7 天不寫變化（一週以內幾乎全是水分） */
   const summary = () => {
     const label = TREND_RANGES.find((r) => r.key === range)?.label ?? ''
     const parts = [last.t - first.t < PACE_MIN_SPAN_DAYS ? '量的次數太少，還看不出變化' : `${label}下來 ${signed1(last.trend - first.trend)} kg`]
-    const planLast = plannedKgPerWeek === null ? null : planAt(points, plannedKgPerWeek, last.t)
+    const planLast = planRate === null ? null : planAt(points, planRate, last.t)
     if (planLast !== null) {
       // 跟最後一筆那天的計畫比（不是今天的）：好幾天沒量的話，拿今天的計畫比會每天自己變大
       const gap = last.trend - planLast
-      parts.push(Math.abs(gap) < 0.05 ? '跟目標進度一樣' : `比目標進度${gap > 0 ? '多' : '少'} ${fmt1(Math.abs(gap))} kg`)
+      parts.push(Math.abs(gap) < 0.05 ? '跟計畫一樣' : `比計畫${gap > 0 ? '重' : '輕'} ${fmt1(Math.abs(gap))} kg`)
     }
     return parts.join('・')
   }
 
   /* 計畫小標（v2.146）：只在計畫今天的位置跑出圖框時標，標在計畫線穿出圖框的地方，箭頭指出界的方向——
-     線看不到終點時才需要字；還在圖內時圖例認得出虛線、讀數那行已寫「比計畫多 x」，再標一次會壓到線或 X 軸字 */
+     線看不到終點時才需要字；還在圖內時圖例認得出虛線、讀數那行已寫「比計畫重 x」，再標一次會壓到線或 X 軸字 */
   const planMark = () => {
-    if (plannedKgPerWeek === null || planNow === null || !first || !dom) return null
+    if (planRate === null || planNow === null || !first || !dom) return null
     const [lo, hi] = kgDomain
     if (planNow >= lo && planNow <= hi) return null
     const text = `照目標今天該在 ${fmt1(planNow)}`
     const down = planNow < lo
     const edge = down ? lo : hi
-    const exitT = first.t + ((edge - first.trend) / plannedKgPerWeek) * 7
+    const exitT = first.t + ((edge - first.trend) / planRate) * 7
     if (!Number.isFinite(exitT) || exitT < dom[0] || exitT > dom[1]) return null
     // 穿出點在右半邊時字往左寫，不然會超出圖的右緣被切掉
     const right = (exitT - dom[0]) / (dom[1] - dom[0] || 1) > 0.5
@@ -220,7 +222,7 @@ export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, onB
                 <YAxis width={36} domain={kgDomain} ticks={yTicks(kgDomain)} tickLine={false} axisLine={false} allowDataOverflow />
                 <Tooltip active={tipActive} content={() => null} cursor={{ stroke: 'var(--ink-faint)', strokeWidth: 1 }} isAnimationActive={false} />
                 <ChartActiveDay onDay={hover.onDay[0]} />
-                {plannedKgPerWeek !== null && (
+                {planRate !== null && (
                   <Line dataKey="plan" name="照目標的進度" stroke="var(--ink-muted)" strokeWidth={1.5} strokeDasharray="4 4" dot={false} activeDot={false} isAnimationActive={false} />
                 )}
                 <Area dataKey="trend" type="linear" stroke="none" fill="url(#trend-area-fill)" activeDot={false} isAnimationActive={false} />
@@ -236,7 +238,7 @@ export default function WeightTrend({ weights, plannedKgPerWeek, targetKcal, onB
             <ul className="trend-legend">
               <li><i className="k-ring" aria-hidden="true" />每次量到</li>
               <li><i className="k-line" aria-hidden="true" />平均體重</li>
-              {plannedKgPerWeek !== null && <li><i className="k-plan" aria-hidden="true" />照目標該走的路</li>}
+              {planRate !== null && <li><i className="k-plan" aria-hidden="true" />照目標該走的路</li>}
             </ul>
             {/* 「平均體重」第一次出現的地方就說它是什麼（v2.149，使用者：「趨勢體重」是自創詞看不懂）。
                 近 3 週：平滑常數 0.9，近 21 天佔約 89% 的權重、平均年齡約 9 天，跟 20 天簡單平均差不多；最近一週就佔約 52%，所以寫「越近的天算越重」 */}

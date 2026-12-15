@@ -679,12 +679,13 @@ export default function LogSheet(props: LogSheetProps) {
     const u = perServing(r.food, r.mods, r.snap)
     return { kcal: u.kcal * r.qty, protein: u.protein * r.qty, fat: u.fat * r.qty, carb: u.carb * r.qty }
   }
-  /* 軟性排序（v2.15）：吃得下的排前面，基準是今日已吃（不含這一餐，勾一樣整張不重排）；搜尋結果在完全符合之後才看它 */
+  /* 軟性排序（v2.15）：吃得下的排前面，基準是今日已吃（不含這一餐，勾一樣整張不重排）；搜尋結果在完全符合之後才看它。
+     v2.196 起只看熱量（脂肪、碳水沒有超過狀態，spec「上游重做」第 10 條） */
   const sortedFoods = useMemo(() => {
     const byName = [...foods].sort(byFoodName)
     return byQuotaFit(byName, overQuotaAmounts(byName, () => 1, eaten, targets))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [foods, eaten.kcal, eaten.fat, eaten.carb, targets])
+  }, [foods, eaten.kcal, targets])
 
   /* ── 找東西的列 ── */
 

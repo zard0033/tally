@@ -40,6 +40,10 @@ export interface StubOptions {
   /** 回推估算的區間查詢（eaten_on,kcal,meal,qty 四欄）回 500。v2.143 起開 App 就查，要從開機就失敗才需要這個選項；
    *  測試中途改 `window.__kcalFail` 只影響之後的查詢（例如存體重後重算）。月份小點走同一形狀，一起失敗。 */
   kcalFail?: boolean
+  /** 體重「清單」查詢（limit≠1）從開機就回 500（同 `window.__weightListFail`）：開 App 就抓清單（v2.196），開完再設來不及。 */
+  weightListFail?: boolean
+  /** profile 的寫入從開機就回 500（`__rejectWrite.profile`，不落地）：週檢查開 App 就送，開完再設來不及（v2.196）。 */
+  profileWriteFail?: boolean
   /** 區間查詢（同 kcalFail 那一支）從開機就停住，等 `window.__kcalRelease()` 才回：造「這週還在讀」（v2.165）。 */
   kcalHold?: boolean
   /** intake 寫入真的落地（預設不落地）：由 fix.intake／intakeYday／repeatWindow 起頭，POST 與 DELETE 改得到
@@ -76,6 +80,35 @@ export interface ClassifyStub {
 
 export type AuthMode = 'down' | 'hang' | 'ok' | 'revoked'
 
+/** today 所在那週的週一（本地時區，同 src/lib/dates.ts 的 mondayOf；e2e 不從 src 匯入）。 */
+export function mondayOfIso(iso: string): string {
+  const d = new Date(`${iso}T12:00:00`)
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** 週快照的預設（spec「上游重做」第 8 條，v2.196）：profile 沒寫 plan_week 這一欄時，當成本週的週檢查已經跑過、
+ *  快照＝最新一筆體重與體脂——跟 v2.196 以前「目標照最新一筆」算出同一個數，既有測試的數字與寫入次數不變。
+ *  要驗週檢查本身（開 App 就寫快照、調維持熱量）的測試在 profile 明寫 `plan_week: null`（或上一週的週一），就不補。
+ *  沒有體重時不補：週檢查本來就跑不了。 */
+function withWeekSnapshot(fix: typeof FixType, today: string): typeof FixType {
+  const p = fix.profile[0] as Record<string, unknown> | undefined
+  if (!p || 'plan_week' in p) return fix
+  const latest = [...(fix.weight as { measured_on: string; weight_kg: unknown; body_fat_pct?: unknown }[])].sort((a, b) =>
+    b.measured_on.localeCompare(a.measured_on),
+  )[0]
+  if (!latest) return fix
+  const fat = Number(latest.body_fat_pct)
+  const snap = {
+    plan_week: mondayOfIso(today),
+    plan_weight_kg: Number(latest.weight_kg),
+    plan_body_fat_pct: latest.body_fat_pct != null && fat > 0 ? fat : null,
+    tdee_catching_up: false,
+  }
+  return { ...fix, profile: [{ ...p, ...snap }, ...fix.profile.slice(1)] } as typeof FixType
+}
+
 export async function seedFetchStub(
   page: Page,
   fix: typeof FixType,
@@ -84,7 +117,7 @@ export async function seedFetchStub(
   opts: StubOptions = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ fix, today, userId, storageKey, intakeDelayMs, authMode, unparseableSession, dataDown, repeatFail, kcalFail, kcalHold, intakePersist, holdIntake, classify, storesFail, storesAliasFail, renamePersist, refreshFailAfterRename, recentFail, modFail, pickRace }) => {
+    ({ fix, today, userId, storageKey, intakeDelayMs, authMode, unparseableSession, dataDown, repeatFail, kcalFail, weightListFail, profileWriteFail, kcalHold, intakePersist, holdIntake, classify, storesFail, storesAliasFail, renamePersist, refreshFailAfterRename, recentFail, modFail, pickRace }) => {
       const stored: Record<string, unknown> = {
         access_token: 'stub-token',
         refresh_token: 'stub-refresh',
@@ -177,7 +210,7 @@ export async function seedFetchStub(
       w.__failIntake = new Set()
       w.__dropIntake = new Set()
       w.__kcalFail = kcalFail
-      w.__weightListFail = false
+      w.__weightListFail = weightListFail
       w.__kcalWindow = null
       w.__kcalRelease = () => {}
       w.__kcalHold = kcalHold
@@ -193,7 +226,7 @@ export async function seedFetchStub(
       w.__blocked = []
       w.__intakeCalls = []
       w.__failNext = null
-      w.__rejectWrite = null
+      w.__rejectWrite = profileWriteFail ? { profile: 500 } : null
       w.__writeDelayMs = 0
       w.__scan = null
       w.__classify = classify
@@ -552,8 +585,12 @@ export async function seedFetchStub(
           return json(skipStore.filter((s) => s.eaten_on >= from && s.eaten_on <= to))
         }
         if (table === 'weight') {
-          if (w.__weightListFail && new URL(u).searchParams.get('limit') !== '1') return json({ message: '模擬的讀取失敗' }, 500)
-          return json(fix.weight)
+          const limitQs = new URL(u).searchParams.get('limit')
+          if (w.__weightListFail && limitQs !== '1') return json({ message: '模擬的讀取失敗' }, 500)
+          /* 照資料庫的樣子排序、取筆數（最新一筆 limit=1、清單 limit=N 都是 measured_on 由新到舊）：
+             v2.196 起目標用上週日以前的趨勢，夾具的先後順序不能再決定哪一筆算「最新」。 */
+          const rows = [...(fix.weight as { measured_on: string }[])].sort((a, b) => b.measured_on.localeCompare(a.measured_on))
+          return json(limitQs === null ? rows : rows.slice(0, Number(limitQs)))
         }
         if (table === 'foods') {
           if (refreshFailAfterRename && renamedOnce) return json({ message: '模擬的讀取失敗' }, 400)
@@ -636,7 +673,7 @@ export async function seedFetchStub(
       }
     },
     {
-      fix,
+      fix: withWeekSnapshot(fix, today),
       today,
       userId,
       storageKey: STORAGE_KEY,
@@ -646,6 +683,8 @@ export async function seedFetchStub(
       dataDown: opts.dataDown ?? false,
       repeatFail: opts.repeatFail ?? false,
       kcalFail: opts.kcalFail ?? false,
+      weightListFail: opts.weightListFail ?? false,
+      profileWriteFail: opts.profileWriteFail ?? false,
       kcalHold: opts.kcalHold ?? false,
       intakePersist: opts.intakePersist ?? false,
       holdIntake: opts.holdIntake ?? [],

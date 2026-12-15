@@ -74,15 +74,15 @@ test('明細表新到舊：最上面是今天，體重與體脂欄對得上', as
 
 /* 讀數（v2.146）的預期值用獨立的 Python 照 0.9 平滑常數逐筆算（不呼叫被測函式）：
    全部歷史平滑到今天＝79.709…；90 天範圍第一點（off −58）＝77.175…，變化 +2.53；
-   計畫從 77.175 起每週 −0.5、到今天（58 天）＝73.03，比計畫多 6.68。 */
-test('讀數：大數字是現在的平均體重，下一行是最近一次量到，再下一行是這段變化與比目標進度多少', async ({ page }) => {
+   計畫從 77.175 起每週 −0.5、到今天（58 天）＝73.03，比計畫重 6.68（v2.196 用字：比計畫重／輕）。 */
+test('讀數：大數字是現在的平均體重，下一行是最近一次量到，再下一行是這段變化與比計畫重多少', async ({ page }) => {
   await openTrend(page)
   const read = page.locator('section[aria-label="體重"] .trend-read')
   await expect(weightCard(page).locator('.trend-card-title')).toHaveText('體重')
   await expect(read.locator('.trend-read-k')).toHaveText('現在的平均體重')
   await expect(read.locator('.trend-read-big b')).toHaveText('79.7')
   await expect(read.locator('.trend-read-sub').nth(0)).toHaveText(`最近一次量到 84.0 kg（${md(TODAY)}）`)
-  await expect(read.locator('.trend-read-sub').nth(1)).toHaveText('90 天下來 +2.5 kg・比目標進度多 6.7 kg')
+  await expect(read.locator('.trend-read-sub').nth(1)).toHaveText('90 天下來 +2.5 kg・比計畫重 6.7 kg')
   // 「平均體重」第一次出現的地方要說它是什麼（v2.149：使用者看不懂「趨勢體重」）
   await expect(weightCard(page).locator('.trend-note')).toContainText('平均體重：每天的體重會因為水分上下差 1 公斤')
   await expect(page.locator('[data-screen="weight-trend"]')).not.toContainText('趨勢體重')
@@ -315,13 +315,28 @@ test('趨勢頁自己的請求失敗、但設定頁已經有資料：退回那�
 const weightCard = (page: Page) => page.locator('section[aria-label="體重"]')
 const planPath = (page: Page) => weightCard(page).locator('path[stroke-dasharray="4 4"]')
 
-test('計畫 vs 實際：讀數寫比目標進度多少，圖上有一條虛線，穿出圖框的地方標「照目標今天該在」', async ({ page }) => {
+test('計畫 vs 實際：讀數寫比計畫重多少，圖上有一條虛線，穿出圖框的地方標「照目標今天該在」；「全部」不畫計畫線、不比較', async ({ page }) => {
   await openTrend(page)
-  await expect(weightCard(page).locator('.trend-read-sub').nth(1)).toContainText('比目標進度多 6.7 kg')
+  await expect(weightCard(page).locator('.trend-read-sub').nth(1)).toContainText('比計畫重 6.7 kg')
+  await expect(page.locator('[data-screen="weight-trend"]'), '舊用字').not.toContainText('目標進度')
   await expect(weightCard(page).locator('.trend-legend')).toContainText('照目標該走的路')
   await expect(planPath(page), '計畫線沒畫出來').toHaveCount(1)
   // 計畫到今天是 73.0，在 Y 軸（照量到的值撐）之外：小標標在穿出底邊的地方，箭頭朝下
   await expect(weightCard(page).locator('.trend-chart-note')).toHaveText('照目標今天該在 73.0 ↓')
+
+  // 「全部」（spec「上游重做」第 16 條）：起點在 120 天前、拿現在的速度往回畫沒有意義——不畫線、不出圖例、不寫比較
+  await page.locator('.seg button', { hasText: '全部' }).click()
+  await expect(page.locator('.seg button[aria-pressed="true"]')).toHaveText('全部')
+  await expect(weightCard(page).locator('.trend-read-sub').nth(1)).not.toContainText('計畫')
+  await expect(weightCard(page).locator('.trend-read-sub').nth(1)).toContainText('全部')
+  await expect(planPath(page)).toHaveCount(0)
+  await expect(weightCard(page).locator('.trend-legend')).not.toContainText('照目標該走的路')
+  await expect(weightCard(page).locator('.trend-chart-note')).toHaveCount(0)
+
+  // 切回 90 天，線與比較回來
+  await page.locator('.seg button', { hasText: '90 天' }).click()
+  await expect(weightCard(page).locator('.trend-read-sub').nth(1)).toContainText('比計畫重 6.7 kg')
+  await expect(planPath(page)).toHaveCount(1)
 })
 
 test('自訂目標沒有速度：不畫計畫線，讀數只寫這段變化', async ({ page }) => {

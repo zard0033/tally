@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY_FAT_MAX, BODY_FAT_MIN, fmt1, signed1, withPlan, planAt, spanDomain, isValidBodyFatPct, isValidWeightKg, isoOfDay, niceDomain, rangeStart, sparklinePoints, trendPoints, trendTickLabel, xDomain, xTicks, yTicks, type TrendRow } from './weightTrend'
+import { BODY_FAT_MAX, BODY_FAT_MIN, FAT_TREND_MAX_AGE_DAYS, fmt1, planRateIn, signed1, snapshotPatch, storedSnapshot, trendAsOf, weekBasis, weekSnapshot, withPlan, planAt, spanDomain, isValidBodyFatPct, isValidWeightKg, isoOfDay, niceDomain, rangeStart, sparklinePoints, trendPoints, trendTickLabel, xDomain, xTicks, yTicks, type TrendRow } from './weightTrend'
 import { dayIndex, shiftDate } from './dates'
 import { plannedWeeklyKg } from './formulas'
 
@@ -169,11 +169,17 @@ describe('記體重的門檻', () => {
 
 describe('計畫線（v2.137）', () => {
   it('計畫線從第一點的趨勢起，照每週速度走', () => {
-    const pts = withPlan([{ t: 100, trend: 80 }, { t: 107, trend: 79.9 }, { t: 114, trend: 80.2 }], -0.3)
+    const pts = withPlan([{ t: 100, trend: 80 }, { t: 107, trend: 79.9 }, { t: 114, trend: 80.2 }], -0.3, '90')
     expect(pts.map((p) => p.plan)).toEqual([80, 79.7, 79.4].map((v) => expect.closeTo(v, 10)))
   })
   it('自訂目標（沒有速度）不畫計畫線', () => {
-    expect(withPlan([{ t: 100, trend: 80 }], null)[0].plan).toBeNull()
+    expect(withPlan([{ t: 100, trend: 80 }], null, '90')[0].plan).toBeNull()
+  })
+  it('「全部」不畫計畫線、不比（v2.196）；30／90 天照畫', () => {
+    expect(withPlan([{ t: 100, trend: 80 }, { t: 107, trend: 79.9 }], -0.3, 'all').map((p) => p.plan)).toEqual([null, null])
+    expect(planRateIn('all', -0.3)).toBeNull()
+    expect(planRateIn('30', -0.3)).toBe(-0.3)
+    expect(planRateIn('90', null)).toBeNull()
   })
   it('planAt：照計畫某天該在幾公斤（可以在最後一筆之後，例如今天）；沒有點回 null', () => {
     expect(planAt([{ t: 100, trend: 80 }, { t: 107, trend: 81 }], -0.7, 120)).toBeCloseTo(78, 10)
@@ -241,5 +247,123 @@ describe('spanDomain（v2.146）', () => {
   })
   it('沒資料回 [0, 1]', () => {
     expect(spanDomain([], 0.3, 1, 4)).toEqual([0, 1])
+  })
+})
+
+/* 週快照（spec「上游重做」第 8、9 條）。固定日期：本週一 2026-12-14，上週日 2026-12-13；體重、體脂都是示意值。 */
+describe('trendAsOf／weekSnapshot：上週日以前的趨勢', () => {
+  const MON = '2026-12-14'
+  const SUN = '2026-12-13'
+  const w7 = 1 - 0.9 ** 7 // 隔 7 天的一筆佔 0.5217031
+
+  it('體重用上週日（含）以前的趨勢：週一當天量的不算', () => {
+    const rows = [row('2026-11-29', 80), row('2026-12-06', 79), row(SUN, 79), row(MON, 75)]
+    const t1 = 80 - w7
+    const expected = t1 + w7 * (79 - t1)
+    expect(trendAsOf(rows, SUN)?.weightKg).toBeCloseTo(expected, 10)
+    expect(weekSnapshot(rows, MON)).toEqual({ weightKg: Math.round(expected * 100) / 100, bodyFatPct: null, fromEarliest: false })
+  })
+
+  it('跨週邊界：週中補一筆上週的體重，現算會變，所以本週讀存著的快照；下週一 plan_week 對不上才重算', () => {
+    const before = [row('2026-11-29', 80), row('2026-12-06', 79)]
+    const backfilled = [...before, row('2026-12-10', 78)] // 本週三補上週四的體重
+    expect(weekSnapshot(backfilled, MON)?.weightKg).not.toBe(weekSnapshot(before, MON)?.weightKg)
+    const stored = snapshotPatch(weekSnapshot(before, MON)!, MON)
+    expect(storedSnapshot(stored, MON)).toEqual({ weightKg: weekSnapshot(before, MON)!.weightKg, bodyFatPct: null })
+    // 下週一 plan_week 對不上，存著的不算數
+    expect(storedSnapshot(stored, '2026-12-21')).toBeNull()
+  })
+
+  it('體重是字串（numeric）也吃；捨到 0.01、體脂捨到 0.1（跟 profile 欄位精度一樣）', () => {
+    const snap = weekSnapshot([row('2026-12-06', '70.123', '20.26')], MON)
+    expect(snap).toEqual({ weightKg: 70.12, bodyFatPct: 20.3, fromEarliest: false })
+  })
+
+  it('上週日以前沒有體重：用最早一筆（體脂照那筆）', () => {
+    expect(weekSnapshot([row('2026-12-16', 71), row('2026-12-15', 70, 22)], MON)).toEqual({ weightKg: 70, bodyFatPct: 22, fromEarliest: true })
+  })
+
+  it('完全沒有體重（或都讀不懂）回 null', () => {
+    expect(weekSnapshot([], MON)).toBeNull()
+    expect(weekSnapshot([row('2026-12-06', 'x')], MON)).toBeNull()
+    expect(trendAsOf([row(MON, 70)], SUN)).toBeNull()
+  })
+
+  it('體脂用體脂趨勢，不是最新一筆：最新那筆沒填體脂也照用之前的趨勢', () => {
+    const rows = [row('2026-11-29', 70, 20), row('2026-12-06', 70, 22), row(SUN, 70, null)]
+    expect(trendAsOf(rows, SUN)?.bodyFatPct).toBeCloseTo(20 + w7 * 2, 10)
+  })
+
+  it('體脂在量法斷點重新起算', () => {
+    const rows: TrendRow[] = [
+      row('2026-11-22', 70, 25), row('2026-11-29', 70, 26),
+      { ...row('2026-12-06', 70, 23.5), method_break: true }, row(SUN, 70, 24),
+    ]
+    expect(trendAsOf(rows, SUN)?.bodyFatPct).toBeCloseTo(23.5 + w7 * 0.5, 10)
+  })
+
+  it('斷點後沒有體脂就當沒有（不拿斷點前的）', () => {
+    const rows: TrendRow[] = [row('2026-11-22', 70, 25), { ...row('2026-12-06', 70, null), method_break: true }, row(SUN, 70, null)]
+    expect(trendAsOf(rows, SUN)?.bodyFatPct).toBeNull()
+  })
+
+  it(`體脂 8 週期限：最近一筆體脂比上週日早 ${FAT_TREND_MAX_AGE_DAYS} 天還用，早 ${FAT_TREND_MAX_AGE_DAYS + 1} 天就當沒有`, () => {
+    expect(FAT_TREND_MAX_AGE_DAYS).toBe(56)
+    const at = (fatDay: string) => trendAsOf([row(fatDay, 70, 20), row(SUN, 70, null)], SUN)?.bodyFatPct ?? null
+    expect(shiftDate(SUN, -56)).toBe('2026-10-18')
+    expect(at('2026-10-18')).toBe(20)
+    expect(at('2026-10-17')).toBeNull()
+  })
+
+  it('storedSnapshot：plan_week 是本週一、體重讀得懂才算；體脂 null 照實', () => {
+    expect(storedSnapshot({ plan_week: MON, plan_weight_kg: '70.25', plan_body_fat_pct: '21.5' }, MON)).toEqual({ weightKg: 70.25, bodyFatPct: 21.5 })
+    expect(storedSnapshot({ plan_week: MON, plan_weight_kg: '70.25', plan_body_fat_pct: null }, MON)).toEqual({ weightKg: 70.25, bodyFatPct: null })
+    expect(storedSnapshot({ plan_week: MON, plan_weight_kg: null, plan_body_fat_pct: null }, MON)).toBeNull()
+    expect(storedSnapshot({ plan_week: null, plan_weight_kg: 70, plan_body_fat_pct: null }, MON)).toBeNull()
+  })
+})
+
+describe('weekBasis：本週算目標用的體重', () => {
+  const MON = '2026-12-14'
+  const none = { plan_week: null, plan_weight_kg: null, plan_body_fat_pct: null }
+  it('profile 存著本週快照就用它，不看清單與最新一筆', () => {
+    const p = { plan_week: MON, plan_weight_kg: '70.25', plan_body_fat_pct: '21.5' }
+    expect(weekBasis(p, [row('2026-12-06', 72)], row('2026-12-15', 73), MON)).toEqual({ monday: MON, weightKg: 70.25, bodyFatPct: 21.5, source: 'stored', fromEarliest: false })
+  })
+  it('快照是上週的：清單到了照週快照現算（週中的體重不算進去）', () => {
+    const rows = [row('2026-12-06', 70), row('2026-12-15', 75)]
+    const p = { plan_week: '2026-12-07', plan_weight_kg: 69, plan_body_fat_pct: null }
+    expect(weekBasis(p, rows, row('2026-12-15', 75), MON)).toEqual({ monday: MON, weightKg: 70, bodyFatPct: null, source: 'computed', fromEarliest: false })
+  })
+  it('快照讀不到、清單還沒到：退回最新一筆，體脂 0 或讀不懂當沒有', () => {
+    expect(weekBasis(none, null, row('2026-12-15', '71.4', '22.0'), MON)).toEqual({ monday: MON, weightKg: 71.4, bodyFatPct: 22, source: 'latest', fromEarliest: false })
+    expect(weekBasis(none, null, row('2026-12-15', 71, 0), MON)?.bodyFatPct).toBeNull()
+    expect(weekBasis(none, [], row('2026-12-15', 71, 'x'), MON)).toEqual({ monday: MON, weightKg: 71, bodyFatPct: null, source: 'latest', fromEarliest: false })
+  })
+  it('欄位不存在（舊 schema 讀回來沒有 plan_*）也退回去', () => {
+    expect(weekBasis({}, null, row('2026-12-15', 71), MON)?.source).toBe('latest')
+  })
+  it('完全沒有體重回 null', () => {
+    expect(weekBasis(none, [], null, MON)).toBeNull()
+  })
+  it('上週日以前沒有體重（第一次量在這週）：現算與存著的快照都標 fromEarliest；清單還沒到的存著快照不知道，標 false', () => {
+    const rows = [row('2026-12-16', 71), row('2026-12-15', 70)]
+    expect(weekBasis(none, rows, row('2026-12-16', 71), MON)).toEqual({ monday: MON, weightKg: 70, bodyFatPct: null, source: 'computed', fromEarliest: true })
+    const p = { plan_week: MON, plan_weight_kg: '70.00', plan_body_fat_pct: null }
+    expect(weekBasis(p, rows, row('2026-12-16', 71), MON)).toMatchObject({ source: 'stored', weightKg: 70, fromEarliest: true })
+    expect(weekBasis(p, null, row('2026-12-16', 71), MON)).toMatchObject({ source: 'stored', fromEarliest: false })
+  })
+})
+
+describe('snapshotPatch：快照欄不能讓整包 PATCH 被資料庫拒', () => {
+  const MON = '2026-12-14'
+  it('範圍內照寫', () => {
+    expect(snapshotPatch({ weightKg: 70.25, bodyFatPct: 21.5, fromEarliest: false }, MON)).toEqual({ plan_week: MON, plan_weight_kg: 70.25, plan_body_fat_pct: 21.5 })
+  })
+  it('體重超出 30–250、體脂超出 2–70 寫 null；plan_week 照寫（這週算過了，維持熱量的調整跟著同一包送）', () => {
+    expect(snapshotPatch({ weightKg: 29.99, bodyFatPct: 1.9, fromEarliest: false }, MON)).toEqual({ plan_week: MON, plan_weight_kg: null, plan_body_fat_pct: null })
+    expect(snapshotPatch({ weightKg: 250.01, bodyFatPct: 70.1, fromEarliest: false }, MON)).toEqual({ plan_week: MON, plan_weight_kg: null, plan_body_fat_pct: null })
+    expect(snapshotPatch({ weightKg: 30, bodyFatPct: 2, fromEarliest: false }, MON)).toEqual({ plan_week: MON, plan_weight_kg: 30, plan_body_fat_pct: 2 })
+    expect(snapshotPatch({ weightKg: 250, bodyFatPct: 70, fromEarliest: false }, MON)).toEqual({ plan_week: MON, plan_weight_kg: 250, plan_body_fat_pct: 70 })
   })
 })

@@ -300,3 +300,7 @@
 - **Pages:** lesson-audit-measures-box-2026-12-14.md
 - **Summary:** Created new page "lesson-audit-measures-box 盤點量外框會誤報觸控區與遮擋（2026-12-14）"
 
+## [2026-12-15T10:40:07.984Z] ingest
+- **Pages:** lesson-upstream-weekly-plan-2026-12-15.md
+- **Summary:** Created new page "lesson-upstream-weekly-plan 自動目標要「照得做」的三條通則（2026-12-15）"
+

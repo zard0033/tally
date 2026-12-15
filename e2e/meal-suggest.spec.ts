@@ -1119,8 +1119,9 @@ test('差 N：今天明天顯示、歷史日不顯示、N≤0 不顯示、393 �
   await expect(macro(page, 0).locator('.gap'), '蛋白質 100/100，N＝0 不該顯示').toHaveCount(0)
   await expect(macro(page, 1).locator('.gap'), '脂肪 60/50，N＜0 不該顯示').toHaveCount(0)
   await expect(macro(page, 2).locator('.gap')).toHaveText('差 163')
-  await expect(macro(page, 0).locator('.val')).toHaveAttribute('aria-label', '蛋白質 100.0 克，目標 100 克')
-  await expect(macro(page, 1).locator('.val')).toHaveAttribute('aria-label', '脂肪 60.0 克，已超出，目標 50 克')
+  // 蛋白質是下限、寫「至少」；脂肪超過也不念「已超出」（v2.196 判定只看熱量和蛋白質）
+  await expect(macro(page, 0).locator('.val')).toHaveAttribute('aria-label', '蛋白質 100.0 克，至少 100 克')
+  await expect(macro(page, 1).locator('.val')).toHaveAttribute('aria-label', '脂肪 60.0 克，目標 50 克')
   await expect(macro(page, 2).locator('.val')).toHaveAttribute('aria-label', '碳水 100.1 克，目標 263 克，還差 163 克')
 
   // 393 寬、最壞字寬「100.1/263 差 163」：.pair 是 nowrap，「不折行」恆真，要量字寬。block 的寬度不會被內容撐開，所以用 Range 量文字
@@ -1144,13 +1145,13 @@ test('差 N：今天明天顯示、歷史日不顯示、N≤0 不顯示、393 �
   await gotoDate(page, '2026-11-03')
   await expect(page.locator('.gauge-num')).toHaveText('2000')
   await expect.poll(() => gapTexts(page)).toEqual(['差 100', '差 50', '差 263'])
-  await expect(macro(page, 0).locator('.val')).toHaveAttribute('aria-label', '蛋白質 0.0 克，目標 100 克，還差 100 克')
+  await expect(macro(page, 0).locator('.val')).toHaveAttribute('aria-label', '蛋白質 0.0 克，至少 100 克，還差 100 克')
 
   // 歷史日（前一週的週日）：有缺口也不顯示。等主數字變成那天的攝取才斷言，否則載入中的 0 個會假綠
   await gotoDate(page, '2026-11-01')
   await expect(page.locator('.gauge-num')).toHaveText('333')
   await expect(page.locator('.macros .gap')).toHaveCount(0)
-  await expect(macro(page, 0).locator('.val')).toHaveAttribute('aria-label', '蛋白質 10.0 克，目標 100 克')
+  await expect(macro(page, 0).locator('.val')).toHaveAttribute('aria-label', '蛋白質 10.0 克，至少 100 克')
 })
 
 /* ── 晚餐依缺口：「最剛好」的第一名（原幫我想第一組，v2.187 起是吃什麼的排序；v2.173 起取代第二版的依缺口挑與換一個；spec「今日頁建議與幫我想合成一套…」）──

@@ -5,8 +5,8 @@
    改目標體重時由它跟平均體重推方向、寫回 goal（computeTargets 照舊只讀 goal＋rate）。
    v2.118 照算式排的內容（① 維持熱量 → ③ 怎麼分、身體數據、自訂、算式）原樣收進最下面「怎麼算的」。
    **只送改動的那個欄位**：沒碰過的欄位根本不會寫，所以為了顯示取的近似值不可能蓋掉資料庫的真實值。
-   維持熱量只有一個在用：存下的回推值，沒有就是公式。第一次從公式換過去、或差很多時要按「改用」才生效；
-   差得不多時 App 每週自己往回推值移一半（v2.143，spec「每日目標省心」），每次變動都可以一按還原。 */
+   v2.196（spec「上游重做」）：體重、體脂用 App 下發的本週快照（basis），不自己拿最新一筆算——週中量體重不動這頁的數字。
+   維持熱量只有一個在用：照紀錄算的（每週一 App 自動調），從沒算出過才用公式；沒有確認卡，調過之後可以一按還原。 */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import {
@@ -24,8 +24,8 @@ import type { ProfileRow, Weight } from '@/lib/api'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { checkBodyBasics, checkCustomTargets } from '@/lib/goalForm'
 import { localDate } from '@/lib/dates'
-import { WINDOW_WEEKS } from '@/lib/baseline'
-import { trendPoints } from '@/lib/weightTrend'
+import { restoreTdeePatch } from '@/lib/baseline'
+import type { WeekBasis } from '@/lib/weightTrend'
 import {
   arrivalText,
   directionOf,
@@ -43,8 +43,8 @@ import {
 } from '@/lib/goalPlan'
 import SegmentedControl from '@/components/SegmentedControl'
 import SubPageTop from '@/components/SubPageTop'
-import { adviceContext, adviceOf, type MaintenanceEstimate } from '@/useMaintenanceEstimate'
-import MaintenanceSection, { CalcDetail, ConfirmCard, CustomCompare } from './MaintenanceCard'
+import type { MaintenanceEstimate } from '@/useMaintenanceEstimate'
+import MaintenanceSection, { BasisNote, CalcDetail } from './MaintenanceCard'
 
 /** 衛福部標準活動量表的五段係數＋說詞，跟 formulas.ts 的 ACTIVITY_FACTOR_PRESETS 一一對應。 */
 const ACTIVITY_LABELS = ['久坐不動', '輕度活動', '中度活動', '高度活動', '非常活躍']
@@ -118,9 +118,10 @@ function field(opts: { id: string; label: string; value: string; onChange: (v: s
 
 export interface DailyGoalProps {
   profile: ProfileRow
+  /** 本週的體重、體脂（週快照）：目標、「現在」、幾月到、每格的每天吃都用它。 */
+  basis: WeekBasis
+  /** 最新一筆量測：只給「身體數據」那列顯示，計算不用它。 */
   latestWeight: Weight
-  /** 設定頁撈的體重清單（算平均體重用）：null＝還在撈，[]＝沒有紀錄或撈不到。 */
-  weights: Weight[] | null
   estimate: MaintenanceEstimate
   onSaveProfile: (patch: Partial<ProfileRow>) => Promise<void>
   onSaveLost: (message: string) => void
@@ -129,7 +130,7 @@ export interface DailyGoalProps {
 }
 
 export default function DailyGoal(props: DailyGoalProps) {
-  const { profile, latestWeight, weights, estimate, onSaveProfile, onSaveLost, onBack, onOpenBodyUpdate } = props
+  const { profile, basis, latestWeight, estimate, onSaveProfile, onSaveLost, onBack, onOpenBodyUpdate } = props
 
   /* 還沒回來的改動疊在 profile 上：畫面當場跟著變，失敗就把那幾欄拿掉，自然退回原值。 */
   const [local, setLocal] = useState<Partial<ProfileRow>>({})
@@ -158,22 +159,12 @@ export default function DailyGoal(props: DailyGoalProps) {
   }
   const [err, setErr] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const [dismissed, setDismissed] = useState(false)
-  /** 使用者自己點了「紀錄回推」那一列（數字在範圍內、確認框沒自己跳出來時也能改用）。 */
-  const [picked, setPicked] = useState(false)
   /** 目標體重數字框打到一半的字；null＝沒在打，顯示存下的值。 */
   const [goalDraft, setGoalDraft] = useState<string | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
   /** 給讀屏的一句話：點了速度、目標體重存下時才換（日期行不是 live region）。 */
   const [said, setSaid] = useState('')
   const today = useMemo(() => localDate(), [])
-  /* 「現在」＝平均體重（同體重趨勢頁的大數字，2026-11-23 裁決）：差距、方向、幾月到都用它；目標熱量照舊用最新一筆。
-     undefined＝清單還在撈；null＝撈不到或沒有（App 保證有最新一筆，這兩種情況退回用它，見 nowKg）。 */
-  const avgKg = useMemo<number | null | undefined>(() => {
-    if (weights === null) return undefined
-    const pts = trendPoints(weights, 'all', today)
-    return pts.length > 0 ? pts[pts.length - 1].trend : null
-  }, [weights, today])
 
   /* 只有離開整組欄位才檢查與儲存：依序填到一半切下一格不算，不然第一格填完就跳紅字。 */
   const leavingForm = (e: React.FocusEvent<HTMLFormElement>) => !e.currentTarget.contains(e.relatedTarget as Node | null)
@@ -268,20 +259,11 @@ export default function DailyGoal(props: DailyGoalProps) {
   }
 
   const effective = { ...profile, ...local }
-  const weightKg = num(latestWeight.weight_kg)
-  const bodyFatPct = latestWeight.body_fat_pct
+  const bodyFatPct = basis.bodyFatPct
 
   /* 算不出來（出生年還沒填完）就讓它是 NaN，畫面顯示 —，不跳錯誤：擋不合理值是失焦時才做的事。 */
-  const raw = computeTargets(
-    {
-      ...effective,
-      use_custom_targets: false,
-      birth_year: reqNum(basics.birthYear),
-      height_cm: reqNum(basics.height),
-    },
-    weightKg,
-    bodyFatPct,
-  )
+  const autoProfile = { ...effective, use_custom_targets: false, birth_year: reqNum(basics.birthYear), height_cm: reqNum(basics.height) }
+  const raw = computeTargets(autoProfile, basis.weightKg, bodyFatPct, basis.monday)
   const preview = Number.isFinite(raw.kcal) ? raw : null
 
   const customKcal = reqNum(custom.kcal)
@@ -310,16 +292,6 @@ export default function DailyGoal(props: DailyGoalProps) {
   const usingMeasured = numOrNull(effective.measured_tdee) !== null
 
   const inUseTdee = isCustom ? null : (preview?.tdee ?? null)
-  const advice = adviceOf(estimate, adviceContext(effective, isCustom ? null : preview))
-  /* 最新窗口算得出來就能改用：要人判斷時自己展開確認框（advice 'ask'），其餘不打擾，但點那一列照樣可以改用。
-     改用一律只移一半（advice.next），跟自動調整同一個步伐。 */
-  const current = advice !== null && advice.result.status === 'ok' ? advice.result : null
-  const adopted = advice !== null && 'next' in advice ? advice.next : null
-  const afterKcal = adopted !== null
-    ? computeTargets({ ...effective, use_custom_targets: false, birth_year: reqNum(basics.birthYear), height_cm: reqNum(basics.height), measured_tdee: adopted }, weightKg, bodyFatPct).kcal
-    : null
-  const confirmShown = !isCustom && current !== null && preview !== null && afterKcal !== null &&
-    ((advice?.kind === 'ask' && !dismissed) || picked)
 
   /* 判斷一律看 effective（含還沒回來的改動），看 profile 會在請求途中做出錯的決定。 */
   function pickMode(key: 'auto' | 'custom') {
@@ -328,7 +300,6 @@ export default function DailyGoal(props: DailyGoalProps) {
     const more = moreRef.current
     if (sc && more) sc.scrollTop += more.getBoundingClientRect().top - sc.getBoundingClientRect().top
     failedKeysRef.current.clear()
-    setPicked(false) // 點開過確認框又切模式：回來時不該自己又打開
     setErr(null)
     if (key === 'custom') {
       setIsCustom(true)
@@ -403,9 +374,10 @@ export default function DailyGoal(props: DailyGoalProps) {
 
   /* ── 目標體重與速度（v2.163） ── */
   const goalKg = numOrNull(effective.goal_weight_kg)
-  /** 「現在」：平均體重；清單還在撈或撈不到時退回最新一筆（畫面上照實寫「最近一次」，不寫成平均）。 */
-  const nowIsAvg = avgKg != null
-  const nowKg = avgKg ?? weightKg
+  /** 「現在」：本週快照的平均體重（上週日的趨勢，spec 第 13 條）；快照讀不到、退回最新一筆時照實寫「最近一次」；
+   *  上週日以前沒體重、快照是第一次量的那筆時寫「第一次量」（那不是平均，也不一定是最近一次）。 */
+  const nowLabel = basis.source === 'latest' ? '最近一次' : basis.fromEarliest ? '第一次量' : '現在'
+  const nowKg = basis.weightKg
   /** 步進器顯示的值：沒設過就從「現在」起（對齊 0.5），動了才寫。 */
   const goalShown = goalKg ?? snapGoal(nowKg)
 
@@ -449,7 +421,7 @@ export default function DailyGoal(props: DailyGoalProps) {
   const activity = choices(ACTIVITY_FACTOR_PRESETS, num(effective.activity_factor))
   const protein = choices(PROTEIN_G_PER_KG_PRESETS, num(effective.protein_g_per_kg))
 
-  /* ── 結果卡的日期行（v2.163）：「4 月初到 66 kg」；到了換「到 66 kg 了」＋「改成維持」（按了才改，熱量一次跳 130–380 卡） ── */
+  /* ── 結果卡的日期行（v2.163；v2.196 只寫到月、用本週快照）：「4 月到 66 kg」；到了換「到 66 kg 了」＋「改成維持」（按了才改，熱量一次跳 130–380 卡） ── */
   const isReached = goalKg !== null && reached(goal, goalKg, nowKg)
   let whenLine: React.ReactNode = null
   if (goalKg === null) whenLine = '設一個目標體重，就算得出幾月到'
@@ -462,26 +434,25 @@ export default function DailyGoal(props: DailyGoalProps) {
 
   const heroKcal = isCustom ? (Number.isFinite(customKcal) ? customKcal : null) : (preview?.kcal ?? null)
   const customSource = !customValid ? '填完才生效' : customDirty ? '未儲存' : '自己填的，不從維持熱量算'
-  // 用公式估的不另外寫一行（v2.195 拿掉「用公式估的，可能偏樂觀」）；用實際紀錄算的才寫出處
-  const autoSource = usingMeasured ? `用你最近 ${WINDOW_WEEKS} 週的紀錄算的` : null
+  // 用公式算的不另外寫一行（v2.195）；照紀錄算的寫出處（spec「上游重做」第 14 條）。誤差與漏記提醒只在「怎麼算的」
+  const autoSource = usingMeasured ? '照你的紀錄算的' : null
 
-  /* 每種變動都蓋今天的日期（7 天內不再自動也不問，不然還原完下次開 App 又被調回去）、記下變動前的值給「還原」。 */
+  /* 每格速度底下的「每天吃 N」（spec 第 12 條）：用存進去的那個值（weeklyRate）加上本週的維持熱量算，跟點了之後結果卡的數字一樣。
+     自己填目標時速度不影響熱量，不出。 */
+  const rateKcal = (p: number): number | null => {
+    if (isCustom || preview === null) return null
+    const k = computeTargets({ ...autoProfile, rate_kg_per_week: weeklyRate(p) }, basis.weightKg, bodyFatPct, basis.monday).kcal
+    return Number.isFinite(k) ? Math.round(k) : null
+  }
+  const rateItems = RATE_ITEMS.map((it, i) => {
+    const k = rateKcal(RATE_PRESETS_KG_PER_MONTH[i])
+    return k === null ? it : { ...it, sub: <><span>每天吃</span><span>{k}</span></>, ariaLabel: `每月 ${it.label} kg，每天吃 ${k} 卡` }
+  })
+
+  /* 還原（spec 第 7 條）：只撤銷最近一次調整，不用確認；從公式換過去的那次清回 null、回到公式。下週一照規則再算。 */
   const measuredNow = numOrNull(effective.measured_tdee)
-  function adopt() {
-    if (adopted === null) return
-    setPicked(false)
-    setDismissed(false)
-    save({ measured_tdee: adopted, measured_tdee_on: localDate(), measured_tdee_prev: measuredNow })
-  }
-  function revert() {
-    setPicked(false)
-    setDismissed(true)
-    save({ measured_tdee: null, measured_tdee_on: localDate(), measured_tdee_prev: measuredNow })
-  }
   function restore() {
-    setPicked(false)
-    setDismissed(true)
-    save({ measured_tdee: numOrNull(effective.measured_tdee_prev), measured_tdee_prev: null, measured_tdee_on: localDate() })
+    save(restoreTdeePatch(effective.measured_tdee_prev))
   }
 
   const activityRow = (
@@ -508,9 +479,9 @@ export default function DailyGoal(props: DailyGoalProps) {
         </div>
         <div className="goal-hero-macros">
           {isCustom
-            ? `蛋白 ${custom.protein || 0}g・脂肪 ${custom.fat || 0}g・碳水 ${custom.carb || 0}g`
+            ? `蛋白至少 ${custom.protein || 0}g・脂肪 ${custom.fat || 0}g・碳水 ${custom.carb || 0}g`
             : preview
-              ? `蛋白 ${Math.round(preview.protein)}g・脂肪 ${Math.round(preview.fat)}g・碳水 ${Math.round(preview.carb)}g`
+              ? `蛋白至少 ${Math.round(preview.protein)}g・脂肪 ${Math.round(preview.fat)}g・碳水 ${Math.round(preview.carb)}g`
               : '欄位還沒填完，先看不出目標'}
         </div>
         <div className="goal-hero-when">{whenLine}</div>
@@ -540,27 +511,11 @@ export default function DailyGoal(props: DailyGoalProps) {
       {err && <p className="sheet-error goal-err" role="alert">{err}</p>}
 
       <div className="form-wrap goal-scroll" style={{ paddingTop: 0 }} ref={scrollRef}>
-        {/* 確認卡（每日目標省心）：照原本的判斷，有待確認的變動才出，放在結果卡正下方 */}
-        {!isCustom && confirmShown && current && preview && afterKcal !== null && adopted !== null && inUseTdee !== null && (
-          <ConfirmCard
-            result={current}
-            beforeKcal={preview.kcal}
-            afterKcal={afterKcal}
-            inUseTdee={inUseTdee}
-            nextTdee={adopted}
-            usingMeasured={usingMeasured}
-            bmr={finiteOrNull(preview.bmr)}
-            plannedKgPerWeek={plannedKgPerWeek}
-            onAdopt={adopt}
-            onDismiss={() => { setPicked(false); setDismissed(true) }}
-          />
-        )}
-
         {/* 兩個控制：目標體重、要多快 */}
         <div className="goal-group goal-plan">
           <div className="goal-plan-h">
             <span id="g-goal-weight-lb">目標體重</span>
-            <span className="goal-plan-now">{nowIsAvg ? '現在' : '最近一次'} {fmtKg(nowKg)} kg</span>
+            <span className="goal-plan-now">{nowLabel} {fmtKg(nowKg)} kg</span>
           </div>
           <div className="goal-plan-step qty-stepper" role="group" aria-labelledby="g-goal-weight-lb">
             <button className="qty-btn" type="button" aria-label="目標體重減 0.5 kg" disabled={goalShown <= GOAL_MIN_KG} onClick={() => stepGoal(-1)}>
@@ -594,7 +549,7 @@ export default function DailyGoal(props: DailyGoalProps) {
               {/* 五格按鈕（v2.166，取代滑桿：手指一按就跳、橫向一晃就換格）。存的舊值不在格上時一格都不亮 */}
               <SegmentedControl
                 label={`要多快，每月${goal === 'bulk' ? '增' : '瘦'}幾 kg`}
-                items={RATE_ITEMS}
+                items={rateItems}
                 value={spot.kind === 'preset' ? RATE_ITEMS[spot.index].key : null}
                 onPick={(k) => pickRate(Number(k))}
                 disabled={isCustom}
@@ -645,7 +600,6 @@ export default function DailyGoal(props: DailyGoalProps) {
                     </p>
                   )}
                 </form>
-                <CustomCompare estimate={estimate} targetKcal={heroKcal} />
               </>
             ) : (
               <>
@@ -659,15 +613,7 @@ export default function DailyGoal(props: DailyGoalProps) {
                   measuredTdee={measuredNow}
                   measuredOn={measuredOn ?? null}
                   prevTdee={numOrNull(effective.measured_tdee_prev)}
-                  askNewer={usingMeasured && advice?.kind === 'ask' && !confirmShown}
                   activityRow={activityRow}
-                  onOpenConfirm={() => {
-                    setPicked(true)
-                    setDismissed(false)
-                    // 確認卡在結果卡正下方：從這裡點開要捲回去看得到
-                    if (scrollRef.current) scrollRef.current.scrollTop = 0
-                  }}
-                  onRevert={revert}
                   onRestore={restore}
                 />
 
@@ -729,9 +675,11 @@ export default function DailyGoal(props: DailyGoalProps) {
                 <div className="goal-group goal-sec">
                   <button type="button" className="goal-pick as-btn" onClick={() => { commitTyped(); onOpenBodyUpdate() }}>
                     <span className="lb">身體數據</span>
-                    <span className="val">{weightKg.toFixed(2)} kg{bodyFatPct !== null && `・${num(bodyFatPct).toFixed(1)}%`}</span>
+                    <span className="val">{num(latestWeight.weight_kg).toFixed(2)} kg{numOrNull(latestWeight.body_fat_pct) !== null && `・${num(latestWeight.body_fat_pct).toFixed(1)}%`}</span>
                     {CHEV}
                   </button>
+                  {/* 快照讀不到、退回最新一筆（spec plan 3）：這裡標出來，算式裡也寫 */}
+                  {basis.source === 'latest' && <p className="goal-note-box goal-note-in"><BasisNote basis={basis} /></p>}
                 </div>
 
                 <details className="goal-group goal-how">
@@ -739,10 +687,9 @@ export default function DailyGoal(props: DailyGoalProps) {
                   {preview && (
                     <CalcDetail
                       estimate={estimate}
+                      basis={basis}
                       usingMeasured={usingMeasured}
-                      measuredTdee={numOrNull(effective.measured_tdee)}
-                      weightKg={weightKg}
-                      bodyFatPct={bodyFatPct !== null && Number.isFinite(num(bodyFatPct)) ? num(bodyFatPct) : null}
+                      catchingUp={effective.tdee_catching_up === true}
                       heightCm={reqNum(basics.height)}
                       age={preview.age}
                       sex={effective.sex}

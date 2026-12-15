@@ -6,8 +6,9 @@
    蛋白質 = 體重 × protein_g_per_kg；脂肪 = 體重 × FAT_G_PER_KG（固定 0.85，不隨目標變動）；
    碳水 = 扣掉蛋白質與脂肪熱量後的剩餘熱量 ÷ 4——目標（減重/維持/增肌）只影響總熱量，
    不再影響脂肪／碳水的分配比例。
-   measured_tdee 有值（使用者確認過的回推維持熱量，spec.md「每日目標改版」）時取代 BMR × 活動係數，
+   measured_tdee 有值（週檢查照紀錄調好的維持熱量，spec「上游重做」第 1 條）時取代 BMR × 活動係數，
    其餘照舊。use_custom_targets 開著時完全繞過以上公式，直接回傳 custom_* 四個數字。
+   體重、體脂、年齡一律用本週一的快照（spec「上游重做」第 8、9 條）：呼叫端傳週快照，不傳最新一筆。
    捨入時機：只在最終顯示時捨入，這裡的計算鏈全程不捨入。 */
 import { ageFromYear } from './dates'
 
@@ -26,12 +27,20 @@ export interface Profile {
   custom_protein_g: number | string | null
   custom_fat_g: number | string | null
   custom_carb_g: number | string | null
-  /** 使用者確認過的回推維持熱量；null／沒有＝用公式。 */
+  /** 週檢查照紀錄調好的維持熱量；null／沒有＝冷啟動，用公式。 */
   measured_tdee?: number | string | null
-  /** 上次變動那天（yyyy-mm-dd）：自動調整、改用、還原、改回公式都蓋成當天，7 天內不再自動也不問。 */
+  /** 最近一次調整的週一（yyyy-mm-dd，調整紀錄那行用）；還原時清成 null。 */
   measured_tdee_on?: string | null
-  /** 上次變動前的 measured_tdee（「還原」用）；null＝沒得還原。 */
+  /** 最近一次調整前的 measured_tdee（「還原」用）；null＝那次是從公式換過去（還原＝回到冷啟動），或沒得還原。 */
   measured_tdee_prev?: number | string | null
+  /** 冷啟動後的追上階段（spec「上游重做」第 6 條）。 */
+  tdee_catching_up?: boolean | null
+  /** 最近一次週檢查的週一；跟本週一不同＝這週還沒檢查、快照不是本週的。 */
+  plan_week?: string | null
+  /** 上週日的趨勢體重（週快照）。 */
+  plan_weight_kg?: number | string | null
+  /** 上週日的體脂趨勢（週快照）；null＝當沒有，BMR 走 Mifflin。 */
+  plan_body_fat_pct?: number | string | null
   /** 目標體重（spec「每日目標改版」）；null／沒有＝還沒設，方向照舊看 goal。只有每日目標頁讀寫，計算不讀它。 */
   goal_weight_kg?: number | string | null
 }
@@ -39,9 +48,9 @@ export interface Profile {
 export interface Targets {
   age: number
   bmr: number | null
-  /** 目標實際用的維持熱量：確認過的回推值，沒有就是公式值。 */
+  /** 目標實際用的維持熱量：measured_tdee（週檢查照紀錄調的），冷啟動時是公式值。 */
   tdee: number | null
-  /** 公式值（BMR × 活動係數），不管有沒有改用回推都照算，「改回公式」要顯示。 */
+  /** 公式值（BMR × 活動係數），不管有沒有用 measured_tdee 都照算：冷啟動的週檢查要拿它當現用值。 */
   formulaTdee: number | null
   kcal: number
   protein: number
@@ -109,31 +118,45 @@ export const ACTIVITY_FACTOR_PRESETS = [1.2, 1.375, 1.55, 1.725, 1.9] as const
 /** 攝取蛋白質 g/kg 選單的四個固定值，同樣沒有自訂。 */
 export const PROTEIN_G_PER_KG_PRESETS = [1.4, 1.6, 1.8, 2.0] as const
 
+/** yyyy-mm-dd → 本地時區那天的 Date（年齡只看年份，這裡只為了沿用 ageFromYear）。 */
+const dayOf = (iso: string): Date => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+/** 體脂先轉數字（PostgREST 的 numeric 可能是字串——不轉的話字串體脂會靜默落到 Mifflin）；不是正的有限數字＝當沒有。 */
+const fatOrNull = (v: number | string | null | undefined): number | null => {
+  const n = numOrNull(v)
+  return n !== null && n > 0 ? n : null
+}
+
 /** 公式 BMR：有體脂率 → Katch-McArdle（去脂體重），沒有 → Mifflin-St Jeor。自訂目標時 computeTargets 不算它，
- *  但「這週」卡的打平下限要一個 BMR（spec「熱量看這一週」），所以單獨匯出。 */
+ *  但「這週」卡的打平下限要一個 BMR（spec「熱量看這一週」），所以單獨匯出。
+ *  weightKg／bodyFatPct 傳本週快照（weekSnapshot），refDay 傳本週一：年齡以本週一為準。 */
 export function formulaBmr(
   profile: Pick<Profile, 'birth_year' | 'height_cm' | 'sex'>,
   weightKg: number,
-  bodyFatPct: number | null,
-  today: Date = new Date(),
+  bodyFatPct: number | string | null | undefined,
+  refDay: string,
 ): number {
-  if (bodyFatPct !== null && Number.isFinite(bodyFatPct)) return 370 + 21.6 * weightKg * (1 - bodyFatPct / 100)
-  const age = ageFromYear(num(profile.birth_year), today)
+  const fat = fatOrNull(bodyFatPct)
+  if (fat !== null) return 370 + 21.6 * weightKg * (1 - fat / 100)
+  const age = ageFromYear(num(profile.birth_year), dayOf(refDay))
   return 10 * weightKg + 6.25 * num(profile.height_cm) - 5 * age + (profile.sex === 'male' ? 5 : -161)
 }
 
 /**
- * weightKg／bodyFatPct 一律取 weight 表最新一筆（呼叫端負責查）；bodyFatPct 那一筆若沒填
- * 傳 null，不找更舊的值——體脂率會隨時間變，用舊資料騙自己比老實承認沒有更糟。
- * today 只給測試注入固定日期用；正常呼叫不帶，年齡一律以目前時間計算。
+ * 本週的目標（spec「上游重做」第 8 條：一週一個數）。weightKg／bodyFatPct 傳本週快照——上週日的趨勢體重與體脂趨勢
+ * （weekSnapshot；體脂在量法斷點重起、超過 8 週當沒有），不是最新一筆：週中量體重不動這週的目標。
+ * refDay 是本週一（yyyy-mm-dd），年齡以它為準。
  */
 export function computeTargets(
   profile: Profile,
   weightKg: number,
-  bodyFatPct: number | null,
-  today: Date = new Date(),
+  bodyFatPct: number | string | null | undefined,
+  refDay: string,
 ): Targets {
-  const age = ageFromYear(num(profile.birth_year), today)
+  const age = ageFromYear(num(profile.birth_year), dayOf(refDay))
 
   if (profile.use_custom_targets) {
     return {
@@ -146,7 +169,7 @@ export function computeTargets(
   }
 
   const af = num(profile.activity_factor)
-  const bmr = formulaBmr(profile, weightKg, bodyFatPct, today)
+  const bmr = formulaBmr(profile, weightKg, bodyFatPct, refDay)
   const formulaTdee = bmr * af
   const tdee = numOrNull(profile.measured_tdee) ?? formulaTdee
 
@@ -164,8 +187,7 @@ export function computeTargets(
   const protein = num(profile.protein_g_per_kg) * weightKg
   const fat = FAT_G_PER_KG * weightKg
   // 蛋白質＋脂肪熱量可能大於目標熱量（例如 rate/protein_g_per_kg 兩個獨立輸入剛好交叉），
-  // 剩餘熱量不夾住 0 的話碳水會變負數，rowOverage 會把每一筆食物都判成超標——
-  // 夾住比讓它算出一個誤導性的負目標誠實。
+  // 剩餘熱量不夾住 0 的話碳水會變負數——夾住比讓它算出一個誤導性的負目標誠實。
   const carb = Math.max(0, kcal - protein * 4 - fat * 9) / 4
 
   return { age, bmr, tdee, formulaTdee, kcal, protein, fat, carb }
@@ -194,13 +216,6 @@ export function pct(cur: number, target: number): number {
 }
 
 export const roundTo1 = (n: number): number => Math.round(n * 10) / 10
-
-/**
- * 破表判定要跟顯示同一個粒度（一位小數）判斷，否則 126.4/126 明明超了卻不判破表。
- */
-export function macroExceeds(cur: number, target: number): boolean {
-  return roundTo1(cur) > roundTo1(target)
-}
 
 /** 營養素條的「差 N」：目標先捨入成畫面上那個整數再減，數字才對得起來。沒有缺口（≤0、非有限）回 null。 */
 export function macroGap(cur: number, target: number): number | null {
@@ -235,20 +250,14 @@ export function pickBarRight(plannable: boolean, eatenKcal: number, targetKcal: 
 
 export interface OverDelta {
   kcal: number
-  fat: number
-  carb: number
 }
 
-/* 逐筆超標預警（DESIGN.md v2.10）：把 add* 疊加到 base 上算會不會被推過線——
-   不含蛋白質，它的語意是「達標」不是「超標」，走 pickBarRight／底部確認列那條。
-   這一筆若已經算進 base（已勾選的情況），呼叫端傳 0/0/0，不重複疊加。 */
-export function rowOverage(base: IntakeTotals, addKcal: number, addFat: number, addCarb: number, targets: Targets): OverDelta {
-  const over = (cur: number, target: number) => Math.max(0, roundTo1(cur) - roundTo1(target))
-  return {
-    kcal: over(base.kcal + addKcal, targets.kcal),
-    fat: over(base.fat + addFat, targets.fat),
-    carb: over(base.carb + addCarb, targets.carb),
-  }
+/* 逐筆超標預警（DESIGN.md v2.10）：把 addKcal 疊加到 base 上算會不會被推過線。
+   v2.196 起只看熱量（spec「上游重做」第 10 條，使用者 2026-12-15）：脂肪、碳水照樣顯示吃了多少／目標，但沒有超過狀態；
+   蛋白質的語意是「達標」不是「超標」，走 pickBarRight／底部確認列那條。
+   判定跟顯示同一個粒度（一位小數）。這一筆若已經算進 base（已勾選的情況），呼叫端傳 0，不重複疊加。 */
+export function rowOverage(base: IntakeTotals, addKcal: number, targets: Targets): OverDelta {
+  return { kcal: Math.max(0, roundTo1(base.kcal + addKcal) - roundTo1(targets.kcal)) }
 }
 
 /** 計畫每週體重變化（kg，v2.137 體重趨勢頁的計畫線）：減重為負、增肌為正、維持 0。

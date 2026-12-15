@@ -1,7 +1,7 @@
 /* 體重趨勢圖（spec.md「體重趨勢圖」）的純運算：趨勢（指數平滑）、範圍切片、軸範圍與刻度。
    不沾 DOM、不碰 recharts——圖怎麼畫是 WeightTrend.tsx 的事，這裡只管數字對不對。 */
 import { dayIndex, monthDay, shiftDate } from './dates'
-import { num } from './formulas'
+import { num, numOrNull, type Profile } from './formulas'
 import { segmentIds } from './baseline'
 
 export type TrendRange = '30' | '90' | 'all'
@@ -176,6 +176,12 @@ export const isValidBodyFatPct = (fat: number): boolean => Number.isFinite(fat) 
 /** 這段變化最少要跨幾天：一週以內的差幾乎全是水分與量測時間的差。 */
 export const PACE_MIN_SPAN_DAYS = 7
 
+/** 這個範圍要不要跟計畫比（v2.196，spec「上游重做」第 16 條）：「全部」不畫計畫線、不寫「比計畫重/輕」——
+ *  從第一筆照現在的速度畫到今天沒有意義（之前改過速度、停過）。回 null＝不比。perWeek 是 plannedWeeklyKg 的結果。 */
+export function planRateIn(range: TrendRange, perWeek: number | null): number | null {
+  return range === 'all' ? null : perWeek
+}
+
 /** 照計畫，到 t 那天該在幾公斤（計畫線上的值）；從範圍內第一點的趨勢起算。 */
 export function planAt(points: readonly { t: number; trend: number }[], perWeek: number, t: number): number | null {
   const first = points[0]
@@ -184,14 +190,117 @@ export function planAt(points: readonly { t: number; trend: number }[], perWeek:
 
 /**
  * 計畫線：從範圍內第一點的趨勢起，照 perWeek 的速度走（現在設定的速度；之前改過速度的話，舊的那段不照舊速度畫）。
- * 每一點多一個 plan 值給圖畫線；perWeek 是 null（自訂目標）就不畫。
+ * 每一點多一個 plan 值給圖畫線；perWeek 是 null（自訂目標）或範圍是「全部」（planRateIn）就不畫。
  */
-export function withPlan<T extends { t: number; trend: number }>(points: readonly T[], perWeek: number | null): (T & { plan: number | null })[] {
-  return points.map((p) => ({ ...p, plan: perWeek === null ? null : planAt(points, perWeek, p.t) }))
+export function withPlan<T extends { t: number; trend: number }>(points: readonly T[], perWeek: number | null, range: TrendRange): (T & { plan: number | null })[] {
+  const rate = planRateIn(range, perWeek)
+  return points.map((p) => ({ ...p, plan: rate === null ? null : planAt(points, rate, p.t) }))
 }
 
 /** 變化量的寫法：帶正負號（減號用 −）、一位小數；捨入到 0 寫 ±0.0。 */
 export function signed1(n: number): string {
   const v = Math.round(n * 10) / 10
   return v === 0 ? '±0.0' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`
+}
+
+/* ── 週快照（spec「上游重做」第 8、9 條）：一週一個數。本週的目標、蛋白質、脂肪、BMR 一律用上週日的趨勢值算，
+   週中量體重、補記、補舊體重、改斷點都不動它，下週一才反映。 ── */
+
+/** 體脂趨勢的期限（假設）：最近一筆體脂比參考日早超過這麼多天就當沒有、BMR 改走 Mifflin——不拿太舊的體脂騙自己。 */
+export const FAT_TREND_MAX_AGE_DAYS = 56
+
+/**
+ * day（含）以前的趨勢：體重用指數平滑趨勢（同趨勢頁，不看斷點）；體脂用體脂趨勢，在量法斷點重新起算——
+ * 最新一段（最近一筆體重所在的那段）沒有體脂、或那段最近一筆體脂比 day 早超過 FAT_TREND_MAX_AGE_DAYS 天，就是 null。
+ * day 以前沒有體重回 null。
+ */
+export function trendAsOf(rows: TrendRow[], day: string): { weightKg: number; bodyFatPct: number | null } | null {
+  const pts = trendPoints(rows.filter((r) => r.measured_on <= day), 'all', day)
+  const last = pts[pts.length - 1]
+  if (last === undefined) return null
+  const fatPt = [...pts].reverse().find((p) => p.seg === last.seg && p.fatTrend !== null)
+  const fresh = fatPt !== undefined && dayIndex(day) - fatPt.t <= FAT_TREND_MAX_AGE_DAYS
+  return { weightKg: last.trend, bodyFatPct: fresh ? fatPt.fatTrend : null }
+}
+
+export interface WeekSnapshot {
+  /** 上週日的趨勢體重，捨到 0.01（profile.plan_weight_kg 是 numeric(5,2)：存完重讀才跟算的時候一樣） */
+  weightKg: number
+  /** 上週日的體脂趨勢，捨到 0.1（plan_body_fat_pct 是 numeric(4,1)）；null＝當沒有 */
+  bodyFatPct: number | null
+  /** 上週日以前沒有體重，退而用最早一筆（第一次記體重的那週） */
+  fromEarliest: boolean
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+/**
+ * 本週的快照：monday 是本週一，取上週日（含）以前的趨勢（trendAsOf）。上週日以前沒有體重時用最早一筆（體脂照那筆有沒有填）；
+ * 完全沒有可用的體重回 null（照現行：不出目標）。
+ */
+export function weekSnapshot(rows: TrendRow[], monday: string): WeekSnapshot | null {
+  const t = trendAsOf(rows, shiftDate(monday, -1))
+  if (t !== null) return { weightKg: round2(t.weightKg), bodyFatPct: t.bodyFatPct === null ? null : round1(t.bodyFatPct), fromEarliest: false }
+  const first = trendPoints(rows, 'all', monday)[0]
+  if (first === undefined) return null
+  return { weightKg: round2(first.kg), bodyFatPct: first.fat === null ? null : round1(first.fat), fromEarliest: true }
+}
+
+/** profile 存著的本週快照：plan_week 是本週一、體重讀得懂才算數；否則 null（這週還沒檢查，呼叫端用 weekSnapshot 現算）。 */
+export function storedSnapshot(
+  profile: Pick<Profile, 'plan_week' | 'plan_weight_kg' | 'plan_body_fat_pct'>,
+  monday: string,
+): { weightKg: number; bodyFatPct: number | null } | null {
+  if (profile.plan_week !== monday) return null
+  const kg = numOrNull(profile.plan_weight_kg)
+  return kg === null ? null : { weightKg: kg, bodyFatPct: numOrNull(profile.plan_body_fat_pct) }
+}
+
+/** profile 快照欄的資料庫 check（schema.sql）：超出範圍整包 PATCH 會被拒，連維持熱量的調整一起丟掉。 */
+export const PLAN_WEIGHT_KG_RANGE = { min: 30, max: 250 } as const
+export const PLAN_BODY_FAT_RANGE = { min: 2, max: 70 } as const
+const within = (n: number | null, r: { min: number; max: number }) => (n !== null && n >= r.min && n <= r.max ? n : null)
+
+/** 週檢查不論調不調都寫的快照欄（spec 第 8 條）。值超出資料庫範圍（體重 weight 表只擋 > 0）寫 null、plan_week 照寫：
+ *  這週算過了的記號與維持熱量的調整不能因為快照寫不進去而一起失敗；快照欄是 null 時本週的體重照同一套規則現算。 */
+export function snapshotPatch(snap: WeekSnapshot, monday: string): { plan_week: string; plan_weight_kg: number | null; plan_body_fat_pct: number | null } {
+  return { plan_week: monday, plan_weight_kg: within(snap.weightKg, PLAN_WEIGHT_KG_RANGE), plan_body_fat_pct: within(snap.bodyFatPct, PLAN_BODY_FAT_RANGE) }
+}
+
+/**
+ * 本週算目標用的體重、體脂（App 下發給各頁的那一份）。來源依序：
+ * - stored：profile 存著本週的快照（週檢查寫的）——週中量體重、補舊體重都不動它。
+ * - computed：這週還沒寫快照，但體重清單到了，照同一套規則現算（週檢查寫進去的會是同一個數）。
+ * - latest：快照讀不到、清單也還沒到（或撈不到），退回最新一筆；畫面在「怎麼算的」標示。
+ * history 是 null＝清單還沒到或撈不到。三種都拿不到體重時回 null（照現行：不出目標）。
+ */
+export type WeekBasisSource = 'stored' | 'computed' | 'latest'
+
+export interface WeekBasis {
+  /** 本週一（年齡、快照的錨點） */
+  monday: string
+  weightKg: number
+  bodyFatPct: number | null
+  source: WeekBasisSource
+  /** 快照是第一次量的那一筆、不是上週日的平均（上週日以前沒有體重；weekSnapshot 的 fromEarliest）。
+   *  stored 的快照沒存這個旗標，照體重清單判斷：清單還沒到就當 false。latest 一律 false。 */
+  fromEarliest: boolean
+}
+
+export function weekBasis(
+  profile: Pick<Profile, 'plan_week' | 'plan_weight_kg' | 'plan_body_fat_pct'>,
+  history: TrendRow[] | null,
+  latest: Pick<TrendRow, 'weight_kg' | 'body_fat_pct'> | null,
+  monday: string,
+): WeekBasis | null {
+  const snap = history === null ? null : weekSnapshot(history, monday)
+  const fromEarliest = snap?.fromEarliest === true
+  const stored = storedSnapshot(profile, monday)
+  if (stored !== null) return { monday, ...stored, source: 'stored', fromEarliest }
+  if (snap !== null) return { monday, weightKg: snap.weightKg, bodyFatPct: snap.bodyFatPct, source: 'computed', fromEarliest }
+  const kg = latest === null ? null : numOrNull(latest.weight_kg)
+  if (kg === null) return null
+  const fat = numOrNull(latest?.body_fat_pct)
+  return { monday, weightKg: kg, bodyFatPct: fat !== null && fat > 0 ? fat : null, source: 'latest', fromEarliest: false }
 }

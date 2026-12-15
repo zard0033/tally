@@ -111,9 +111,14 @@ export function isWeekend(iso: string): boolean {
   return mondayIndex(iso) >= 5
 }
 
+/** 含這一天的那一週的週一（本地日期的星期，同這週卡）。 */
+export function mondayOf(iso: string): string {
+  return shiftDate(iso, -mondayIndex(iso))
+}
+
 /** 含這一天的那一週，週一到週日七天。 */
 export function weekDates(iso: string): string[] {
-  const monday = shiftDate(iso, -mondayIndex(iso))
+  const monday = mondayOf(iso)
   return Array.from({ length: 7 }, (_, i) => shiftDate(monday, i))
 }
 

@@ -17,7 +17,7 @@ import { isPlannable, localDate, weekdayDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { DUR, EASE, sec, SETTLE_SPRING } from '@/lib/durations'
 import { CLICK_GRACE_MS, clampReleaseVelocity, shouldOpenSwipe } from '@/lib/swipePhysics'
-import { macroExceeds, macroGap, num, pct, sumIntake } from '@/lib/formulas'
+import { macroGap, num, pct, sumIntake } from '@/lib/formulas'
 import { MEALS, type Meal, type MealKey } from '@/lib/meals'
 import { suffixOf, type CustomCtx, type Macros, type ModTarget } from '@/lib/portionMods'
 import { suggestLabel, type RepeatByMeal, type RepeatSuggestion, type SuggestSource } from '@/lib/mealSuggest'
@@ -297,20 +297,16 @@ export default function Today(props: TodayProps) {
           {(['protein', 'fat', 'carb'] as const).map((key) => {
             const cur = eaten ? eaten[key] : null
             const target = targets[key]
-            /* 蛋白質永遠不轉破表（v2.20 訂正，使用者裁決）。DESIGN.md 的「三大營養素判定」
-               一直只列舉脂肪與碳水，LogSheet 的逐筆預警條也明講「不含蛋白質——它的語意是
-               『達標』不是『超標』」，但這裡的實作對三項一視同仁，於是減脂使用者好不容易
-               把蛋白質吃到 136.5/126，畫面回他一條紅色斜紋警告。同一份 DESIGN.md 拒絕做
-               綠色達標的理由是「六天資料從沒達標過」，現在達標了卻被當成錯誤，方向剛好相反。
-               （hallmark 視覺稽核抓到，屬既有 bug 不是本輪引入。） */
-            const macroOver = key !== 'protein' && cur !== null && macroExceeds(cur, target)
+            /* 判定只看熱量和蛋白質（v2.196，spec「上游重做」第 10 條，使用者 2026-12-15）：三條都沒有超過狀態——
+               脂肪、碳水照樣寫吃了多少／目標，但不轉紅、不加高；蛋白質是下限，標籤寫「至少 N g」、數值只寫吃了多少與還差多少。 */
+            const isProtein = key === 'protein'
             const curTxt = cur === null ? '—' : cur.toFixed(1)
             const tgtTxt = String(Math.round(target))
             // 歷史日不顯示：缺口問的是「還能補多少」，過去的日子沒有這個問題
             const gap = isPast || cur === null ? null : macroGap(cur, target)
             return (
-              <div className={`macro${macroOver ? ' over' : ''}${key === 'protein' ? ' is-protein' : ''}`} key={key}>
-                <div className="lbl">{MACRO_LABEL[key]}</div>
+              <div className={`macro${isProtein ? ' is-protein' : ''}`} key={key}>
+                <div className="lbl">{MACRO_LABEL[key]}{isProtein && <span className="min">至少 {tgtTxt} g</span>}</div>
                 <div className="track-box" aria-hidden="true">
                   <div className="track">
                     <div className="fill" style={{ width: `${cur === null ? 0 : pct(cur, target)}%` }} />
@@ -321,12 +317,11 @@ export default function Today(props: TodayProps) {
                   role="group"
                   /* 「超出目標 126 克」會被讀成「超出了 126 克」，但 126 是目標值本身。
                      拆成兩個子句消歧義（v2.20）。 */
-                  aria-label={cur === null ? undefined : `${MACRO_LABEL[key]} ${curTxt} 克，${macroOver ? '已超出，目標' : '目標'} ${tgtTxt} 克${gap === null ? '' : `，還差 ${gap} 克`}`}
+                  aria-label={cur === null ? undefined : `${MACRO_LABEL[key]} ${curTxt} 克，${isProtein ? '至少' : '目標'} ${tgtTxt} 克${gap === null ? '' : `，還差 ${gap} 克`}`}
                 >
                   <span aria-hidden="true">
                     <span className="cur">{curTxt}</span>
-                    <span className="sep">/</span>
-                    <span className="tgt">{tgtTxt}</span>
+                    {!isProtein && <><span className="sep">/</span><span className="tgt">{tgtTxt}</span></>}
                     {gap !== null && <span className="gap">差 {gap}</span>}
                   </span>
                 </div>

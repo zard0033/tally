@@ -154,7 +154,7 @@ create table weight (
 --   alter table profile add column custom_protein_g numeric(5,1) check (custom_protein_g is null or custom_protein_g between 0 and 2000);
 --   alter table profile add column custom_fat_g numeric(5,1) check (custom_fat_g is null or custom_fat_g between 0 and 2000);
 --   alter table profile add column custom_carb_g numeric(5,1) check (custom_carb_g is null or custom_carb_g between 0 and 2000);
--- 2026-11-04 起 measured_tdee＝使用者確認過的回推維持熱量（null＝用公式），measured_tdee_on＝確認日；
+-- 2026-11-04 起 measured_tdee＝現用的維持熱量（null＝冷啟動，用公式），measured_tdee_on＝最近一次調整的日期（2026-12-15 起不再是確認日）；
 -- 範圍同 baseline.ts 的 PLAUSIBLE_MAINTENANCE。既有資料庫補這兩欄：
 --   alter table profile add column measured_tdee numeric(6,1) check (measured_tdee is null or measured_tdee between 800 and 5000);
 --   alter table profile add column measured_tdee_on date;
@@ -164,6 +164,13 @@ create table weight (
 -- （差不到 0.5 kg＝maintain），computeTargets 照舊只讀 goal。既有資料庫補（2026-11-24 已執行）：
 --   alter table profile add column goal_weight_kg numeric(4,1) check (goal_weight_kg is null or goal_weight_kg between 30 and 250);
 --   回滾：alter table profile drop column goal_weight_kg;
+-- 2026-12-15 起週一快照（spec「上游重做：每日目標照紀錄走、一週一個數」）：plan_week＝最近一次週檢查的週一，
+-- plan_weight_kg／plan_body_fat_pct＝上週日的趨勢體重與體脂趨勢（null＝當沒有），tdee_catching_up＝冷啟動後還在追回推值。既有資料庫補（2026-12-15 已執行）：
+--   alter table profile add column plan_week date;
+--   alter table profile add column plan_weight_kg numeric(5,2) check (plan_weight_kg is null or plan_weight_kg between 30 and 250);
+--   alter table profile add column plan_body_fat_pct numeric(4,1) check (plan_body_fat_pct is null or plan_body_fat_pct between 2 and 70);
+--   alter table profile add column tdee_catching_up boolean not null default false;
+--   回滾：alter table profile drop column plan_week, drop column plan_weight_kg, drop column plan_body_fat_pct, drop column tdee_catching_up;
 create table profile (
   user_id            uuid primary key default auth.uid() references auth.users(id) on delete cascade,
   sex                text not null check (sex in ('male','female')),
@@ -181,7 +188,11 @@ create table profile (
   measured_tdee      numeric(6,1) check (measured_tdee is null or measured_tdee between 800 and 5000),
   measured_tdee_on   date,
   measured_tdee_prev numeric(6,1) check (measured_tdee_prev is null or measured_tdee_prev between 800 and 5000),
-  goal_weight_kg     numeric(4,1) check (goal_weight_kg is null or goal_weight_kg between 30 and 250)
+  goal_weight_kg     numeric(4,1) check (goal_weight_kg is null or goal_weight_kg between 30 and 250),
+  plan_week          date,
+  plan_weight_kg     numeric(5,2) check (plan_weight_kg is null or plan_weight_kg between 30 and 250),
+  plan_body_fat_pct  numeric(4,1) check (plan_body_fat_pct is null or plan_body_fat_pct between 2 and 70),
+  tdee_catching_up   boolean not null default false
 );
 
 alter table foods   enable row level security;

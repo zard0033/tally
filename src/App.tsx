@@ -44,8 +44,10 @@ import {
 } from '@/lib/api'
 import { withCategories, type FoodCategory } from '@/lib/categories'
 import { DUR, EASE, sec } from '@/lib/durations'
-import { computeTargets, formulaBmr, num, numOrNull, type Targets } from '@/lib/formulas'
-import { isPlannable, localDate, maxPlanDate, shiftDate } from '@/lib/dates'
+import { computeTargets, formulaBmr, num } from '@/lib/formulas'
+import { isPlannable, localDate, maxPlanDate, mondayOf, shiftDate } from '@/lib/dates'
+import { needsWeeklyCheck, weeklyCheck, weeklyCheckPatch } from '@/lib/baseline'
+import { snapshotPatch, weekBasis, weekSnapshot, type WeekBasis } from '@/lib/weightTrend'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { bestDinner, dinnerByBest, repeatToIntake, suggestMeals, type RepeatByMeal, type RepeatSuggestion } from '@/lib/mealSuggest'
 import { decideDefaultMeal, defaultMeal, mealLabel, MEALS, preMeal, type MealKey } from '@/lib/meals'
@@ -69,7 +71,7 @@ import { useRecentIntake } from '@/useRecentIntake'
 import { useFoodCategories } from '@/useFoodCategories'
 import { useViewportInsets } from '@/useViewportInsets'
 import { useFoods } from '@/useFoods'
-import { adviceContext, adviceOf, useMaintenanceEstimate, type MaintenanceEstimate } from '@/useMaintenanceEstimate'
+import { useMaintenanceEstimate, type MaintenanceEstimate } from '@/useMaintenanceEstimate'
 
 interface Notice {
   headline: string
@@ -131,19 +133,59 @@ export default function App() {
   const refetchAfterPendingRef = useRef(false)
   /* 使用者按了登出。SIGNED_OUT 事件不分主動被動，靠這個旗標分流（AC 13）：主動不顯示「登入已過期」。 */
   const userSignOutRef = useRef(false)
-  /** 這次開 App 已經送過每週自動調整（spec「每日目標省心」）：不管成敗都不重送，失敗就等下次開 App。 */
-  const autoAdjustedRef = useRef(false)
+  /** 這次開 App 已經替哪個週一送過週檢查（spec「上游重做」第 2 條）：不管成敗都不重送，失敗就等下次開 App；
+   *  記週一不記布林，PWA 常駐跨過週一時新的一週還會再跑一次。 */
+  const weekCheckedRef = useRef<string | null>(null)
+  /** 還在飛的 profile 寫入幾支（handleSaveProfile）。週檢查等它歸零才算：用的是寫入前的 profile 算出來的那包，
+   *  落地比使用者按的「還原」晚，就會把還原蓋掉。用 state 不用 ref：歸零時週檢查要重新判斷一次。 */
+  const [profileSaving, setProfileSaving] = useState(0)
 
   const [currentDate, setCurrentDate] = useState<string>(() => localDate())
   const [profile, setProfile] = useState<ProfileRow | null>(null)
   const [weight, setWeight] = useState<Weight | null>(null)
-  const [targets, setTargets] = useState<Targets | null>(null)
   const profileRef = useRef(profile)
-  const weightRef = useRef(weight)
   useEffect(() => {
     profileRef.current = profile
-    weightRef.current = weight
-  }, [profile, weight])
+  }, [profile])
+  /* 本週一（spec「上游重做」第 2、8 條）：週檢查、週快照、目標都錨在它，週中第一次開 App 也一樣。開 App 時定，回前景時重新取（見 onVisible）。 */
+  const [monday, setMonday] = useState(() => mondayOf(localDate()))
+  /* 回推估算與體重清單（useMaintenanceEstimate）：身體參數與最新體重到了才開始抓，不拖慢今日頁第一次載入。 */
+  const [weightSaves, setWeightSaves] = useState(0)
+  /* iOS 主畫面 PWA 會常駐好幾天：回前景時換日了或上次讀不到，就重抓（review MEDIUM） */
+  const [resumes, setResumes] = useState(0)
+  const estimate = useMaintenanceEstimate(
+    session && profile && weight ? session.user.id : null,
+    `${weightSaves}|${weight?.measured_on}|${weight?.weight_kg}|${resumes}`,
+    monday,
+  )
+  const estimateRef = useRef<MaintenanceEstimate>({ state: 'loading' })
+  useEffect(() => {
+    estimateRef.current = estimate
+  }, [estimate])
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      setMonday(mondayOf(localDate()))
+      const e = estimateRef.current
+      if (e.state === 'error' || (e.state === 'done' && e.today !== localDate())) setResumes((n) => n + 1)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+  /* 本週算目標用的體重、體脂（spec 第 8、9 條：一週一個數）：profile 存著本週快照就用它；還沒寫就拿體重清單現算；
+     兩個都還沒有（清單還在抓或抓不到、快照欄不存在）才退回最新一筆，每日目標頁的「怎麼算的」會標出來。 */
+  const estimateWeights = estimate.state === 'done' && estimate.monday === monday ? estimate.weights : null
+  const basis = useMemo<WeekBasis | null>(
+    () => (profile ? weekBasis(profile, estimateWeights, weight, monday) : null),
+    [profile, estimateWeights, weight, monday],
+  )
+  const basisRef = useRef(basis)
+  useEffect(() => {
+    basisRef.current = basis
+  }, [basis])
+  /* 本週的目標：跟著 profile 走，使用者改速度、目標體重、蛋白質、活動係數當場生效（第 8 條）；體重只看本週的 basis。
+     算不出有效數字的情況在寫入 profile 的兩個入口（load、handleSaveProfile）先擋下、換成 Notice。 */
+  const targets = useMemo(() => (profile && basis ? computeTargets(profile, basis.weightKg, basis.bodyFatPct, basis.monday) : null), [profile, basis])
   const [rows, setRows] = useState<IntakeRow[] | null>(null)
   const {
     foods,
@@ -405,14 +447,14 @@ export default function App() {
         showNotice('還沒有身體參數', detail, '重新載入', () => void load(date))
         return
       }
-      const t = computeTargets(p, num(w.weight_kg), w.body_fat_pct)
-      if (!Number.isFinite(t.kcal)) {
+      // 體重清單還沒到：先用存著的本週快照或最新一筆驗——算不算得出來看的是身體參數，跟用哪一份體重無關
+      const b = weekBasis(p, null, w, mondayOf(localDate()))
+      if (!b || !Number.isFinite(computeTargets(p, b.weightKg, b.bodyFatPct, b.monday).kcal)) {
         showNotice('目標熱量算不出來', '身體參數有缺漏或格式不對，算出來的目標不是有效數字。', '重新載入', () => void load(date))
         return
       }
       setProfile(p)
       setWeight(w)
-      setTargets(t)
       // 濾除照樣走 filterPendingRow：目前這條路徑（開機／設定頁存檔）呼叫時待刪一定是
       // null（切到設定分頁就結清了），但「把 rows 放進畫面的唯一合法方式」是個不變式，
       // 留一條例外就等著哪天有人加一個不必切分頁的存檔入口時漏掉它（review 指出）
@@ -508,11 +550,11 @@ export default function App() {
 
 
   const { markedDates, loadMonthMarks, resetMonthMarks } = useMonthMarks(rows, currentDate)
-  /* 「這週」卡（v2.165）：正在看的那天所在的週；登入的人才抓。打平下限是公式 BMR（自訂目標時也照公式算）。 */
+  /* 「這週」卡（v2.165）：正在看的那天所在的週；登入的人才抓。打平下限是公式 BMR（自訂目標時也照公式算），用本週的快照。 */
   const { week, retry: retryWeek, skipsOf, setSkip } = useWeekData(session ? session.user.id : null, currentDate, rows)
   const weekBmr = useMemo(
-    () => (profile && weight ? formulaBmr(profile, num(weight.weight_kg), weight.body_fat_pct) : 0),
-    [profile, weight],
+    () => (profile && basis ? formulaBmr(profile, basis.weightKg, basis.bodyFatPct, basis.monday) : 0),
+    [profile, basis],
   )
 
   /* 要排在 commitDelete 之前：invalidateRepeat 在它的 deps 裡。同一份下發今日頁與 sheet。 */
@@ -605,7 +647,8 @@ export default function App() {
   /** 今日頁微調的基準：食品庫那一筆＋它的自訂選項 */
   const modNames = useMemo(() => namesCtxOf(modLib), [modLib])
   const modFoodMap = useMemo(() => new Map((foods ?? []).map((f) => [f.id, { ...f, custom: customOf(f) }])), [foods, customOf])
-  const weightKg = weight ? num(weight.weight_kg) : null
+  // 每餐蛋白質的換算跟目標用同一份本週體重
+  const weightKg = basis ? basis.weightKg : null
   const dinnerBest = useMemo(() => {
     if (!wantsBest || !recentIntake || !rows || !targets) return null
     const c = storeCanonOrNull
@@ -1005,17 +1048,21 @@ export default function App() {
     async (patch: Partial<ProfileRow>) => {
       const before = profileRef.current
       if (!before) throw new Error('身體參數還沒載入')
-      await apiUpdateProfile(before.user_id, patch)
+      setProfileSaving((n) => n + 1)
+      try {
+        await apiUpdateProfile(before.user_id, patch)
+      } finally {
+        setProfileSaving((n) => n - 1)
+      }
       const cur = profileRef.current
       if (!cur) return // 回來時已經登出
       const next = { ...cur, ...patch }
       profileRef.current = next
       setProfile(next)
-      const w = weightRef.current
-      if (!w) return
-      const t = computeTargets(next, num(w.weight_kg), w.body_fat_pct)
-      if (Number.isFinite(t.kcal)) setTargets(t)
-      else showNotice('目標熱量算不出來', '身體參數有缺漏或格式不對，算出來的目標不是有效數字。', '重新載入', () => void load(currentDateRef.current))
+      // 本週的體重不因改 profile 而變（快照欄是週檢查自己寫的，寫的就是 basis 那一份）
+      const b = basisRef.current
+      if (!b) return
+      if (!Number.isFinite(computeTargets(next, b.weightKg, b.bodyFatPct, b.monday).kcal)) showNotice('目標熱量算不出來', '身體參數有缺漏或格式不對，算出來的目標不是有效數字。', '重新載入', () => void load(currentDateRef.current))
     },
     [load, showNotice],
   )
@@ -1028,39 +1075,34 @@ export default function App() {
     async (w: Omit<NewWeight, 'user_id'>) => {
       if (!profile) throw new Error('身體參數還沒載入')
       await apiUpsertWeight({ ...w, user_id: profile.user_id })
-      await load(currentDate) // 體重變了，目標要重算
-      setWeightSaves((n) => n + 1) // 補登舊日期不會改變「最新一筆」，回推要另外重算
+      await load(currentDate) // 最新一筆可能換了（設定頁顯示用）；本週的目標照快照，不跟著變
+      setWeightSaves((n) => n + 1) // 補登舊日期不會改變「最新一筆」，體重清單要另外重抓
     },
     [profile, load, currentDate],
   )
 
-  /* 回推估算（spec「每日目標省心」）：身體參數與當天資料到了才開始抓，不拖慢今日頁第一次載入；今日頁不吃它，不會多一次載入態。 */
-  const [weightSaves, setWeightSaves] = useState(0)
-  /* iOS 主畫面 PWA 會常駐好幾天：回前景時換日了或上次讀不到，就重抓（review MEDIUM） */
-  const [resumes, setResumes] = useState(0)
-  const estimateRef = useRef<MaintenanceEstimate>({ state: 'loading' })
+  /* 週檢查（spec「上游重做」第 2、5、6、8 條）：本週第一次開 App、體重清單與本週窗口的回推都到了才跑。
+     不論調不調都寫快照（plan_week、plan_weight_kg、plan_body_fat_pct），要調再加維持熱量那幾欄，一包送出。
+     同一個週一只送一次；失敗不打擾（不是使用者按的，錯誤沒地方說），plan_week 沒寫進去，下次開 App 會再跑一次。
+     別的 profile 寫入（使用者按還原、改速度）還在飛時先不算：等它落地、profile 換成新的再用新的算。 */
   useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible') return
-      const e = estimateRef.current
-      if (e.state === 'error' || (e.state === 'done' && e.today !== localDate())) setResumes((n) => n + 1)
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
-  const estimate = useMaintenanceEstimate(
-    session && profile && weight ? session.user.id : null,
-    `${weightSaves}|${weight?.measured_on}|${weight?.weight_kg}|${resumes}`,
-  )
-  estimateRef.current = estimate
-  const advice = profile ? adviceOf(estimate, adviceContext(profile, targets)) : null
-  /* 差得不多就自己往回推值移一半：一次開 App 只送一次，失敗不打擾（不是使用者按的，錯誤沒地方說），下次開 App 會再判斷一次 */
-  useEffect(() => {
-    // 重抓中（例如剛存完體重）手上是舊的估算，目標卻已照新體重重算：等新的回來再判斷（review LOW）
-    if (advice?.kind !== 'auto' || autoAdjustedRef.current || !profile || estimate.state !== 'done' || estimate.refreshing) return
-    autoAdjustedRef.current = true
-    handleSaveProfile({ measured_tdee: advice.next, measured_tdee_on: localDate(), measured_tdee_prev: numOrNull(profile.measured_tdee) }).catch(() => undefined)
-  }, [advice, profile, handleSaveProfile, estimate])
+    if (!profile || profileSaving > 0 || estimate.state !== 'done' || estimate.refreshing || estimate.monday !== monday) return
+    if (weekCheckedRef.current === monday || !needsWeeklyCheck(profile.plan_week, monday)) return
+    const snap = weekSnapshot(estimate.weights, monday)
+    if (snap === null) return
+    weekCheckedRef.current = monday
+    // 冷啟動的現用值與往下調的底：用本週的快照算公式（自己填目標時也照算，週檢查照跑、只是不調）
+    const bmr = formulaBmr(profile, snap.weightKg, snap.bodyFatPct, monday)
+    const check = weeklyCheck({
+      measuredTdee: profile.measured_tdee,
+      catchingUp: profile.tdee_catching_up === true,
+      formulaTdee: bmr * num(profile.activity_factor),
+      bmr,
+      useCustomTargets: profile.use_custom_targets,
+      result: estimate.result,
+    })
+    handleSaveProfile({ ...snapshotPatch(snap, monday), ...weeklyCheckPatch(check, monday) }).catch(() => undefined)
+  }, [profile, profileSaving, estimate, monday, handleSaveProfile])
 
   const handleSignOut = useCallback(() => {
     userSignOutRef.current = true
@@ -1136,7 +1178,6 @@ export default function App() {
         // 清掉上一個帳號的殘留狀態，避免下次登入短暫看到舊資料
         setProfile(null)
         setWeight(null)
-        setTargets(null)
         setRows(null)
         setFoods(null)
         setNotice(null)
@@ -1150,7 +1191,7 @@ export default function App() {
         setRepeatLock(null)
         setRepeatErr(null)
         setGoalSaveLost(null)
-        autoAdjustedRef.current = false
+        weekCheckedRef.current = null
         undoingIdsRef.current.clear()
         cacheRef.current.clear() // 換帳號後別讓上一個帳號的快取資料在切日期時冒出來
         prefetchingRef.current.clear()
@@ -1204,7 +1245,7 @@ export default function App() {
 
   if (!session) return <Login error={loginError} />
 
-  const ready = profile !== null && targets !== null && weight !== null && foods !== null
+  const ready = profile !== null && targets !== null && basis !== null && weight !== null && foods !== null
   const gateKind = notice !== null ? 'notice' : !ready ? 'loading' : null
   if (gateKind !== gatePrev.kind || tab !== gatePrev.tab) {
     /* 只在今日頁、而且沒換分頁的那一次播：換分頁本身就是換畫面（錯誤畫面還在時切到設定頁不算「資料到了」）；
@@ -1272,6 +1313,7 @@ export default function App() {
             profile={profile}
             targets={targets}
             latestWeight={weight}
+            basis={basis}
             estimate={estimate}
             foods={foods}
             onSaveProfile={handleSaveProfile}
@@ -1360,7 +1402,7 @@ export default function App() {
       {floatingBar && <div className="fog" aria-hidden="true" />}
       {barShown && (
       <div className={`bottom-bar${floatingBar ? ' is-floating' : ''}`}>
-        <TabBar tab={tab} onChange={setTab} settingsDot={advice?.kind === 'ask'} />
+        <TabBar tab={tab} onChange={setTab} />
         {/* !notice 不可少：ready 只看 profile/targets/weight/foods，初次載入成功之後才發生的失敗
             （loadDay 掛掉、刪除送不出去）不會讓 ready 轉 false。CTA 搬出 Today 之前是跟著
             Today 一起被錯誤畫面換掉的，搬到底部列之後就沒人管它了——會在「讀不到這天的

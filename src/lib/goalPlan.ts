@@ -60,19 +60,18 @@ export function addMonths(today: string, months: number): string {
   return t.toISOString().slice(0, 10)
 }
 
-/** 日期寫成「X 月初／中／底」：1–10 初、11–20 中、21 以後底（spec「我定的」）。
- *  年份看日期本身：今年的不帶；明年、而且月份比這個月早的（11 月看「2 月初」）也不帶，讀起來不會誤會；
- *  明年同月或更晚的（「11 月底」會被讀成今年這個月）寫「明年」，再之後寫西元年。 */
+/** 日期只寫到月（v2.196，spec「上游重做」第 13 條：初／中／底原本就是假設，拿掉）。
+ *  年份看日期本身：今年的不帶；明年、而且月份比這個月早的（11 月看「2 月」）也不帶，讀起來不會誤會；
+ *  明年同月或更晚的（「11 月」會被讀成今年這個月）寫「明年」，再之後寫西元年。 */
 export function arrivalLabel(today: string, date: string): string {
   const [ty, tm] = today.split('-').map(Number)
-  const [y, m, d] = date.split('-').map(Number)
-  const part = d <= 10 ? '初' : d <= 20 ? '中' : '底'
-  const md = `${m} 月${part}`
+  const [y, m] = date.split('-').map(Number)
+  const md = `${m} 月`
   if (y === ty || (y === ty + 1 && m < tm)) return md
   return y === ty + 1 ? `明年 ${md}` : `${y} 年 ${md}`
 }
 
-/** 結果卡那一行的日期：「4 月初」。算不出來回 null。 */
+/** 結果卡那一行的日期：「4 月」。nowKg 傳本週快照的趨勢體重。算不出來回 null。 */
 export function arrivalText(today: string, goal: Goal, goalKg: number, nowKg: number, kgPerMonth: number): string | null {
   const months = monthsToGoal(goal, goalKg, nowKg, kgPerMonth)
   if (months === null) return null
