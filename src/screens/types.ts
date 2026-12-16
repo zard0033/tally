@@ -36,10 +36,12 @@ export interface TodayProps {
   currentDate: string
   /** 選了某天（週列／月曆）；App 內部已擋看超過明天與非法日期，Today 只管呼叫。 */
   onGoToDate: (iso: string) => void
-  /** 有飲食紀錄的日子，給週列／月曆的小點用。只含已載入的月份，沒載到的月份沒有小點。 */
+  /** 有飲食紀錄的日子，給月曆的綠點用。只含已載入的月份，沒載到的月份沒有小點。 */
   markedDates: ReadonlySet<string>
   /** 日期元件目前需要哪個月的小點資料（週列涵蓋的月份、月曆翻到的月份）。 */
   onViewMonth: (key: MonthKey) => void
+  /** 記一筆 sheet（含吃什麼）開著沒：開了就收起月曆。 */
+  sheetOpen: boolean
   /** 開記一筆 sheet 並預選該餐別；底部 CTA 在 App 層，由 App 帶 lib/meals 的 defaultMeal()。 */
   onOpenSheet: (meal: MealKey) => void
   /** 刪除單筆 intake；App 先樂觀移除並開復原提示，送出失敗才還原那一列、轉成全域 Notice 畫面。 */
@@ -68,17 +70,15 @@ export interface TodayProps {
   repeatErr: { key: string; msg: string } | null
   /** 一鍵加入建議的全部品項。進行中與失敗都由 App 記著，從上面兩個 prop 下發；復原提示也是 App 開。 */
   onAddRepeat: (date: string, s: RepeatSuggestion) => void
-  /** 晚餐建議（吃什麼排序的第一名，v2.173）的燈泡：打開記一筆、直接在這一餐的吃什麼（v2.187）。 */
-  onDecide: (meal: MealKey) => void
-  /** 「這週」卡的資料（正在看的那天所在的週；spec「熱量看這一週」）。 */
+  /** 週列的資料（正在看的那天所在的週；spec「熱量看這一週」）。 */
   week: WeekData
-  /** 打平的下限：公式 BMR（自訂目標時也照公式算），用本週的快照。 */
+  /** 交給 weekBudget 當每天打平量的下限：公式 BMR（自訂目標時也照公式算），用本週的快照。打平量畫面上不寫（v2.197）。 */
   weekBmr: number
   /** 這週讀不到時的重試。 */
   onWeekRetry: () => void
   /** 某天按過「沒吃」的餐（只有早、午、晚餐）。 */
   skipsOf: (date: string) => ReadonlySet<MainMeal>
-  /** 按「沒吃」或取消；失敗 rejects，Today 在那一餐底下顯示「存不進去：」。 */
+  /** 按「沒吃」或取消；失敗 rejects，Today 在那一餐的副標顯示「存不進去：」。 */
   onSetSkip: (date: string, meal: MainMeal, on: boolean) => Promise<void>
 }
 
@@ -95,7 +95,7 @@ export interface LogSheetProps {
   open: boolean
   /** 目前選中的餐別 chip；null 代表尚未決定（理論上 open=false 時才會是 null）。 */
   meal: MealKey | null
-  /** 打開時直接在吃什麼（今日頁底部「吃什麼」、晚餐建議的燈泡，v2.187）；false＝記一筆主畫面。 */
+  /** 打開時直接在吃什麼（今日頁底部「吃什麼」，v2.187）；false＝記一筆主畫面。 */
   decide: boolean
   /** 打開時先放進「已加」的（今日頁一鍵加入的那一組裡有還沒挑料的滷味：不直接寫，開記一筆讓那一列挑料，spec「挑料」）；null＝空的。 */
   preload?: readonly SheetPreload[] | null

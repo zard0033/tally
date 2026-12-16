@@ -70,8 +70,6 @@ export interface RepeatSuggestion {
   /** Σ kcal×qty，不捨入。 */
   kcal: number
   source: SuggestSource
-  /** 最剛好超過今天剩的：熱量那格換成幫我想那張卡的理由（「超 N 卡」「超 N 卡、蛋白質差 N g」）；沒超或不是 best 是 null。 */
-  over: string | null
 }
 
 /** 今日頁吃的：每餐顯示的那一組。 */
@@ -146,7 +144,7 @@ function dedupe(combos: DayCombo[]): { combo: DayCombo; count: number }[] {
 }
 
 function toSuggestion(c: DayCombo, meal: MealKey, source: SuggestSource): RepeatSuggestion {
-  return { sourceDate: c.date, meal, items: c.items, kcal: c.kcal, source, over: null }
+  return { sourceDate: c.date, meal, items: c.items, kcal: c.kcal, source }
 }
 
 /** 第三版的「最近吃過」：只套用午餐與晚餐（早餐固定是使用者要的，點心不套用）。 */
@@ -222,7 +220,6 @@ export function dinnerByBest(dayRows: readonly { meal: MealKey }[], plannable: b
  * 今日頁晚餐那條（v2.173）：幫我想「最剛好」的第一名，輸入跟記一筆的幫我想一樣——records 是記一筆撈的同一份近 60 天紀錄（listRecentIntake）、
  * foodOf 是食品庫（數字照現在那筆算）、候選照 helpPick.helpCandidates（這一餐還是空的；當天別餐是 dayRows）、門檻是 helpPick.bestNeed。
  * 還能吃的（bestNeed.room）≤ 0 不出。
- * 超過今天剩的：熱量那格照幫我想的理由寫。
  */
 export function bestDinner(
   records: readonly LogRecord[],
@@ -236,11 +233,11 @@ export function bestDinner(
   if (!(need.room > 0)) return null
   const { combos } = helpCandidates(mealCombos(records, 'dinner', viewDate, foodOf), new Set(), [], otherMealAnchors(dayRows, 'dinner'))
   const top = rankBest(combos, need.room, need.protein)[0]
-  return top ? bestSuggestion(top, 'dinner', need.room) : null
+  return top ? bestSuggestion(top, 'dinner') : null
 }
 
 /** 幫我想的一組 → 今日頁那條：數字照食品庫現在那筆（同「就吃這個」加進記一筆再加入寫的），品名、店家、份量、微調照最近那次。 */
-function bestSuggestion(p: HelpPick, meal: MealKey, room: number): RepeatSuggestion {
+function bestSuggestion(p: HelpPick, meal: MealKey): RepeatSuggestion {
   const c = p.combo
   return {
     sourceDate: c.date,
@@ -258,7 +255,6 @@ function bestSuggestion(p: HelpPick, meal: MealKey, room: number): RepeatSuggest
     })),
     kcal: c.kcal,
     source: 'best',
-    over: Math.round(c.kcal - room) > 0 ? p.reason : null,
   }
 }
 
@@ -293,6 +289,11 @@ export function repeatToIntake(s: RepeatSuggestion, date: string): NewIntake[] {
     ...(i.mods.length ? { mods: i.mods } : {}),
     ...(i.intakeVendor ? { vendor: i.intakeVendor } : {}),
   }))
+}
+
+/** 加了這組會比每日目標多幾卡（取整後 > 0 才算，沒有是 0）：今日頁品名後面的「超 N」，每一種建議都用同一個算法（v2.197）。 */
+export function suggestOver(eatenKcal: number, s: Pick<RepeatSuggestion, 'kcal'>, targetKcal: number): number {
+  return Math.max(0, Math.round(eatenKcal + s.kcal - targetKcal))
 }
 
 /** 「乳清（1匙） ×2・無糖豆漿」，份量不是 1 才加 ×N。 */

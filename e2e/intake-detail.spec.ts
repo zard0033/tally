@@ -9,14 +9,13 @@
    驗不到真正的 DB 持久化——「切走再切回」那條驗的是 App.tsx `patchIntakeRow` 有沒有
    一併更新 cacheRef（走快取路徑時該顯示改過的值）。DB 那半靠 PATCH body 的斷言＋真機。 */
 import { test, expect, type Page } from '@playwright/test'
-import { nextDay, openApp, openEditMore, prevDay, pickQty, openStepper } from './harness'
+import { nextDay, openApp, openEditMore, prevDay, pickQty, openStepper, openRow, mealRow } from './harness'
 
 /** fixture：id 102 是午餐「雞胸餐盒」，qty=1，kcal=420、protein=45、fat=12、carb=30 */
 const ROW = '.item[data-row="102"]'
 
 async function expand(page: Page) {
-  await page.locator(`${ROW} .item-content`).click()
-  await expect(page.locator(`${ROW} .item-editor`)).toBeVisible()
+  await openRow(page, 'lunch', 102)
   // 營養收在「改餐別、營養」裡（v2.162；品名 v2.179 拿掉）
   await openEditMore(page, ROW)
 }
@@ -159,40 +158,32 @@ test('改完切到別天再切回來（走快取）：新值還在，不會被�
   await expect(page.locator(ROW)).toHaveCount(0)
   await nextDay(page) // 回今天
 
-  await expect(page.locator(`${ROW} .kc`)).toHaveText('500')
+  await expect(mealRow(page, 'lunch').locator('.meal-kc')).toHaveText('500')
 })
 
-/* 控件語言（全站基礎 B1b）：填色＋2px 底線，不再是一圈框線。顏色回歸肉眼難察，用 getComputedStyle 釘住。
-   **編輯區的底是 --card、不是 --raised**——填色 --fill 對 --raised 只有 1.04:1，欄位會整個隱形；
-   所以先斷言底色，再斷言四排控件吃同一個 --fill，欄位底線同一條 --rule-field（對填色 3.00:1）。 */
-test('編輯區四排控件同一個填色，欄位底線是 --rule-field，編輯區底是 --card', async ({ page }) => {
+/* 控件長相（v2.197）：就地編輯換成跟記一筆同一套杯貼——白底、1px 墨框（inset box-shadow），不再是填色＋2px 底線。
+   顏色回歸肉眼難察，用 getComputedStyle 釘住；卡是白的、站在淡灰托盤上。 */
+test('編輯區四排控件同一種長相：白底、1px 墨框；編輯區是托盤上的白卡', async ({ page }) => {
   await openApp(page)
   await expand(page)
 
-  const styleOf = (sel: string, prop: 'backgroundColor' | 'backgroundImage') =>
-    page.locator(`${ROW} ${sel}`).first().evaluate((el, p) => getComputedStyle(el)[p as 'backgroundColor'], prop)
+  const styleOf = (sel: string) =>
+    page.locator(`${ROW} ${sel}`).first().evaluate((el) => {
+      const s = getComputedStyle(el)
+      return { bg: s.backgroundColor, frame: s.boxShadow, line: s.backgroundImage }
+    })
 
   await openStepper(page.locator(ROW)) // 步進器收在份數的「其他」（v2.190）
-  const FILL = 'rgb(227, 231, 230)' // --fill #E3E7E6（v2.122）
-  const [editor, stepper, seg, kcalField, macroField] = await Promise.all([
-    styleOf('.item-editor', 'backgroundColor'),
-    styleOf('.qty-stepper', 'backgroundColor'),
-    styleOf('.seg', 'backgroundColor'),
-    styleOf('.ed-detail .field-float input', 'backgroundColor'),
-    styleOf('.ed-detail .field-row input', 'backgroundColor'),
-  ])
-  expect(editor, '編輯區底不是 --card（填色對 --raised 會隱形）').toBe('rgb(255, 255, 255)')
-  expect([stepper, seg, kcalField, macroField], '四排控件該是 --fill #E3E7E6').toEqual([FILL, FILL, FILL, FILL])
-
-  const [lineKcal, lineMacro] = await Promise.all([
-    styleOf('.ed-detail .field-float input', 'backgroundImage'),
-    styleOf('.ed-detail .field-row input', 'backgroundImage'),
-  ])
-  for (const line of [lineKcal, lineMacro]) {
-    expect(line, '欄位底線該是 2px --rule-field #6E7B8E').toContain('rgb(110, 123, 142)')
+  for (const sel of ['.qty-stepper', '.seg button:not([aria-pressed="true"])', '.ed-detail .field-float input', '.ed-detail .field-row input']) {
+    const s = await styleOf(sel)
+    expect(s.bg, `${sel} 底`).toBe('rgb(255, 255, 255)')
+    expect(s.frame, `${sel} 框`).toContain('rgb(17, 17, 17) 0px 0px 0px 1px inset')
+    expect(s.line, `${sel} 不再有底線`).toBe('none')
   }
+  expect((await styleOf('.item-row')).bg, '編輯中的那一樣是白卡').toBe('rgb(255, 255, 255)')
+  expect(await page.locator('.meal-tray').evaluate((el) => getComputedStyle(el).backgroundColor), '托盤是 --ground').toBe('rgb(241, 241, 238)')
 
-  // 分段控制的白塊只有一塊、掛在選中的那顆鈕裡（午餐，fixture 的 id 102 是午餐）
+  // 分段控制的選中塊只有一塊、掛在選中的那顆鈕裡（午餐，fixture 的 id 102 是午餐）
   await expect(page.locator(`${ROW} .seg .seg-thumb`)).toHaveCount(1)
   await expect(page.locator(`${ROW} .seg button[aria-pressed="true"] .seg-thumb`)).toHaveCount(1)
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MealKey } from './meals'
-import { askSkip, dayIntakeFromRows, headerText, mergeSkips, missedMeals, msToNextAskBoundary, unresolvedMeals, weekBudget, type DayIntake, type MainMeal } from './weekBudget'
+import { askSkip, dayIntakeFromRows, groundBar, headerText, mergeSkips, msToNextAskBoundary, overOf, unresolvedMeals, weekBudget, weekColumns, weekSaid, type DayIntake, type MainMeal } from './weekBudget'
 
 // 2026-11-23 是週一
 const WEEK = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']
@@ -78,6 +78,14 @@ describe('紅色只看這週已經吃的（AC 3）', () => {
     expect(w.red).toBe(true)
     expect(w.header).toEqual({ kind: 'red', n: 15200 - 12950 })
     expect(w.days.slice(4).every((d) => d.plan === null)).toBe(true)
+  })
+  it('目標有小數、過去整週沒記（每天補到目標）：浮點誤差不算超過', () => {
+    const days = ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22']
+    expect(days.reduce((s) => s + 1700.1, 0), '前提：加七次真的比乘七大').toBeGreaterThan(1700.1 * 7)
+    const w = weekBudget(days, THU, 1700.1, 1500, new Map())!
+    expect(w.red).toBe(false)
+    expect(w.header).toEqual({ kind: 'even' })
+    expect(weekSaid(w)).toBe('這週剛好')
   })
   it('今天的佔位不算「已經吃的」：差一點超過但今天才吃一點，不紅', () => {
     // 過去 11000＋今天實吃 100 = 11100 < 12950；今天佔位 1850 也不該被當成吃了
@@ -217,37 +225,59 @@ describe('msToNextAskBoundary：下一個 11 點、15 點或午夜（review N4�
   })
 })
 
-describe('missedMeals：這週卡底下「這週 N 餐沒記」（v2.166）', () => {
-  it('今天以前三餐空著又沒按沒吃的加總；最早那天是點了要跳去的', () => {
-    const m = missedMeals(WEEK, THU, map({
-      '2026-11-23': day(1850),
-      '2026-11-24': day(1000, ['breakfast', 'lunch']),
-      '2026-11-25': day(400, ['breakfast']),
-    }))
-    expect(m).toEqual({ n: 3, first: '2026-11-24' })
+describe('groundBar：一週額度條（v2.197，單位是天）', () => {
+  const T = 1000
+  const bar = (entries: Record<string, DayIntake>, today = THU) => {
+    const w = weekBudget(WEEK, today, T, 900, map(entries))!
+    return { ...groundBar(w), said: weekSaid(w) }
+  }
+  const past = (a: number, b: number, c: number) => ({ '2026-11-23': day(a), '2026-11-24': day(b), '2026-11-25': day(c) })
+  it('前三天剛好、今天吃了 400：深綠到 3.4、淺綠補到今天那條線、沒有黑', () => {
+    expect(bar({ ...past(1000, 1000, 1000), [THU]: day(400, []) })).toEqual({ ate: 3.4, room: 4, over: 4, edge: 4, said: '這週剛好' })
   })
-  it('查不到的過去日子＝三餐都沒記；跟 weekBudget 的「沒記完」同一天', () => {
-    const byDate = map({ '2026-11-24': day(1850), '2026-11-25': day(1850) })
-    expect(missedMeals(WEEK, THU, byDate)).toEqual({ n: 3, first: '2026-11-23' })
-    const w = weekBudget(WEEK, THU, 1850, 1600, byDate)!
-    expect(w.days.filter((d) => d.unlogged).map((d) => d.date)).toEqual(['2026-11-23'])
+  it('前幾天少吃：淺綠接在深綠後面、走不到線，空著的就是少吃的', () => {
+    expect(bar({ ...past(800, 700, 1000), [THU]: day(400, []) })).toEqual({ ate: 2.9, room: 3.5, over: 4, edge: 4, said: '這週少吃 500 卡' })
   })
-  it('按了沒吃的不算；點心不算', () => {
-    expect(missedMeals(WEEK, THU, map({
-      '2026-11-23': day(1850),
-      '2026-11-24': day(1000, ['breakfast', 'lunch', 'snack'], ['dinner']),
-      '2026-11-25': day(1850),
-    }))).toBeNull()
+  it('今天吃超：沒有淺綠，黑從線接出去', () => {
+    expect(bar({ ...past(1000, 1000, 1000), [THU]: day(1250) })).toEqual({ ate: 4, room: 4, over: 4.25, edge: 4, said: '這週多吃 250 卡' })
   })
-  it('今天與之後不算：今天本來就先照目標佔位', () => {
-    expect(missedMeals(WEEK, THU, map({
-      '2026-11-23': day(1850),
-      '2026-11-24': day(1850),
-      '2026-11-25': day(1850),
-      '2026-11-26': day(0, []),
-    }))).toBeNull()
+  it('前幾天多吃、今天還有剩（審查補的 1）：深綠、淺綠、黑三段相接，淺綠停在線上、黑是今天照目標吃完會多的', () => {
+    // C＝1300＋1000＋1000＋1000（今天佔位）＝4300；R＝600
+    expect(bar({ ...past(1300, 1000, 1000), [THU]: day(400, []) })).toEqual({ ate: 3.7, room: 4, over: 4.3, edge: 4, said: '這週多吃 300 卡' })
   })
-  it('整週都在過去（看上週）：七天都算', () => {
-    expect(missedMeals(WEEK, '2026-12-01', map({}))).toEqual({ n: 21, first: '2026-11-23' })
+  it('多吃到連今天的份都吃掉了：深綠就到線、沒有淺綠', () => {
+    expect(bar({ ...past(1900, 1000, 1000), [THU]: day(400, []) })).toMatchObject({ ate: 4, room: 4, over: 4.9 })
+  })
+  it('沒記完的過去日至少算到目標；明天先記的不算進來', () => {
+    const b = bar({ '2026-11-23': day(1000), '2026-11-24': day(1000), '2026-11-25': day(300, ['breakfast']), [THU]: day(1000), '2026-11-27': day(900, ['lunch']) })
+    expect(b).toEqual({ ate: 4, room: 4, over: 4, edge: 4, said: '這週剛好' })
+  })
+  it('整週超過：黑填到底不外溢，念超過多少', () => {
+    expect(bar({ ...past(3000, 3000, 3000), [THU]: day(0, []) })).toEqual({ ate: 4, room: 4, over: 7, edge: 4, said: '這週超過 2000 卡' })
+  })
+  it('過去整週：七格都算完，線在最右邊', () => {
+    const full = Object.fromEntries(WEEK.map((d) => [d, day(900)]))
+    expect(bar(full, '2026-12-03')).toEqual({ ate: 6.3, room: 6.3, over: 7, edge: 7, said: '這週少吃 700 卡' })
+  })
+  it('照 BMR 攤不完時不念「這週會多 N」，念到今天為止的差', () => {
+    const b = bar({ ...past(1500, 1500, 1500), [THU]: day(0, []) })
+    expect(b.said).toBe('這週多吃 1500 卡')
+  })
+})
+
+describe('週列的柱子', () => {
+  it('整週都還沒開始（週日看明天）也有七天，預先記錄的認得出來', () => {
+    const cols = weekColumns(WEEK, '2026-11-22', 1850, map({ '2026-11-23': day(420, ['lunch']) }))
+    expect(cols.map((d) => d.kind)).toEqual(Array(7).fill('future'))
+    expect(cols.map((d) => d.prelogged)).toEqual([true, false, false, false, false, false, false])
+  })
+  it('「+N」：沒記完的過去日也寫，還沒到的不寫', () => {
+    const cols = weekColumns(WEEK, THU, 1850, map({ '2026-11-23': day(1900, ['lunch']), '2026-11-24': day(1850), '2026-11-27': day(2000) }))
+    expect(cols[0].unlogged).toBe(true)
+    expect(cols.map((d) => overOf(d, 1850))).toEqual([50, 0, 0, 0, 0, 0, 0])
+  })
+  it('跟大數字同一個取整順序：吃 1851.4、目標 1849.6 是超出 1（先減再取整會是 2）', () => {
+    const [d] = weekColumns(WEEK, THU, 1849.6, map({ '2026-11-23': day(1851.4) }))
+    expect(overOf(d, 1849.6)).toBe(1)
   })
 })

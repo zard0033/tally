@@ -54,26 +54,24 @@
   /* 主色：主藍 */
   --accent: #2E5E93; --accent-dark: #234A75; --accent-soft: #DCE8F2; --on-accent: #FFFFFF;
   /* 破表 */
-  --over: #A23E2C; --over-fill: #B04A33; --over-stripe: rgba(255,255,255,.22);
+  --over: #A23E2C;
 
   /* 插圖與類型圖示（今日頁頂端那幅、src/components/CategoryIcon）。只給圖形用，不拿來寫字——
-     天空上的字另有 --ink-sky。 */
-  --sky: #CADDED; --ink-sky: #3F5372;
+     --sky 是設定頁橫幅與登入那幅畫的天空；今日頁的天空分三種，見下面 --sky-day-*。 */
+  --sky: #CADDED;
   --hill-far: #A9C3DC; --hill-mid: #7DA0C4; --hill-near: #3D6894; --tree: #5A84B0;
   --sun: #F0B94A; --sun-deep: #A8761A; --sun-noodle: #D99A2B; --sun-pale: #FFF1CF; --moon: #F7E7C4;
   --clay: #C8613A; --clay-deep: #9E4A2A; --crumb: #FBEFD3;
   --plate: #DCE8F2; --plate-deep: #C9D7E5; --snow: #FFFFFF;
   /* AI 光暈（v2.134）：--sun 的半透明，只給「這是 AI」的光暈與落定閃光用，不是狀態色 */
   --ai-glow: rgba(240, 185, 74, .18); --ai-shadow: rgba(168, 118, 26, .7);
-  /* 天空上量尺的軌道：--track 對 --sky 只差 1.02:1，要用半透明白才看得到 */
-  --sky-track: rgba(255, 255, 255, .7);
 
   --font-body: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --font-num: 'Tally Num', -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
 
   --t-xs: .72rem; --t-sm: .8rem; --t-base: .875rem; --t-md: 1rem; --t-lg: 1.25rem; --t-hero: 2.75rem;
-  /* 今日頁「還能吃」的大數字（v2.122）。只有這一處，其他頁的大數字仍是 --t-hero */
-  --t-display: 3.5rem;
+  /* 今日頁「還能吃」的大數字（v2.197：56 → 68px）。只有這一處，其他頁的大數字仍是 --t-hero */
+  --t-display: 4.25rem;
   /* tracking 隨字級走：大字收緊、小字放開 */
   --track-display: -.03em; --track-hero: -.022em; --track-md: -.008em; --track-lg: -.005em; --track-base: 0; --track-xs: .015em;
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px;
@@ -95,7 +93,7 @@
   --fill: #E3E7E6;
   /* 欄位聚焦的主藍光暈（3px） */
   --accent-ring: rgba(46, 94, 147, .18);
-  /* v2.195 杯貼（DESIGN「控件文法」，目前只用在記一筆）：共用控件一種長相——白底、1px 墨框、4px 圓角；選中＝實心墨、白字、小勾。
+  /* v2.195 杯貼（DESIGN「控件文法」，記一筆與今日頁用；底部列兩個分頁都是）：共用控件一種長相——白底、1px 墨框、4px 圓角；選中＝實心墨、白字、小勾。
      唯一的主鈕是茶綠實心。對比：墨 #111 對白 18.9、對 --ground 16.7；--mark-muted 對白 6.69、對 --ground 5.90；
      白字對 --brand 6.29；--brand 字對 --ground 5.58、對 --brand-soft 5.20 */
   --ground: #F1F1EE;
@@ -104,13 +102,26 @@
   /* 杯貼裡的內容線（不負責控件邊界）與收據條的點線 */
   --hair: #D6D6D1; --leader: #A8A8A3;
   --r-ctl: 4px; --h-ctl: 44px;
-  --bar-h: calc(72px + env(safe-area-inset-bottom, 0px));
+  /* 今日頁（v2.197，樣張 today-sticker.html）。--mark-soft：次要正文（副標、營養素的名字）；
+     --mark-ahead：還沒到的星期；--mark-dot：還沒到那天的小圓點 */
+  --mark-soft: #3A3A37; --mark-ahead: #6B6B66; --mark-dot: rgba(17, 17, 17, .32);
+  --bar: #4F8168; --bar-room: #A9C9B7; --meter: #DADAD5;
+  --shadow-sticker: 0 1px 2px rgba(17, 17, 17, .08), 0 0 0 1px rgba(17, 17, 17, .05);
+  /* 今日頁的天空三種：top 頂端（狀態列色條、往下拉過頭露出來的也是它）、low 接近地平線、h1／h2 遠近兩道山。
+     對比用實拍取字框裡最差的底色量（2026-12-15）：墨字最低 9.5；紅字 --over 白天 5.2、傍晚 4.55，
+     晚上上不到 4.5，換 --over-deep 後 4.79；還沒到的星期 --mark-ahead 站在 --ground 上 4.73 */
+  --sky-day-top: #DCE8E6; --sky-day-low: #FBEBCB; --sky-day-h1: #BFD6C2; --sky-day-h2: #A8C8B0;
+  --sky-eve-top: #CFDDE4; --sky-eve-low: #F6D3B5; --sky-eve-h1: #B9C9B4; --sky-eve-h2: #9BBBA5;
+  --sky-night-top: #AFC2D1; --sky-night-low: #CBD8DE; --sky-night-h1: #A2BEB6; --sky-night-h2: #8DB0A3;
+  --sun-eve: #E99A4B; --moonlight: #FFF8E6;
+  --over-deep: #8A3020;
+  /* 底部列（兩個分頁同一條）：76px 含上緣的虛線 */
+  --bar-h: calc(76px + env(safe-area-inset-bottom, 0px));
+  /* 四餐每列的高：天空 256＋卡片上下距 28＋營養素 56＋三條線 3＋底部列 76＝419，剩下的四等分。
+     393×745 剛好 80；矮一點的螢幕縮到 62 為止（44px 的圖示與鈕上下各留 9），四餐都收著時一屏看得完 */
+  --rh: clamp(62px, calc((100dvh - 419px - env(safe-area-inset-bottom, 0px)) / 4), 80px);
   /* 食品庫右下的新增 FAB：大小與它佔掉的底部高度（離底 --s-5＋--s-4）。捲動區照 --bar-h 的做法留這麼多＋一點呼吸 */
   --fab-size: 56px; --fab-h: calc(var(--fab-size) + var(--s-5) + var(--s-4));
-  /* 霧化邊緣（scroll-edge）只蓋底部列後面那一段（v2.124）：原本 168px，是底部列的兩倍多、淡到底是實心紙色，
-     真機上整個畫面下面三分之一都霧掉（使用者 2026-11-11）。浮起交給膠囊與 CTA 自己的 --shadow-2，霧化只負責
-     別讓字跟按鈕疊在一起。模糊量樣張實測含蓄，真機看了可調到 12–14px */
-  --fog-h: calc(var(--bar-h) + var(--s-4)); --fog-blur: 9px;
   /* 鍵盤升起時 sheet 頂緣與狀態列（safe-area）之間留的空隙（v2.65） */
   --sheet-top-gap: 12px;
 }
@@ -141,7 +152,7 @@ body {
    使用者自己輸入的。全站可點的東西一律是原生 button（見「語意與鍵盤」），所以鎖
    button 就等於鎖住所有控件；唯一要解回來的是**被包在 button 裡的內容**——品項列
    `.item-content` 本身是 button（點了展開編輯），但它裡面的品名與熱量是資料不是標籤。
-   餐別小計 `.node-kcal` 不解鎖：那是算出來的數字，不是誰輸入的。 */
+   餐別小計 `.meal-kc` 不解鎖：那是算出來的數字，不是誰輸入的。 */
 button { -webkit-user-select: none; user-select: none; }
 .item-content .nm, .item-content .qty, .item-content .kc, .item-content .vendor {
   -webkit-user-select: text; user-select: text; }
@@ -150,55 +161,54 @@ button { -webkit-user-select: none; user-select: none; }
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 [hidden] { display: none !important; }
 
-/* ── 數對（已吃/目標）· 前後做階層，否則兩個語意不同的數字長得一樣 ── */
-.pair { font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pair .cur { color: var(--ink); font-weight: 600; }      /* 會變動、要盯的那個 */
-.pair .sep { color: var(--ink-muted); }                   /* 分隔符 */
-.pair .tgt { color: var(--ink-muted); }                   /* 固定的參考值 */
-
-/* ── 頂欄（今日頁放日期元件 .datectl，見下方；設定頁的標題 v2.132 起在 .sky-band 裡） ── */
-.topbar { position: relative; padding: var(--s-4) var(--s-5) 0; }
-
 /* ── 主區 ── */
-/* position:relative 是 .undo-bar 的定位基準（它絕對定位浮在時間軸底部） */
+/* position:relative 是 .undo-bar 的定位基準（它絕對定位浮在捲動區底部） */
 .main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 
-/* ── 今日頁的天空（v2.122）：日期元件與「還能吃」坐在插圖上 ──
-   插圖（.scene）絕對定位鋪滿這一塊，所以天空跟著內容長高（月曆展開時）而山坡永遠貼底。
-   底部內距＝山坡帶的高度：寬 393 時是 20px（v2.166 前是 48，v2.126 前是 60），跟著寬度等比例（插圖是等比縮放的；padding 的 % 是對寬度算）。
-   container-type 讓插圖裡的東西拿得到這一塊的寬度（cqw）：絕對定位的 bottom 寫 % 是對高度算，雲要跟山坡帶走就只能用 cqw。
-   天空上的次要字換成 --ink-sky：--ink-muted 對 --sky 只有 4.30:1，--ink-sky 是 5.60:1；
-   停用的日期格用 --rule-field（3.09:1），--ink-faint 在天空上只剩 2.58:1。 */
-.sky { position: relative; isolation: isolate; background: var(--sky); container-type: inline-size;
-  --band: 20; padding-bottom: calc(var(--band) / 393 * 100%);
-  --ink-muted: var(--ink-sky); --ink-faint: var(--rule-field); }
-/* v2.166：踏腳石拿掉後，山坡帶只留到紙色地面的稜線（插圖座標 20 高，393 寬時 20px），天空比原本矮 28px（原本 48）。
-   --band 要跟 TodayScene 山坡圖露出的高度一致。太陽、月亮從底往上算位置：一起扣掉少掉的那 28，離天空頂端的距離不變（不會爬到週列上） */
-.sky > .topbar, .sky > .gauge { position: relative; z-index: 1; }
-/* 往下拉過頭（iOS 的橡皮筋）時，捲動區頂端被拉開的那一段原本露出底下的紙色，夾在天空色的狀態列與天空之間（v2.136 真機回報）。
-   天空往上接一段一整屏高的天空色：在內容上緣之外，不增加可捲範圍，拉開時跟著內容一起下來、把縫補上。設定頁的橫幅同理。 */
+/* ═══ 今日頁＝杯貼的世界（v2.197，DESIGN「今日頁」；樣張 today-sticker.html）═══
+   底、字、線、主色換成杯貼那一組（同記一筆）；底下各元件照常寫 --ink／--accent，拿到的就是這裡的值。
+   底部列在這一塊外面（App 渲染、兩個分頁共用），它直接寫 --mark／--brand。 */
+.main[data-screen="today"] { background: var(--ground); color: var(--mark);
+  --paper: var(--ground); --ink: var(--mark); --ink-muted: var(--mark-muted); --ink-faint: var(--mark-faint);
+  --rule: var(--hair); --rule-subtle: var(--hair); --track: var(--meter); --raised: var(--hair);
+  --accent: var(--brand); --accent-dark: var(--brand-dark); --accent-soft: var(--brand-soft); --on-accent: var(--on-brand);
+  --accent-ring: color-mix(in srgb, var(--brand) 20%, transparent); }
+
+/* ── 天空（v2.122 起；v2.197 換成樣張的畫法）：日期、大數字、週列都坐在上面，餐點卡接在下面 ──
+   高 256px（日期 48＋大數字 80＋間距 8＋週列 120）。插圖（TodayScene）鋪滿整塊，最下面那層是頁面的底色：「一～日」站在地上。
+   底色分白天、傍晚、晚上，由 data-tone 換（lib/todayScene.skyTone）。
+   z-index 1：月曆絕對定位在這一塊底下、往下蓋住餐點卡。 */
+.sky { position: relative; z-index: 1; background: linear-gradient(var(--sky-top), var(--sky-low) 78%);
+  --sky-top: var(--sky-day-top); --sky-low: var(--sky-day-low); --sky-h1: var(--sky-day-h1); --sky-h2: var(--sky-day-h2);
+  --sky-sun: var(--sun); --sky-moon: var(--moonlight); }
+.sky[data-tone="eve"] { --sky-top: var(--sky-eve-top); --sky-low: var(--sky-eve-low); --sky-h1: var(--sky-eve-h1); --sky-h2: var(--sky-eve-h2); --sky-sun: var(--sun-eve); }
+.sky[data-tone="night"] { --sky-top: var(--sky-night-top); --sky-low: var(--sky-night-low); --sky-h1: var(--sky-night-h1); --sky-h2: var(--sky-night-h2); --over: var(--over-deep); }
+.sky > .datectl { position: relative; z-index: 1; }
+.scene { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+/* 往下拉過頭（iOS 的橡皮筋）時，捲動區頂端被拉開的那一段原本露出底色，夾在天空色的狀態列與天空之間（v2.136 真機回報）。
+   天空往上接一段一整屏高的頂端色：在內容上緣之外，不增加可捲範圍，拉開時跟著內容一起下來、把縫補上。設定頁的橫幅同理。 */
 .sky::before, .sky-band::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 100vh;
   background: var(--sky); pointer-events: none; }
-/* 天空頂端少留一點：週列已經佔掉 60 多 px，省下來的高度留給時間軸（晚上那一餐的建議要在第一屏看得到） */
-.sky > .topbar { padding-top: var(--s-2); }
-.scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.sky::before { background: var(--sky-top); }
 /* 狀態列色條（v2.124）。Safari 26 不讀 theme-color：它在頁面頂端中線往內 4px 找寬度 ≥90% 的 fixed 元素，
    拿它的 background-color 染狀態列；找不到就露出 body 的紙色——今日頁天空上面那條紙色帶就是這樣來的。
    深度要超過 10px 才取 background-color（joe-bell/skills apple-web-app 的 theme-color-and-status-bar，引 WebKit
    LocalFrameView::fixedContainerEdges；iOS 26 真機沒人驗過，iOS 27 驗過換色會跟著變）。
-   z-index 4：蓋過內容與浮起的底部列，但在 scrim（10）之下，開 sheet 時一起被調暗。 */
+   z-index 4：蓋過內容與底部列，但在 scrim（10）之下，開 sheet 時一起被調暗。
+   色條還頂著天空時 useSkyEdge 在 <html> 掛 data-edge="sky"；今日頁的天空有三種，跟著當下那種的頂端色。 */
 .edge-top { position: fixed; top: 0; left: 0; right: 0; height: max(12px, env(safe-area-inset-top, 0px)); z-index: 4;
   background: var(--paper); pointer-events: none; }
+html:has(.main[data-screen="today"]) .edge-top { background: var(--ground); }
 html[data-edge="sky"] .edge-top { background: var(--sky); }
-.scene svg { display: block; overflow: visible; }
-/* 同 .ci：全站 `.screen svg` 的線條圖示預設（stroke currentColor 1.6px）要在插圖裡關掉，否則每塊山坡都被描一圈黑邊 */
-.screen .scene svg { fill: none; stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
-/* 平塗小插圖（v2.132：設定頁的橫幅、空狀態）：同上，把全站線條圖示的預設關掉 */
+html[data-edge="sky"]:has(.sky[data-tone="day"]) .edge-top { background: var(--sky-day-top); }
+html[data-edge="sky"]:has(.sky[data-tone="eve"]) .edge-top { background: var(--sky-eve-top); }
+html[data-edge="sky"]:has(.sky[data-tone="night"]) .edge-top { background: var(--sky-night-top); }
+/* 平塗小插圖（今日頁的天空、設定頁的橫幅、空狀態）：全站 `.screen svg` 的線條圖示預設（stroke currentColor 1.6px）要關掉，
+   否則每塊山坡都被描一圈黑邊（同 .ci） */
 .screen svg.art { display: block; fill: none; stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
 
 /* ── 設定頁的矮橫幅（v2.132，SkyBand）──
-   插圖只鋪上面 --band-h；裡面的東西照常排版。天空上的字與今日頁同一套：主字 --ink（10.16:1），
-   次要字換 --ink-sky（5.60:1）——只換標題列那一塊。 */
+   插圖只鋪上面 --band-h；裡面的東西照常排版。天空上的字用 --ink（10.16:1）。 */
 .sky-band { --band-h: 96px; position: relative; isolation: isolate; flex-shrink: 0; min-height: var(--band-h); }
 .sky-band > .band-art { position: absolute; top: 0; left: 0; width: 100%; height: var(--band-h); z-index: 0; }
 .sky-band > :not(.band-art) { position: relative; z-index: 1; }
@@ -207,324 +217,247 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 .settings > .sky-band { margin: 0 calc(var(--s-5) * -1); } /* 下方距離由第一個 h2 的 margin-top（--s-5）給；左右負值要跟 .settings 的左右內距同步 */
 .sky-band .today { margin: 0; padding: var(--s-2) var(--s-5) 0; font-size: var(--t-lg); font-weight: 700;
   letter-spacing: var(--track-lg); line-height: 44px; }
-.sky-band > .topbar { padding-top: var(--s-2); }
-/* bottom -1px：天空高度常帶小數，山坡圖的底緣會差不到 1px、露出一絲天空色的橫線（440 寬實測）；多畫 1px 被 .scene 切掉 */
-.scene-hills { position: absolute; left: 0; right: 0; bottom: -1px; width: 100%; height: auto; }
-/* 雲坐在山坡帶上方（數字見下一條）：山坡帶高＝寬度的 20/393，所以用 cqw（.sky 的寬），不是 %（那是對天空的高度算，月曆一展開雲就飄走） */
-/* v2.126 天空矮了：雲縮到 26% 寬、離山坡帶 52px，頂端才不會碰到週列 */
-.scene-clouds { position: absolute; right: 3%; bottom: calc(var(--band) / 393 * 100cqw + 52px); width: 26%; height: auto; }
-/* 太陽沿著右半邊的弧線走（位置由 lib/todayScene.ts 算，TodayScene 換成 --sun-x／--sun-b）。
-   left／bottom 不做過場：一分鐘只挪 0.05%，動畫沒有意義；只有進場時升起一次。 */
-.scene-sun { position: absolute; left: var(--sun-x); bottom: calc(var(--sun-b) - 28 / 393 * 100cqw); width: 76px; height: 76px;
-  margin: 0 0 -38px -38px; animation: scene-rise 900ms cubic-bezier(.2, .8, .2, 1) both; }
-/* 右半邊的山在 v2.126 隆起：月亮要高過山頭，又不能碰到週列 */
-.scene-moon { position: absolute; left: 82%; bottom: calc(116px - 28 / 393 * 100cqw); width: 60px; height: 60px; margin: 0 0 -30px -30px;
-  animation: scene-rise 900ms cubic-bezier(.2, .8, .2, 1) both; }
+/* 換日期、進今日頁時太陽（月亮）升起一次；位置由 lib/todayScene.ts 算，一分鐘只挪 0.05%，不做過場 */
+.scene-sun, .scene-moon { animation: scene-rise 900ms cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes scene-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .scene-sun, .scene-moon { animation: none; }
 }
 
-/* ── 熱量量尺 ── */
-.gauge { padding: var(--s-1) var(--s-5) var(--s-3); }
-/* 今日頁（v2.126）：「還能吃」不再獨佔一行，接在大數字前面同一條基線——讀起來就是「還能吃 1108 卡」；
-   上下距收到 0／--s-2。天空原本佔 393×745 第一屏的 39%，這兩處加上山坡帶 60→48 省下約 40px */
-.sky .gauge { padding: 0 var(--s-5) var(--s-2); }
-.sky .gauge-top > div { display: flex; align-items: baseline; gap: var(--s-2); }
-.gauge-lead { font-size: var(--t-md); font-weight: 700; color: var(--ink); letter-spacing: var(--track-md); line-height: 1.2; }
-/* .gauge-num／.gauge-unit 每日目標頁的大數字也用（DailyGoal），這兩條是全站的基準 */
+/* ── 大數字 ── */
+/* .gauge-num／.gauge-unit 是每日目標頁的大數字（DailyGoal）與今日頁共用的基準；今日頁只在 .sky 裡放大 */
 .gauge-num { font-family: var(--font-num); font-size: var(--t-hero); font-weight: 600;
   letter-spacing: var(--track-hero); line-height: .95; font-variant-numeric: tabular-nums; }
 .gauge-unit { font-size: var(--t-sm); color: var(--ink-muted); margin-left: var(--s-1); }
-/* 今日頁天空上的主數字（v2.122）：Nunito 900、56px。全頁最圓、最大的東西——跟插圖的圓山坡、圓太陽同一個手感。
-   只套在 .sky 裡，其他頁仍是上面那組 --t-hero */
-.sky .gauge-num { font-size: var(--t-display); font-weight: 900; letter-spacing: var(--track-display); line-height: .9; }
-.sky .gauge-unit { font-size: var(--t-lg); font-weight: 700; color: var(--ink); letter-spacing: var(--track-lg); }
-.gauge-meta { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-2); }
-.gauge-side { font-size: var(--t-sm); line-height: 1.4; letter-spacing: var(--track-xs); }
-.gauge-side .cur { font-weight: 800; }
-.bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
-.bar .fill { height: 100%; border-radius: 4px; background: var(--accent); }
-/* 天空上的量尺：軌道換半透明白（--track 對天空只差 1.02:1，畫在天上會整條不見）。
-   這層白疊在天空上實算：主藍填色 6.09:1、破表填色 4.93:1，都過圖形的 3:1。 */
-.gauge .bar { width: 116px; flex-shrink: 0; height: 6px; border-radius: 3px; background: var(--sky-track); }
-.gauge .bar .fill { border-radius: 3px; }
+/* 今日頁：「還能吃 1108」同一條基線；吃了多少、目標多少只念給讀屏。整塊 80px */
+.sky .gauge { display: flex; align-items: baseline; gap: var(--s-2); padding: var(--s-2) var(--s-5) var(--s-1); }
+.gauge-lead { font-size: var(--t-md); font-weight: 700; }
+.sky .gauge-num { font-size: var(--t-display); font-weight: 900; letter-spacing: var(--track-display); line-height: 1; }
+/* 超出：字本身換成「超出」，數字再轉紅 */
+.gauge.is-over .gauge-num { color: var(--over); }
 
-/* ── 三大營養素 ── */
-.macros { display: flex; gap: var(--s-4); padding: var(--s-3) var(--s-5) var(--s-2); border-bottom: 1px solid var(--rule); }
-.macro { flex: 1; min-width: 0; }
-.macro .lbl { font-size: var(--t-xs); color: var(--ink-muted); margin-bottom: var(--s-1);
-  white-space: nowrap; letter-spacing: var(--track-xs); }
-/* 容器固定 8px、條靠底（v2.196 起三條都沒有破表加高，容器高度留著，版面不跳） */
-.macro .track-box { height: 8px; display: flex; align-items: flex-end; }
-.macro .track { width: 100%; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
-/* 脂肪、碳水用墨色填；蛋白質（唯一「要追」的那條）用主藍。墨對軌道 10.31:1、主藍 4.88:1 */
-.macro .fill { height: 100%; border-radius: 2px; background: var(--ink); }
+/* ── 三大營養素（餐點卡的第一列）── 蛋白質是唯一要追的：欄寬、字重、茶綠色的條 */
+.macros { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: var(--s-4); padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--hair); font-size: var(--t-sm); }
+.macro { min-width: 0; }
+.macro p { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 5px; line-height: 1.5; white-space: nowrap; }
+.macro .lbl { color: var(--mark-soft); }
+.macro .val { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 800; }
+.macro .val small { font-size: inherit; font-weight: 400; color: var(--ink-muted); }
+.macro .track { height: 6px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.macro .fill { height: 100%; background: var(--ink-faint); }
+.macro.is-protein .lbl { color: var(--ink); font-weight: 700; }
 .macro.is-protein .fill { background: var(--accent); }
-.macro .val { font-size: var(--t-xs); margin-top: var(--s-1); letter-spacing: var(--track-xs); }
-/* 當前值放大一級到 14px／800（Nunito）：393 寬最壞字寬「100.1/263 差 163」實量仍在欄寬內（e2e 鎖住），再大就擠不下 */
-.macro .val .cur { font-size: var(--t-base); font-weight: 800; }
-.macro .val .gap { margin-left: var(--s-1); color: var(--ink-muted); font-weight: 400; }
-/* 蛋白質是下限（v2.196）：標籤寫「蛋白質 至少 126 g」，數值只寫吃了多少與還差多少 */
-.macro .lbl .min { margin-left: var(--s-1); }
 
-/* ── 這週卡（v2.165，spec「熱量看這一週」，樣張 weekly-v2.html B） ──
-   class 一律 wkb- 開頭：wk- 已經是體重趨勢頁「吃、練、體重並排」（v2.148）在用的，撞名會互相蓋（review S1）。
-   七根柱子對一條目標虛線（離底 40px）。超出那段換 --tree（單日多吃不用紅）＋上面「+N」；今天半透明；
-   預先記錄與沒記完都是淡底（--accent-soft）＋主藍虛線邊；沒記完那欄是按鈕（跳到那天），星期字加虛線底線；
-   打平框虛線、數字寫在框裡。紅色（--over）只給卡頭的「這週超過 N」。精簡版（review S4）：圖高 72px、不另起一行字。 */
-.wkb { margin: var(--s-3) var(--s-5) 0; background: var(--card); border-radius: var(--r-btn); box-shadow: var(--shadow-1);
-  padding: var(--s-2) var(--s-3); }
-.wkb-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 var(--s-1); }
-.wkb-title { font-size: var(--t-sm); font-weight: 800; }
-.wkb-total { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-sm); font-weight: 800; }
-.wkb-total[data-kind="under"], .wkb-total[data-kind="even"] { color: var(--ink-muted); }
-.wkb.is-red .wkb-total { color: var(--over); }
-.wkb-chart { position: relative; height: 72px; margin-top: var(--s-1); }
-.wkb-line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--ink-muted); pointer-events: none; }
-.wkb-cols { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--s-1); height: 100%; align-items: end; }
-.wkb-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 2px; min-width: 0;
-  padding: 0; border: none; background: none; font-family: inherit; color: inherit; -webkit-appearance: none; appearance: none; }
-.wkb-col.is-btn { cursor: pointer; border-radius: var(--s-1); }
-.wkb-col.is-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wkb-col.is-btn:active { opacity: .6; }
-.wkb-bar { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 34px; box-sizing: border-box;
-  border-radius: 5px 5px 2px 2px; background: var(--accent); overflow: hidden; }
-.wkb-above { display: block; width: 100%; background: var(--tree); flex-shrink: 0; }
-.wkb-bar.is-today { opacity: .5; }
-.wkb-bar.is-pre, .wkb-bar.is-unlogged { background: var(--accent-soft); border: 1.5px dashed var(--accent); }
-.wkb-bar.is-plan { background: none; border: 1.5px dashed var(--rule-field); align-items: center; }
-.wkb-bar.is-plan em { font-style: normal; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs);
-  font-weight: 700; color: var(--ink-muted); margin-top: 2px; letter-spacing: -.02em; line-height: 1.2; }
-.wkb-tag { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); font-weight: 800; line-height: 1.2; }
-.wkb-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--s-1); margin-top: 2px; text-align: center;
-  font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); line-height: 1.5; }
-.wkb-day.is-today { color: var(--ink); font-weight: 800; }
-/* 沒記完：星期字加虛線底線（柱子本身也是虛線邊）；不另起一行「沒記完」 */
-.wkb-day.is-unlogged { text-decoration: underline dashed var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
-/* 這週有沒交代的正餐（v2.166，樣張 today-goal-small.html 三 乙）：卡片最下面一行，整行是鈕、點了跳到最早那天 */
-.wkb-miss { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; min-height: 44px;
-  margin-top: var(--s-2); padding: 0 var(--s-1); border: none; border-top: 1px solid var(--rule-subtle); background: none;
-  font-family: inherit; font-size: var(--t-sm); color: var(--ink); text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.wkb-miss-go { display: inline-flex; align-items: center; flex: none; color: var(--accent); font-weight: 700; }
-.wkb-miss-go svg { width: 14px; height: 14px; }
-.wkb-miss:active { opacity: .6; }
-.wkb-miss:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tab); }
-.wkb-err { margin: var(--s-1) var(--s-1) 0; font-size: var(--t-sm); color: var(--ink-muted); display: flex; align-items: center; gap: var(--s-2); }
-.wkb-retry { min-height: 44px; padding: 0 var(--s-2); border: none; background: none; color: var(--accent); font-family: inherit;
-  font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
+/* ── 週列（v2.197）── 七根柱子對一條目標虛線，站在一週額度條上；柱區高 72、額度條 12、星期 28，合計 120px。
+   class 一律 wr- 開頭：wk- 是體重趨勢頁「吃、練、體重並排」（v2.148）的，撞名會互相蓋。
+   每一欄就是一顆鈕（52×120）。狀態不只靠顏色：選中＝整根加粗＋黑底星期、今天＝墨框、沒記完＝虛線框、還沒到＝小點。
+   touch-action: pan-y：橫向手勢留給換週，直向捲動照常（否則瀏覽器會把橫滑吃成 pointercancel）。 */
+.wr { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); margin-top: var(--s-2); padding: 0 var(--s-3); touch-action: pan-y; }
+/* 只有整週真的超過才出：壓在大數字底下那點空白裡，不佔版面（四餐照樣一屏） */
+.wr-red { position: absolute; left: var(--s-5); bottom: 100%; margin: 0; font-size: var(--t-sm); font-weight: 700; line-height: 1.4; color: var(--over); }
+.wr-goal { position: absolute; left: 0; right: 0; height: 1px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--mark) 55%, transparent) 0 3px, transparent 3px 7px); }
+/* 額度條：跟「一～日」同寬對齊，一格＝一天的目標。三段怎麼分在 lib/weekBudget.groundBar；短直線＝今天那格的右緣 */
+.wr-ground { position: absolute; left: var(--s-3); right: var(--s-3); top: 72px; height: 12px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--mark) 30%, transparent) 0 1px, transparent 1px calc(100% / 7)), color-mix(in srgb, var(--card) 85%, transparent);
+  box-shadow: 0 0 0 1px var(--mark); }
+.wr-ground i { position: absolute; top: 0; height: 100%; background: var(--brand); }
+.wr-ground .is-ate { left: 0; }
+.wr-ground .is-room { background: var(--bar-room); }
+.wr-ground .is-over { background: var(--mark); }
+.wr-ground b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--mark); }
+.wr-day { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0; border: none; background: none; color: var(--ink);
+  font-family: inherit; font-size: var(--t-base); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.wr-day:active { opacity: .6; }
+/* 停用的鈕在部分瀏覽器不發 pointer 事件；none 讓滑動落到底下的週列，從哪一欄起手都能換週 */
+.wr-day:disabled { cursor: default; pointer-events: none; }
+.wr-day:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
+.wr-col { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 22px; height: 72px; }
+.wr-col em { position: relative; font-style: normal; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); font-weight: 800; line-height: 1.4; }
+.wr-fill { position: relative; flex: none; width: 14px; border-radius: 7px 7px 0 0; background: var(--bar); }
+/* 今天：還能吃的空間＝白底墨框，高到目標線（40px）；吃掉的從底下長上來 */
+.wr-box { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; border-radius: 3px 3px 0 0; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--mark); }
+.wr-day.is-today .wr-fill, .wr-day[aria-pressed="true"] .wr-fill { width: 22px; border-radius: 3px 3px 0 0; }
+.wr-day.is-today .wr-fill { box-shadow: inset 0 0 0 1.5px var(--mark); }
+/* 沒記完：虛線框 */
+.wr-day.is-miss .wr-box { background: color-mix(in srgb, var(--card) 60%, transparent); box-shadow: none; border: 1.5px dashed var(--mark); border-bottom: 0; }
+.wr-day.is-miss .wr-fill { width: 22px; border-radius: 0; }
+.wr-day[aria-pressed="true"] .wr-fill { background: var(--mark); }
+/* 預先記了的明天：淡綠柱，描一圈邊（淡綠站在綠色的山坡上分不開）；選中時照樣是黑柱 */
+.wr-day.is-pre:not([aria-pressed="true"]) .wr-fill { background: var(--brand-soft); box-shadow: inset 0 0 0 1.5px var(--bar); }
+/* 還沒到：沒有柱子，只有一個小點 */
+.wr-day.is-ahead .wr-fill { width: 6px; height: 6px; margin-bottom: 6px; border-radius: 50%; background: var(--mark-dot); }
+.wr-dow { display: grid; place-items: center; width: 32px; height: 28px; margin-top: 20px; border-radius: var(--r-ctl); }
+.wr-day:is(.is-ahead, .is-pre, :disabled) .wr-dow { color: var(--mark-ahead); }
+.wr-day.is-today .wr-dow { box-shadow: inset 0 0 0 1px var(--mark); }
+.wr-day[aria-pressed="true"] .wr-dow { background: var(--mark); color: var(--on-mark); font-weight: 800; }
+/* 讀不到：話與重試放在柱區裡，高度不變；星期照樣能點 */
+.wr-err { position: absolute; left: 0; right: 0; top: 14px; display: flex; align-items: center; justify-content: center; gap: var(--s-2); margin: 0; font-size: var(--t-sm); font-weight: 700; }
+.wr-err button { min-height: var(--h-ctl); padding: 0 var(--s-3); border: none; border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--ink);
+  font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; }
+.wr-err button:active { opacity: .6; }
+.wr-err button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* 待記錄的三餐問「沒吃」（v2.165；v2.166 併進那一餐的標題列，樣張 today-goal-small.html 三 甲）。
-   .todo-row（點了＝補記）佔滿左邊，右邊「沒吃」膠囊（.row-pill）或「復原」文字鈕是它的兄弟。名字下一行小字講為什麼問 */
-.todo-wrap { display: flex; align-items: center; gap: var(--s-2); }
-.todo-wrap .todo-row { flex: 1; min-width: 0; }
-.todo-ask .lb small { display: block; font-size: var(--t-xs); font-weight: 400; letter-spacing: var(--track-xs);
-  line-height: 1.4; color: var(--ink-muted); }
-.todo-ask.is-skipped .lb { color: var(--ink-muted); }
-.todo-ask .row-pill { flex: none; }
-.todo-undo { flex: none; min-height: 44px; padding: 0 var(--s-2); border: none; background: none; font-family: inherit; font-size: var(--t-sm);
-  font-weight: 700; color: var(--accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
-.todo-undo:active { opacity: .6; }
-.todo-undo:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--s-1); }
-.todo-ask [aria-disabled="true"] { opacity: .6; cursor: default; }
-.todo-ask + .sheet-error { margin-top: 0; }
-
-/* ── 破表狀態（DESIGN.md v1.1 · C + F） ── */
-.is-over .gauge-lead, .is-over .gauge-num { color: var(--over); }
-.is-over .bar .fill {
-  background:
-    repeating-linear-gradient(-45deg, var(--over-stripe) 0 2px, transparent 2px 6px),
-    var(--over-fill); }
-/* 破表的是「已吃」那個值，目標值本身沒有超標——只染前半。營養素條沒有破表狀態（v2.196：判定只看熱量和蛋白質） */
-.is-over .gauge-side .cur { color: var(--over); }
-
-/* ── 時間軸 ── */
-/* v2.122：.timeline 是今日頁整頁唯一的捲動區——天空（日期、還能吃、插圖）與三大營養素都在裡面，跟著餐別一起捲走。
-   插圖把頂端撐高了，固定不動的話時間軸剩不到 300px。頂端的淡出遮罩跟著拿掉：沒有固定的頂欄可以讓內容「滑進去」了。
-   捲軸不佔版面。底部刻意不做漸層——捲到底時最後一項會被淡掉 */
-.timeline { flex: 1; overflow-y: auto; padding: 0 0 var(--s-2); scrollbar-width: none; }
-.meals { padding: var(--s-3) var(--s-5) 0; }
+/* ── 捲動區 ── */
+/* v2.122：.timeline 是今日頁整頁唯一的捲動區——天空與餐點卡都在裡面，一起捲。捲軸不佔版面。 */
+.timeline { flex: 1; overflow-y: auto; padding: 0; scrollbar-width: none; }
 .timeline::-webkit-scrollbar { display: none; }
-/* 時間軸（v2.141，樣張 `_design-sample/today-meals.html` B）：左邊 2px 細線串四餐，每餐一個 18px 節點對齊標題列中線。
-   記了＝主藍實心＋白勾，沒記＝空心（--ink-faint 框、紙色底）。線畫在每一餐自己身上、往下延伸到下一個節點的頂端；最後一餐不畫。
-   四餐一律同一種間距（--s-4），不再分「記了」「沒記」兩種——兩種間距正是之前看起來亂的原因之一。 */
-.node { position: relative; padding-left: 30px; }
-.node::before { content: ""; position: absolute; left: 8px; top: 31px; bottom: -13px; width: 2px; border-radius: 1px; background: var(--rule); }
-.node:last-child::before { display: none; }
-.node-dot { position: absolute; left: 0; top: 13px; z-index: 1; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%;
-  border: 2px solid var(--ink-faint); background: var(--paper); display: grid; place-items: center; }
-.node.is-done .node-dot { border-color: var(--accent); background: var(--accent); }
-/* 過了時間還空著（v2.166）：節點換虛線圈；按了沒吃＝淡灰底一橫（--fill 底、--ink-muted 線） */
-.node.is-asking .node-dot { border-style: dashed; border-color: var(--ink-muted); }
-/* --fill 對 --paper 只有 1.11:1：外框用 --rule-field（3.83:1），圓盤才有邊 */
-.node.is-skipped .node-dot { border-color: var(--rule-field); background: var(--fill); }
-.node.is-skipped .node-dot svg { stroke: var(--ink-muted); }
-.node-dot svg { width: 14px; height: 14px; fill: none; stroke: var(--on-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* 加進來：剛從沒記變成記了，節點彈一下（只動 transform；減少動態關掉） */
-@keyframes node-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
-.node-dot.just-done { animation: node-pop 420ms cubic-bezier(.3, 1.4, .5, 1) both; }
-.node-body { min-width: 0; padding-bottom: var(--s-4); }
-.node:last-child .node-body { padding-bottom: 0; }
-.timeline .muted { color: var(--ink-muted); margin: 0; }
 
-/* 餐別標題列同時是「追加這一餐」的入口，所以是原生 button */
-/* min-height 44：它是「追加這一餐」的入口，且緊貼下方同樣 44px 的品項列，
-   原本只有約 27px，單手大拇指很容易按成隔壁那條 */
-/* v2.141：標題列底下的分隔線拿掉——節點與細線已經把四餐分開，記了的餐多一條線、沒記的沒有，是另一個「兩種長相」 */
-.node-head { display: flex; align-items: center; gap: var(--s-2);
-  width: 100%; min-height: 44px; padding: 0; border: none;
-  background: none; font-family: inherit; color: inherit; text-align: left; cursor: pointer;
-  -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease); }
-@media (hover: hover) { .node-head:hover { opacity: .68; } }
-.node-head:active { opacity: .5; }
-.node-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px;
-  border-radius: var(--s-1); }
-/* v2.38：700 → 600。SF 的 UI 字重階梯在這個層級多半停在 semibold，700 偏重。
-   與品項名（400）仍差兩級，層級沒有塌掉。 */
-.node-name { font-weight: 600; font-size: var(--t-md); line-height: 1.2;
-  letter-spacing: var(--track-md); }
-.node-kcal { margin-left: auto; font-family: var(--font-num); font-size: var(--t-base); font-weight: 700;
-  line-height: 1.2; font-variant-numeric: tabular-nums; }
-/* 品項列往兩側各懸出 --s-3：列本身有底色與圓角（滑開、展開時看得到），內距收回來之後文字仍對齊餐別標題 */
-.items { margin: var(--s-1) calc(var(--s-3) * -1) 0; padding: 0; list-style: none; }
+/* ── 餐點卡（v2.197，取代時間軸）── 一張白卡：三大營養素一列、四餐各一列（--rh，見 :root），展開的品項接在那一列底下 */
+.meals { margin: var(--s-3) var(--s-3) 0; border-radius: var(--r-ctl); background: var(--card); box-shadow: var(--shadow-sticker); overflow: clip;
+  isolation: isolate; /* 圖示疊圖用的 z-index 關在卡片裡，不會穿到月曆上面 */ }
+.meal { --row: var(--card); background: var(--row); }
+.meal + .meal, .meal-skel + .meal-skel { border-top: 1px solid var(--hair); }
+/* 有建議、等著你記的那一餐：整列淡綠 */
+.meal.is-next { --row: var(--brand-soft); }
+.meal-line { display: flex; align-items: center; gap: var(--s-3); height: var(--rh); padding: 0 var(--s-4); }
+/* 左邊那一大塊：記了＝展開收起，沒記＝開這一餐的記一筆 */
+.meal-main { display: flex; align-items: center; gap: var(--s-3); flex: 1; min-width: 0; align-self: stretch; padding: 0; border: none; background: none;
+  color: var(--ink); font-family: inherit; font-size: var(--t-base); line-height: 1.5; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.meal-main:active { opacity: .6; }
+.meal-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-ctl); }
+.meal-ic { position: relative; flex: none; width: 48px; height: 44px; }
+/* 沒記＝虛線圓裡一個「＋」；按了沒吃＝實線淡灰圓裡一橫 */
+.meal-slot { display: grid; place-items: center; width: 44px; height: 44px; border: 1px dashed var(--ink-faint); border-radius: 50%; color: var(--ink-muted); }
+.meal-slot svg { width: 18px; height: 18px; stroke-width: 2; }
+.meal.is-skipped .meal-slot { border-style: solid; background: var(--ground); }
+.meal-tx { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.meal-nm { font-size: var(--t-md); font-weight: 800; line-height: 1.35; white-space: nowrap; }
+.meal-nm small { margin-left: 6px; font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); }
+/* 副標一行：只有品名會被截斷，「×2」「+1」「・250」「超 80」一定看得到 */
+.meal-sub { display: flex; align-items: baseline; gap: var(--s-1); min-width: 0; line-height: 1.4; white-space: nowrap; color: var(--mark-soft); }
+.meal-top { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meal-n, .meal-over { flex: none; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 400; }
+.meal-n { color: var(--ink-muted); }
+/* 「・550」緊貼前面的字：「・」自己就帶空白，再加欄距會多一截 */
+.meal-n.is-joined { margin-left: calc(var(--s-1) * -1); }
+/* 「超 N」只是提醒、不轉紅（超標只在大數字講一次）：跟同一行的字同色，靠最粗的字重看出來 */
+.meal-over { font-weight: 800; }
+/* 寫入失敗：取代副標、紅字一行截斷，列高不變；讀屏另外念全文 */
+.meal-sub.is-err { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--over); font-weight: 700; }
+.meal-kc { flex: none; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-lg); font-weight: 800; }
+.meal.is-next .meal-sub:not(.is-err) { color: var(--ink); font-weight: 700; }
+.meal.is-next .meal-kc { font-weight: 700; }
+.meal:is(.is-todo, .is-skipped):not(.is-next) .meal-nm { color: var(--ink-muted); font-weight: 700; }
+.meal:is(.is-todo, .is-skipped):not(.is-next) .meal-sub:not(.is-err) { color: var(--ink-muted); }
+/* 「加入」是白底墨框的選項長相；「沒吃」安靜、沒有框 */
+.meal-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-ctl); min-height: var(--h-ctl); padding: 0 var(--s-3);
+  border: none; border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--ink);
+  font-family: inherit; font-size: var(--t-sm); font-weight: 700; white-space: nowrap; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.meal-btn.is-quiet { padding: 0 var(--s-2); background: none; box-shadow: none; color: var(--accent); }
+.meal-btn + .meal-btn { margin-left: calc(var(--s-1) * -1); }
+.meal-btn.is-quiet:last-child { margin-right: calc(var(--s-2) * -1); }
+.meal-btn:active { opacity: .6; }
+.meal-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.meal-btn[aria-disabled="true"] { opacity: .6; cursor: default; }
+/* 加進來：剛從沒記變成記了，圖示彈一下、品名落下（只動 transform／opacity；減少動態關掉）。結束由 .meal 的 onAnimationEnd 認 meal-pop */
+@keyframes meal-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes meal-drop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.meal.just-done .meal-ic { animation: meal-pop 420ms cubic-bezier(.3, 1.4, .5, 1) both; }
+.meal.just-done .meal-sub { animation: meal-drop var(--dur-mid) var(--ease) both; }
+/* 載入中：四列骨架，高度同餐列（分隔線算在外面，不然每列少 1px、資料到了往下跳） */
+.meal-skel { box-sizing: content-box; display: flex; align-items: center; gap: var(--s-4); height: var(--rh); padding: 0 var(--s-4); }
+
+/* 展開的那一塊：淡灰底的小托盤，裡面是品項列與「再記一樣」。高度由 motion 長出來 */
+.meal-fold { overflow: hidden; }
+.meal-tray { margin: 0 var(--s-4) var(--s-4); padding: var(--s-1) 0; border-radius: var(--r-ctl); background: var(--ground); }
+.meal-more { display: flex; align-items: center; gap: 6px; width: 100%; min-height: var(--h-ctl); padding: 0 var(--s-3); border: none; background: none; color: var(--ink);
+  font-family: inherit; font-size: var(--t-sm); font-weight: 700; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.meal-more svg { width: 16px; height: 16px; stroke-width: 2; }
+.meal-more:active { opacity: .6; }
+.meal-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
+.items { margin: 0; padding: 0; list-style: none; }
 
 /* ── 品項列：左滑露出刪除鈕（v2.1：motion drag 手刻，取代 react-swipeable-list） ──
    結構是兩層：.item-delete 固定壓在列的右緣底下，.item-slide 是唯一會動的那層
    （motion 只寫 transform，不碰 layout 屬性）。滑開＝內容讓開、露出底下的鈕，
    不是把鈕蓋上來——視覺結果一樣，但省掉鈕自己的位移動畫。
-   開合狀態只有一個來源：Today.tsx 的 openId，觸控與鍵盤兩條路徑共用。 */
-/* overflow:clip：滑開時 .item-slide 的內容會超出列寬，沒有裁切的話 .timeline
+   開合狀態只有一個來源：Today.tsx 的 active，觸控與鍵盤兩條路徑共用。 */
+/* overflow:clip：滑開時 .item-slide 的內容會超出列寬，沒有裁切的話捲動區
    （overflow-y:auto 使另一軸算成 auto）會多出可橫向拖動的寬度，捲軸還被藏起來。
    e2e 有一條 scrollWidth === clientWidth 的斷言鎖住這件事。 */
-.item-row { border-radius: var(--r-tab); overflow: clip; }
-/* v2.20：品名列與刪除鈕的定位容器。紅圓靠 top/bottom + margin:auto 垂直置中，基準
+/* 打開編輯時多出來的高度（上下外距、頂邊色帶、店家那行）跟編輯區同一個時長長出來。一次到位的話列高會先跳一截，
+   motion 的 layout 還會當成「這一列換了大小」，把整張卡壓扁再拉回來（v2.197 驗收抓到） */
+.item-row { overflow: clip; border-top: 0 solid var(--accent); transition: margin-top var(--dur-mid) var(--ease), margin-bottom var(--dur-mid) var(--ease), border-top-width var(--dur-mid) var(--ease); }
+/* v2.20：品名列與刪除鈕的定位容器。刪除鈕靠 top/bottom + margin:auto 垂直置中，基準
    若留在 .item-row 上，編輯區一展開它就會掉到整組的正中間（落在分段控制器那一行）。 */
 .item-main { position: relative; }
-/* 圓角要給「有底色的那一層」。滑開前這張卡看起來是圓的，其實是外層 .item-row 的
-   overflow:clip 裁出來的；一滑開卡片右緣離開裁切區，就露出它自己的直角（真機回報）。 */
 .item-slide { position: relative; z-index: 1; }
-.item-content { width: 100%; border-radius: var(--r-tab);
-  display: flex; justify-content: space-between; align-items: center; gap: var(--s-3);
-  min-height: 44px; padding: var(--s-1) var(--s-3); border: none; background: var(--paper); text-align: left;
-  font-family: inherit; font-size: var(--t-base); color: inherit; line-height: 1.45;
-  letter-spacing: var(--track-base); cursor: pointer;
-  -webkit-appearance: none; appearance: none;
-  transition: opacity var(--dur-base) var(--ease), background-color var(--dur-mid) var(--ease); }
-/* 滑開那一列底色 --card → --raised（DESIGN.md v2.0）。狀態源就是 openId，
-   不再有第二個「raised」旗標。 */
-.item-row.is-open .item-content { background-color: var(--raised); }
+.item-content { position: relative; display: flex; align-items: baseline; gap: var(--s-2); width: 100%; min-height: 44px; padding: 11px var(--s-3);
+  border: none; background: var(--ground); color: inherit; text-align: left; font-family: inherit; font-size: var(--t-base); line-height: 1.5; cursor: pointer;
+  -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease), background-color var(--dur-mid) var(--ease); }
+/* 滑開、拖過門檻的那一列換白底，跟托盤分開。狀態源就是 active，不再有第二個「raised」旗標。 */
+.item-row:is(.is-open, .is-armed) .item-content { background: var(--card); }
 /* 全域關掉了 tap highlight，沒有這行的話點品項是全站唯一零回饋的可點元素 */
 .item-content:active { opacity: .6; }
-.item-content:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px;
-  border-radius: var(--s-1); }
-.item .vendor { color: var(--ink-muted); font-size: var(--t-xs); }
-/* 店家在品名下一行（spec「每一餐記店家」T-A）。店家不截斷（同食物清單列的規則），太長就折行 */
+.item-content:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
+/* 店家只在點開的那一樣寫（收著時只給讀屏）；不截斷，太長就折行 */
 .item .nm-col { display: flex; flex-direction: column; min-width: 0; }
-.item .nm-col > .vendor { line-height: 1.3; }
+.item .vendor { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-mid) var(--ease); color: var(--ink-muted); font-size: var(--t-xs); font-weight: 400; line-height: 1.4; }
+.item .vendor > span { min-height: 0; overflow: hidden; }
+.item-row.is-edit .vendor { grid-template-rows: 1fr; }
 /* v2.20：品名與份量拆成兩個 flex 子節點——只有品名該被 ellipsis 吃掉，份量不該。
    放同一個 span 時 ×N 是最後一個子節點，長品名一截斷第一個消失的就是它。 */
 .nm-wrap { display: flex; align-items: baseline; gap: var(--s-1); min-width: 0; }
 .item .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* v2.19：份量原本跟 --ink-muted 一樣淡，改份量前後只看得出熱量數字變了，份量本身
-   不夠醒目（使用者真機回報）——改用 --ink 加粗，跟品名同一個色階但字重更重一階，
-   讓「這筆吃了幾份」在掃視列表時能一眼跟熱量變化對上，不用心算 */
-.item .qty { font-family: var(--font-num); color: var(--ink); font-weight: 600;
-  font-variant-numeric: tabular-nums; flex-shrink: 0; }
-.item .kc { font-family: var(--font-num); font-size: var(--t-sm); color: var(--ink-muted);
-  flex-shrink: 0; font-variant-numeric: tabular-nums; }
-/* iOS 提醒事項風格：紅圓鈕、白色垃圾桶圖示。它固定壓在列的右緣底下不動，
-   靠上層 .item-slide 讓開才露出來。
-   盒子 44px（觸控區），**紅圓畫在 ::before 上、inset 2px＝40px**：畫在盒子本身時圓會
-   與 44px 的列上下緣相切，而門檻預告的 scale(1.18) 會長成 51.9px、被 .item-row 的
-   overflow:clip 切掉上下各 4px——真機回報「圓角變得很大、上下被截斷」（2026-07-30 量到）。
-   40px 打底後預告改 scale(1.1)＝44px，剛好貼齊列高不外溢，觸控區與 transform-only 都不動。 */
-.item-delete { width: 44px; height: 44px; border-radius: var(--r-pill); border: none;
-  background: none; color: var(--on-accent); display: flex; align-items: center;
-  justify-content: center; cursor: pointer; flex-shrink: 0;
-  -webkit-appearance: none; appearance: none;
-  position: absolute; top: 0; bottom: 0; right: var(--s-2); margin: auto 0; }
-.item-delete::before { content: ''; position: absolute; inset: 2px; border-radius: var(--r-pill);
-  background: var(--over-fill); transition: transform var(--dur-base) var(--ease); }
-/* position:relative 讓圖示疊在 ::before 之上（絕對定位的 pseudo 會蓋掉靜態子元素） */
-.item-delete svg { position: relative; width: 18px; height: 18px; stroke: var(--on-accent); }
+.item .qty { flex-shrink: 0; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; }
+/* 點線把品名連到靠右的熱量（同收據） */
+.item-dots { flex: 1; min-width: 12px; border-bottom: 2px dotted var(--leader); transform: translateY(-3px); }
+.item .kc { flex-shrink: 0; line-height: 1; font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+/* 刪除鈕固定壓在列的右緣底下不動，靠上層 .item-slide 讓開才露出來：44px 紅底方塊、白色垃圾桶 */
+.item-delete { position: absolute; top: 0; bottom: 0; right: 6px; margin: auto 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: none; border-radius: var(--r-ctl); background: var(--over); color: var(--on-mark); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.item-delete svg { width: 18px; height: 18px; stroke-width: 2; transition: transform var(--dur-base) var(--ease); }
 .item-delete:active { opacity: .8; }
-/* 拖過「放手就刪」的門檻時圓放大一點——純 transform 的預告，讓滑到底不是盲的 */
-.item-row.is-armed .item-delete::before { transform: scale(1.1); }
+/* 拖過「放手就刪」的門檻時垃圾桶放大一點——純 transform 的預告，讓滑到底不是盲的 */
+.item-row.is-armed .item-delete svg { transform: scale(1.25); }
 /* outline-offset 內縮：.item-row 是 overflow:clip，往外長的外框會被裁掉半圈 */
-.item-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
-
-/* 加入成功的短暫高亮：疊一層 --accent-soft 只動 opacity，不動 layout */
-/* inset 不外擴——.item-row 是 overflow:clip，往外長會被裁掉 */
-.item-content { position: relative; }
-.item-content::before { content: ''; position: absolute; inset: 0;
-  border-radius: var(--s-1); background: var(--accent-soft); opacity: 0; pointer-events: none; }
-/* v2.13：原本 .9 opacity 瞬間頂到、用 accelerate 曲線(.4,0,1,1) 撐 1.2s 才開始衰減，
-   等於整列被實色的薄荷綠淹掉、卡在那裡不動，是舊式「成功後整塊變綠」的廉價感來源
-   （真機回報，2026-08-02）。改成峰值降到 .55（是色調不是色塊）、用全站共用的 --ease
-   （非 accelerate）讓衰減本身就是漸緩，時間收到 700ms——留給 sheet 退場（--dur-mid
-   220ms）之後仍看得到的餘裕還在，但不再是「長留＋暴斃」的節奏 */
+.item-delete:focus-visible { outline: 2px solid var(--on-mark); outline-offset: -4px; }
+/* 加入成功的短暫高亮：疊一層 --accent-soft 只動 opacity，不動 layout。峰值 .55（是色調不是色塊）、700ms（v2.13：
+   原本整列被實色淹掉、卡著不動，真機回報廉價） */
+.item-content::before { content: ''; position: absolute; inset: 0; background: var(--accent-soft); opacity: 0; pointer-events: none; }
 .item-content.just-added::before { animation: flash 700ms var(--ease) forwards; }
 @keyframes flash { 0% { opacity: 0; } 15% { opacity: .55; } 100% { opacity: 0; } }
 
-/* ── 就地編輯區（v2.20） ──
-   展開時品名列與編輯區連成一張卡：同 --raised 底、同寬，圓角只留在整組外緣，
-   讀起來是「這一列長高了」而不是「上面一條、下面疊一塊」。 */
-/* 卡跟收著的列同寬（兩側各懸出 --s-3，x 38–385）：展開、收合時品名與熱量不跳位（v2.194 review：收回 20px 邊距會讓熱量來回跳 12px） */
-.item-row.is-edit { box-shadow: var(--shadow-1); }
-.item-row.is-edit .item-content { background-color: var(--card);
-  border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-/* 行距用 flex gap 宣告，不靠 .ed-line 的 min-height 擠出殘量——原本 48px 是硬編值
-   （既不在 4pt token 尺上、也不是 44px 觸控常數），兩排之間的實際間隙是「48 減內容高」
-   剩下的約 3px，比外圍內距窄 3-4 倍，兩塊控件因此糊成一整塊；而且改動 stepper 高度或
-   分段器邊框，這個節奏會無聲跑掉（hallmark 抓到）。 */
-.item-editor { background: var(--card); border-radius: 0 0 var(--r-tab) var(--r-tab);
-  padding: var(--s-2) var(--s-3) var(--s-3);
-  display: flex; flex-direction: column; gap: var(--s-2); }
-.ed-line { display: flex; align-items: center; gap: var(--s-3); }
-
-/* 品名／熱量／三大營養素這三行沿用新增食物表單的 .field-float，欄位版型也照它
-   （DESIGN.md「新增食物表單欄位」）——同一組數字在兩個地方長得一樣，使用者不必重學。
-   兩處覆寫：**改成直向堆疊**（.ed-line 預設是橫排，那是給 stepper＋刪除鈕用的）、
-   **把 .field-float 的 margin-bottom 換成 gap**——這一塊的行距是 gap 宣告的（見上方
-   .item-editor 註解），混用兩套節奏會讓最後一欄底下多出一段對不上任何 token 的空白。 */
-.ed-detail { flex-direction: column; align-items: stretch; gap: var(--s-2); }
-.ed-detail .field-float { margin-bottom: 0; }
-/* 點開只露常用的（v2.162，spec「記店家改版」D）：餐別、品名、營養收成這一行，字型與箭頭同份量微調那行（.pmods-sum），
-   後面灰字寫現在的「早餐 · 60 卡」——收著也看得到值，不必點開確認。 */
-.ed-more { display: flex; align-items: center; gap: var(--s-1); min-height: 36px; padding: 0; border: none; background: none;
-  font: inherit; font-size: var(--t-sm); font-weight: 700; color: var(--accent); cursor: pointer; text-align: left;
-  -webkit-appearance: none; appearance: none; position: relative; }
-.ed-more::before { content: ""; position: absolute; inset: -4px -6px; }
-.ed-more svg { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
-  transition: transform var(--dur-base) var(--ease); }
-.ed-more[aria-expanded="true"] svg { transform: rotate(90deg); }
+/* ── 就地編輯（v2.20；v2.197 換成托盤裡的一張杯貼）──
+   品名列與編輯區同一張白卡、頂邊 3px 茶綠色帶：讀起來是「這一列長高了」，不是上面一條、下面疊一塊。
+   由上到下：品名、份數一排、份量微調（有才出）、「改餐別、營養 ⌄」與垃圾桶一行；每段之間一條虛線。
+   這裡的控件長相（份數、分段、料格、欄位）跟記一筆同一套，寫在檔尾「杯貼控件」。 */
+.item-row.is-edit { margin: var(--s-1) var(--s-2); border-top-width: 3px; border-radius: var(--r-ctl); background: var(--card); box-shadow: var(--shadow-sticker); }
+.item-row.is-edit .item-content { background: var(--card); font-weight: 800; }
+.item-row.is-edit .kc { color: var(--ink); font-size: var(--t-md); font-weight: 800; }
+.item-editor { display: flex; flex-direction: column; }
+.ed-line { display: flex; align-items: flex-start; gap: var(--s-1); padding: 0 var(--s-3) var(--s-2); }
+/* 熱量與三大營養素四格一排（順序同新增食物表單） */
+.ed-detail .field-row { display: contents; }
+.ed-detail .field-float { flex: 1; min-width: 0; margin-bottom: 0; }
+.ed-detail .field-float label { left: 0; font-size: var(--t-xs); white-space: nowrap; }
+.ed-detail .field-float input { min-height: var(--h-ctl); padding: 0 var(--s-2); font-family: var(--font-num); font-weight: 700; }
+.ed-last { display: flex; border-top: 1px dashed var(--leader); }
+/* 收合的一行：整行都是鈕，字後面一個箭頭（開了轉向上）。「改餐別、營養」與份量微調那行同一種 */
+.ed-more, .item-editor .pmods-sum { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; min-height: var(--h-ctl); padding: 0 var(--s-3); border: none; background: none;
+  color: var(--ink); font-family: inherit; font-size: var(--t-sm); font-weight: 700; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.ed-more svg, .item-editor .pmods-sum svg { flex: none; width: 16px; height: 16px; stroke-width: 2; transition: transform var(--dur-base) var(--ease); }
+.ed-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .ed-more:active { opacity: .6; }
-.ed-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tab); }
-.ed-more-now { margin-left: var(--s-1); font-weight: 400; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.ed-more-body { display: flex; flex-direction: column; gap: var(--s-2); }
-
-/* 刪除：--over 是破表狀態的專用色，`.item-delete` 用實心紅圓沒問題是因為它只在左滑
-   時短暫出現；這一顆是展開期間常駐的，填色會讓警告色變成常態元素、也會壓過真正的
-   主角（改份量）。改成不填色的描邊圖示——對編輯區底 --card 實算 6.44:1（圖形需 3:1）。
-   負 margin 讓 44px 觸控區懸出容器的水平內距，圖示右緣因此與上一行的熱量數字對齊：
-   帶框的 stepper／分段器需要內距才不貼壁，無框的圖示不需要，兩者對齊基準本來就不同。 */
-/* 觸控區 44px 維持不變，但**圖示置中、整顆鈕往右推**，而不是「盒子不動、圖示靠右」——
-   後者會讓 focus ring 圈出一個左側空了 24px 的方框，環沒有貼合它指涉的東西
-   （hallmark 抓到）。位移量＝圖示在盒內的左右留白 12px，鈕右緣剛好落在卡的右緣（385）、圖示右緣與上一行的熱量數字同線（373）。
-   v2.194 前位移量多算了容器內距 12px：鈕懸出卡外 12px（到 397），被 .item-row 的 overflow:clip 切掉、還超出螢幕（F26） */
-.ed-del { width: 44px; height: 44px; border: none; background: none; color: var(--over);
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  margin-left: auto; margin-right: calc(var(--s-3) * -1); cursor: pointer;
-  -webkit-appearance: none; appearance: none;
-  transition: opacity var(--dur-base) var(--ease); }
-.ed-del svg { width: 20px; height: 20px; }
+.ed-more:focus-visible, .item-editor .pmods-sum:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
+.ed-more-body { padding-top: var(--s-1); }
+.item-editor .pmods { border-top: 1px dashed var(--leader); }
+.item-editor .pmods-sum::before { content: none; }
+/* 微調那行的箭頭圖是朝右的：先轉成朝下，開了朝上 */
+.item-editor .pmods-sum svg { transform: rotate(90deg); }
+.item-editor .pmods-sum[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.item-editor .pmods-panel { margin: 0; padding: 0 var(--s-3) var(--s-3); border-left: none; }
+/* 刪除：--over 是超過的專用色，這一顆展開期間常駐，所以不填色、只畫圖示 */
+.ed-del { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: none; background: none; color: var(--over); cursor: pointer;
+  -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease); }
+.ed-del svg { width: 18px; height: 18px; stroke-width: 2; }
 .ed-del:active { opacity: .6; }
-.ed-del:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px;
-  border-radius: var(--r-pill); }
+.ed-del:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
+.item-editor .ed-error, .item-row > .sheet-error { margin: 0; padding: 0 var(--s-3) var(--s-2); }
 
-/* 分段控制器（SegmentedControl）：互斥單選，填色軌道＋會滑動的白塊。今日頁編輯區的餐別是其中一處用法；
-   記一筆 sheet 那排可捲動的 pill chip 不動——那裡是「切換瀏覽哪一餐」，
-   語意與「把這一筆改成哪一餐」不同。 */
+/* 分段控制器（SegmentedControl）：互斥單選，填色軌道＋會滑動的白塊。杯貼樣式的頁（記一筆、今日頁就地編輯）換成墨框那種，見檔尾「杯貼控件」。 */
 .seg { display: flex; flex: 1; min-width: 0; background: var(--fill); padding: 2px;
   border-radius: var(--r-tab); }
 .seg button { position: relative; flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s-1);
@@ -546,58 +479,6 @@ html[data-edge="sky"] .edge-top { background: var(--sky); }
 .seg button:disabled:active { opacity: 1; }
 
 
-/* ── 待記錄餐次（整行可點） ── */
-.todo-row { display: flex; align-items: center; justify-content: space-between;
-  min-height: 44px; width: 100%; background: none; border: none; cursor: pointer; text-align: left;
-  font-family: inherit; color: inherit; padding: 0;
-  -webkit-appearance: none; appearance: none;
-  transition: opacity var(--dur-base) var(--ease); }
-@media (hover: hover) { .todo-row:hover { opacity: .68; } }
-.todo-row:active { opacity: .5; }   /* 手機沒有 hover，按下必須立刻有回饋 */
-.todo-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--s-2); }
-/* v2.38：跟著 .node-name 一起 700→600。**這兩條是一組的**——同一條時間軸上「午餐（已記錄）」
-   與「晚餐（待記錄）」是同一個 `meal.label`，只改一邊會讓相鄰兩列字重不一致（precommit
-   review 抓到，我改的時候漏了，而且截圖看過也沒看出來）。改任一邊要同時改另一邊，
-   `e2e/interaction.spec.ts` 有一條鎖住兩者相等。 */
-.todo-row .lb { font-weight: 600; font-size: var(--t-md); line-height: 1.2;
-  letter-spacing: var(--track-md); }
-.todo-row .chev { width: 14px; height: 14px; color: var(--ink-muted); }
-
-/* ── 餐建議（待記錄那一列底下的一行） ── */
-/* v2.141：建議降成時間軸上安靜的一行——虛線框拿掉（它凸出左右邊界、又是區裡唯一的框，使用者 2026-11-15 說混在一起很亂），
-   「加入」從主藍填色改描邊：主角留給記下來的東西，還沒記的建議不該是整區最搶眼的東西。
-   高度仍是 44，「有建議比沒建議高 48px」的版面契約不變（e2e 鎖住）。
-   （v2.123 的「虛線空位」與 v2.122 的白卡都已作廢，理由見 DESIGN v2.123、v2.141。） */
-.sg { position: relative; margin-top: var(--s-1); min-height: 44px; display: flex; align-items: center; gap: var(--s-2);
-  border-radius: var(--r-tab); }
-.sg-src { flex-shrink: 0; font-size: var(--t-xs); font-weight: 600; letter-spacing: var(--track-xs); color: var(--ink-muted); }
-.sg-items { flex: 1; min-width: 0; font-size: var(--t-sm); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sg-kc { flex-shrink: 0; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-xs); color: var(--ink-muted); }
-/* 最剛好超過今天剩的（v2.173）：熱量那格換成幫我想的理由（「超 N 卡」「超 N 卡、蛋白質差 N g」）。不只靠顏色，「超」字本身就是訊號 */
-.sg-kc.is-over { color: var(--over); font-weight: 600; font-family: var(--font-body); text-align: right; line-height: 1.25; }
-/* 兩段時各佔一行（在「、」後換），整列仍是 44px */
-.sg-kc-line { display: block; white-space: nowrap; }
-/* 幫我想入口（v2.173，取代「換一個」）：只有燈泡（同記一筆工具列那格的圖示）、主藍、沒有底色；視覺 36px 跟「加入」同高，命中區補到 44px（同 .sg-add） */
-.sg-help { position: relative; flex-shrink: 0; width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
-  border: none; border-radius: var(--r-pill); background: none; color: var(--accent); cursor: pointer;
-  -webkit-appearance: none; appearance: none; }
-.sg-help::before { content: ""; position: absolute; inset: -4px; }
-.sg-help svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.sg-help:active { opacity: .5; }
-.sg-help:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sg-help[aria-disabled="true"] { opacity: .6; cursor: default; }
-/* 描邊用內陰影不用 border：border 會把 36px 撐成 39、命中區的 ::before 也跟著差 1.5px（e2e 鎖住 36／44，v2.141 跑測抓到） */
-.sg-add { position: relative; flex-shrink: 0; min-height: 36px; padding: 0 var(--s-3); border: none; border-radius: var(--r-pill);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-  background: transparent; color: var(--accent); font-family: inherit; font-size: var(--t-sm); font-weight: 600;
-  cursor: pointer; -webkit-appearance: none; appearance: none; }
-/* 視覺 36px，命中區補到 44px（觸控區一律 ≥44）。上下各補的量就是 (44-36)/2 */
-.sg-add::before { content: ""; position: absolute; inset: -4px 0; }
-.sg-add:active { opacity: .8; }
-.sg-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sg-add[aria-disabled="true"] { opacity: .6; cursor: default; }
-.sg + .sheet-error { margin-top: var(--s-1); }
-
 /* ── 食物類型圖示（v2.122，src/components/CategoryIcon.tsx） ──
    淡藍圓盤＋圖；徽章疊右上，外圈一道 2px 的底色環把它跟盤子切開（環色跟著底色走：--ci-ring；不叫 --ring，那是 shadcn 的 focus ring token）。 */
 .ci { --s: 40px; position: relative; display: inline-block; flex-shrink: 0; width: var(--s); height: var(--s);
@@ -608,21 +489,28 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 .ci.is-sm .ci-art { transform: scale(1.14); }
 .ci-badge { position: absolute; right: -12%; top: -12%; width: 50%; height: 50%; border-radius: var(--r-pill);
   box-shadow: 0 0 0 2px var(--ci-ring, var(--paper)); }
-.ci-stack { display: inline-flex; flex-shrink: 0; }
-.ci-stack .ci + .ci { margin-left: calc(var(--s) * -.28); box-shadow: 0 0 0 2px var(--ci-ring, var(--paper)); }
+/* 今日頁一餐的圖示（CategoryStack，v2.197）：48×44 的格子。一個佔滿 44px；兩個各 34px，第一個（這餐最主要的）在左邊疊在上面，
+   外圈一道 2px 的列底色把兩個盤子切開；第二個被蓋住左半，裡面的圖往右挪、縮小，露出來的那半邊才看得懂。 */
+.ci-stack { position: absolute; inset: 0; }
+.ci-stack .ci { position: absolute; left: 0; top: 0; overflow: hidden; }
+.ci-stack .ci-art { transform: scale(1.08); }
+.ci-stack .ci:not(:only-child) { top: 5px; }
+.ci-stack .ci:first-child:not(:only-child) { z-index: 1; overflow: visible; box-shadow: 0 0 0 2px var(--row); }
+.ci-stack .ci + .ci { left: 14px; }
+.ci-stack .ci + .ci .ci-art { transform: translateX(7px) scale(.78); }
+/* 圖示的藍色系在今日頁換成茶綠系（同一張圖、只換色盤；記一筆與食品庫還是原本的） */
+.main[data-screen="today"] .ci { --ink: #1E3B2E; --plate: var(--brand-soft); --plate-deep: #C5D6CC; --tree: #6C9A82; --hill-far: #B3CFC0; --hill-mid: #7FAA93; }
+.main[data-screen="today"] .is-next .ci { background: var(--card); }
 
-/* ── 主 CTA（v2.3：56px 實心圓、只有加號，見底部列 .bottom-bar） ── */
-.cta { display: flex; align-items: center; justify-content: center;
-  width: 56px; height: 56px; min-height: 0; padding: 0; flex-shrink: 0;
-  border: none; border-radius: var(--r-pill); cursor: pointer;
-  background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-2);
-  -webkit-appearance: none; appearance: none;
+/* ── 主 CTA「記一筆」（v2.197：圓形加號 → 圖＋字的茶綠鈕；位置見底部列 .bottom-bar） ── */
+.cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; min-height: 48px; padding: 0 18px;
+  border: none; border-radius: var(--r-ctl); cursor: pointer; background: var(--brand); color: var(--on-brand);
+  font-family: inherit; font-size: var(--t-base); font-weight: 700; white-space: nowrap; -webkit-appearance: none; appearance: none;
   transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease); }
-@media (hover: hover) { .cta:hover { background: var(--accent-dark); } }
+@media (hover: hover) { .cta:hover { background: var(--brand-dark); } }
 .cta:active { transform: translateY(1px); }
-.cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-/* 加號放大到 22px——18px 疊在 56px 圓鈕上太小；stroke-width 2.2 是圖示規則的唯一例外 */
-.cta svg { width: 22px; height: 22px; stroke-width: 2.2; }
+.cta:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.cta svg { width: 18px; height: 18px; stroke-width: 2; }
 
 /* ── 通用滿寬動作鈕（登入 CTA、載入失敗重試）：與主 CTA 曾共用 .cta，
    v2.3 主 CTA 改成 56px 圓鈕後語意分岔，這裡獨立成一個 class，樣式照舊不變 ── */
@@ -637,19 +525,13 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 .action-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .action-btn:disabled { opacity: .45; cursor: default; }
 
-/* ── 刪除的復原提示（v2.3：置中浮在底部列上方，不進底部列） ──
-   絕對定位浮在時間軸底部（.main 是定位基準），不走版面流——走流的話它一出現就把
-   時間軸擠短、消失再彈回來，每次刪除都抖一下。
-   置中且不與底部列左右任一端對齊，位置本身就在說「我不是這一組的」——底部列合併
-   CTA 與分頁後右下角已被 CTA 佔住，且它是 5 秒就消失的暫時物件，進常駐列會讓每次
-   刪除都改變那一列的構成。深色底是不動用第二個訊號色就能拉開對比的唯一做法
-   （不用陰影，DESIGN.md）——主藍會與底部列的 CTA 撞成同色。
-   外層 div 只負責定位與 role=status 的播報（含 sr-only 的「已刪除」）。 */
-/* pointer-events: none 在容器上、auto 在鈕上——**看得見的只有置中那顆 84px pill，
-   但容器是滿寬 353×44 的命中區**。v2.2 時它是滿寬可見條，遮住哪裡看得出來；v2.3 縮成
-   置中 pill 後遮蔽範圍沒跟著縮，變成一條看不見的攔截帶：它掛在 .main 底下、不是
-   .timeline 的後代，觸控起手落在帶上時捲動與左滑刪除全部收不到事件——「那一列還在、
-   一捲就出來」這個略過理由當場失效（precommit deep review 抓到）。 */
+/* ── 復原條：浮在底部列上方，不進底部列 ──
+   絕對定位浮在捲動區底部（.main 是定位基準），不走版面流——走流的話它一出現就把
+   餐點擠短、消失再彈回來，每次刪除都抖一下。
+   置中且不與底部列左右任一端對齊，位置本身就在說「我不是這一組的」——它是 5 秒就消失的暫時物件，
+   進常駐列會讓每次刪除都改變那一列的構成。外層 div 只負責定位與 role=status 的播報。 */
+/* pointer-events: none 在容器上、auto 在鈕上——看得見的只有置中那顆，但容器是滿寬的：
+   不關掉的話觸控起手落在帶上時捲動與左滑刪除全部收不到事件（precommit deep review 抓到）。 */
 .undo-bar { position: absolute; left: 0; right: 0; bottom: var(--s-2); z-index: 2;
   display: flex; justify-content: center; pointer-events: none; }
 .undo-bar button { pointer-events: auto; }
@@ -662,44 +544,44 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 .undo-bar svg { width: 16px; height: 16px; }
 .undo-bar button:active { opacity: .6; }
 .undo-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 今日頁（v2.197）：「已刪除 品名　復原」——墨底、4px 圓角，品名太長只截斷品名 */
+.main.has-floating-bar .undo-bar { bottom: calc(var(--bar-h) + var(--s-3)); }
+.main.has-floating-bar .undo-bar button { gap: var(--s-3); max-width: calc(100% - 2 * var(--s-5)); border-radius: var(--r-ctl); background: var(--mark); color: var(--on-mark); font-weight: 400; }
+.main.has-floating-bar .undo-bar button:focus-visible { outline-color: var(--brand); }
+.undo-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.undo-bar b { flex: none; text-decoration: underline; text-underline-offset: 3px; }
 
-/* ── 底部列（v2.3：分頁 pill 靠左、56px 圓形主 CTA 靠右併成同一列，
-   取代 v2.2 的上下兩段 .cta-wrap／.tabbar-wrap，138px→約 72px） ── */
-.bottom-bar { display: flex; align-items: center; justify-content: space-between;
-  gap: var(--s-3); padding: var(--s-2) var(--s-5);
-  padding-bottom: calc(var(--s-2) + env(safe-area-inset-bottom)); }
-/* 浮起：shadow-2 取代 1px 邊框（全站基礎 B1a） */
-.tabbar { display: flex; gap: var(--s-1); padding: var(--s-1);
-  background: var(--card); border-radius: var(--r-pill); box-shadow: var(--shadow-2); }
-/* 飲食分頁：底部列脫離版面流、浮在內容上，內容從底下捲過時由 .fog 霧化。
-   容器 pointer-events: none、直系子元素 auto——同 .undo-bar：兩顆鈕之間的空白不該攔截時間軸的捲動與左滑。
-   --bar-h ＝ 底部列實高（8＋56＋8，再加安全區），時間軸底部留出這麼多＋一點呼吸，最後一列捲到底才不被蓋住。 */
-.bottom-bar.is-floating { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; pointer-events: none; }
-.bottom-bar.is-floating > * { pointer-events: auto; }
-/* 「吃什麼」＋主 CTA 並排（spec「決定吃什麼」入口）：兩顆中間的空白同樣不攔捲動 */
+/* ── 底部列（v2.197：實底、上緣一條虛線，取代浮起的膠囊與霧化）── 分頁靠左，「吃什麼」與主 CTA 靠右；
+   兩個分頁同一條、同一個高度（--bar-h），設定頁右邊空著。顏色直接寫杯貼那組：它在今日頁那一塊外面。 */
+.bottom-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-shrink: 0; height: var(--bar-h);
+  padding: 0 var(--s-5) env(safe-area-inset-bottom, 0px); border-top: 1px dashed var(--mark); background: var(--card); }
+/* 飲食分頁：底部列脫離版面流、疊在捲動區上——載入失敗的整頁插圖要鋪到最底。捲動區底部留出它的高度。 */
+.bottom-bar.is-floating { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; }
+.tabbar { display: flex; gap: var(--s-2); }
 .dock { display: flex; align-items: center; gap: var(--s-2); flex-shrink: 0; }
-.bottom-bar.is-floating > .dock { pointer-events: none; }
-.bottom-bar.is-floating .dock > * { pointer-events: auto; }
-.dm-ask { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 48px; padding: 0 var(--s-4); border: none; border-radius: var(--r-pill);
-  background: var(--card); color: var(--accent); box-shadow: var(--shadow-2); font-family: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer;
+.dm-ask { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 14px; border: none; border-radius: var(--r-ctl);
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--mark); font-family: inherit; font-size: var(--t-base); font-weight: 700; cursor: pointer;
   white-space: nowrap; -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease); }
-.dm-ask svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.dm-ask svg { width: 18px; height: 18px; stroke-width: 2; }
 .dm-ask:active { transform: translateY(1px); }
-.dm-ask:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dm-ask:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .dm-ask[aria-disabled="true"] { opacity: .6; cursor: default; }
 .dm-ask[aria-disabled="true"]:active { transform: none; }
-/* 現在落在某餐時段、那餐還沒記：「{餐}吃什麼」＋淡藍底主藍框（只改外觀，不自動打開） */
-.dm-ask.is-pre { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow-2); color: var(--accent-dark); }
-.main.has-floating-bar .timeline { padding-bottom: calc(var(--bar-h) + var(--s-4));
-  /* scrollIntoView（展開最後一列、換餐別）對齊的是捲動區邊緣，padding 不算——scroll-padding 才算 */
-  scroll-padding-bottom: calc(var(--bar-h) + var(--s-4)); }
-.main.has-floating-bar .undo-bar { bottom: calc(var(--bar-h) + var(--s-2)); }
-/* 記完一餐的那句話（訓練分頁改版 D2-b）：頂端置中的深色膠囊（同復原條的語言），約 2.2 秒自己淡出；不攔點擊。
+/* 窄螢幕（「早餐吃什麼」＋「記一筆」放不下）：收掉兩顆鈕的圖示，字留著 */
+@media (max-width: 374px) {
+  .dm-ask, .cta { padding: 0 var(--s-3); }
+  .dm-ask svg, .cta svg { display: none; }
+}
+/* 捲動區底部留出底部列＋一點呼吸，最後一列捲到底才不被蓋住；復原條開著時再多留它的高度。
+   scrollIntoView（展開最後一列、換餐別）對齊的是捲動區邊緣，padding 不算——scroll-padding 才算 */
+.main.has-floating-bar .timeline { --clear: calc(var(--bar-h) + var(--s-4)); padding-bottom: var(--clear); scroll-padding-bottom: var(--clear); }
+.main.has-floating-bar:has(> .undo-bar) .timeline { --clear: calc(var(--bar-h) + var(--s-3) + 44px + var(--s-3)); }
+/* 記完一餐的那句話（訓練分頁改版 D2-b）：頂端置中的深色條（同復原條的語言），約 2.2 秒自己淡出；不攔點擊。
    放頂端不放底部：底部是復原條的位置。進退場只動 opacity／transform；減少動態只淡入淡出 */
 .log-toast-wrap { position: absolute; top: calc(env(safe-area-inset-top, 0px) + var(--s-2)); left: 0; right: 0; z-index: 5;
   display: flex; justify-content: center; pointer-events: none; }
-.log-toast { max-width: calc(100% - var(--s-5) * 2); padding: var(--s-2) var(--s-4); border-radius: var(--r-pill);
-  background: var(--ink); color: var(--paper); box-shadow: var(--shadow-2); font-size: var(--t-sm); font-weight: 700;
+.log-toast { max-width: calc(100% - var(--s-5) * 2); padding: var(--s-2) var(--s-4); border-radius: var(--r-ctl);
+  background: var(--ink); color: var(--on-mark); box-shadow: var(--shadow-2); font-size: var(--t-sm); font-weight: 700;
   letter-spacing: var(--track-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   animation: log-toast var(--log-toast-ms, 2200ms) var(--ease) both; }
 @keyframes log-toast {
@@ -711,44 +593,18 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
   /* 2200ms 的 5%＝110ms，淡入淡出都在 REDUCED_FADE_MAX_MS（120）以內 */
   @keyframes log-toast { 0% { opacity: 0; } 5%, 95% { opacity: 1; } 100% { opacity: 0; } }
 }
-.fog { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fog-h); z-index: 1; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--paper) 88%);
-  -webkit-backdrop-filter: blur(var(--fog-blur)); backdrop-filter: blur(var(--fog-blur));
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 60%); }
-/* 分頁改純圖示（v2.3）：同列已有主 CTA，帶字分頁塞不下，aria-label 補無障礙名稱。
-   v2.5：44→56px 寬（真機回報「稍嫌小」），position:relative 給 .tab-indicator 當定位基準 */
-.tab { position: relative; display: flex; align-items: center; justify-content: center;
-  width: 56px; height: 44px; padding: 0; border: none; border-radius: var(--r-pill); background: none;
-  color: var(--ink-muted); cursor: pointer;
-  -webkit-appearance: none; appearance: none;
+/* 分頁純圖示（v2.3）：同列已有主 CTA，帶字分頁塞不下，aria-label 補無障礙名稱。
+   選中＝墨色圖示＋底下一條 3px 墨線（線是非顏色訊號）；position:relative 給 .tab-indicator 當定位基準 */
+.tab { position: relative; display: grid; place-items: center; width: 44px; height: 48px; padding: 0; border: none; background: none;
+  color: var(--mark-muted); cursor: pointer; -webkit-appearance: none; appearance: none;
   transition: opacity var(--dur-base) var(--ease); }
 .tab:active { opacity: .6; }
-.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 選中態底色（v2.4：--raised → --accent-soft）。純圖示分頁的選中/未選中圖示色
-   主藍 --accent 對未選中的 --ink-muted 亮度只差 1.12:1（v2.122 色票實算；v2.4 當時的 jade 對棕是 1.02:1），
-   兩者差異幾乎只在色相；--raised 對 --card 又只有 1.21:1，實際只剩 1px inset 邊框在扛狀態訊號。
-   --accent-soft 是本檔既有的「選取底色 / focus halo」token，不新增 token；
-   1px accent inset 邊框與 aria-current 仍保留。
-   **底色換掉買到的是色相差，不是亮度差**（v2.122 實算：--accent-soft 對 --card 1.24:1，
-   --raised 是 1.21:1），所以另外加一個**非顏色訊號**：選中的圖示描邊 1.6→2.2
-   加粗。這與 DESIGN.md「破表靠 3px→6px 高度差當主訊號、顏色是第二層」同一個原則——
-   只有色相差的狀態訊號在色弱者眼裡等於沒有（review 實算後補，2026-07-30）。
-   v2.5：底色與邊框從「直接畫在選中的 .tab 上」改成一個會在兩顆分頁間滑過去的
-   .tab-indicator（見下方）——background／box-shadow 從這裡搬過去，.tab[aria-current]
-   只留 color（決定圖示的 currentColor）。 */
-.tab[aria-current="page"] { color: var(--accent); }
-.tab[aria-current="page"] svg { stroke-width: 2.2; }
-.tab svg { position: relative; z-index: 1; width: 18px; height: 18px; }
-/* 選中態指示器（v2.5）：只在被選中的那顆 .tab 裡掛載，motion 用 layoutId 在兩個
-   掛載點之間做 FLIP——上一顆卸載、下一顆掛載發生在同一次 React commit，projection
-   系統會把這當成同一個元素「移動」而不是「消失又出現」，接管掉原本瞬跳的底色／邊框。
-   inset:0 蓋滿整顆 56×44 按鈕，z-index:0 讓圖示（z-index:1）疊在它之上——絕對定位
-   的層預設會蓋掉靜態子元素，同 .item-delete::before 同一個手法。
-   只動 transform（FLIP 的位移與縮放走 transform，不是 left/top），遵守
-   「只動 opacity／transform」的動效硬規則。 */
-.tab-indicator { position: absolute; inset: 0; z-index: 0; border-radius: var(--r-pill);
-  background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.tab[aria-current="page"] { color: var(--mark); }
+.tab svg { width: 18px; height: 18px; stroke-width: 2; }
+/* 選中態的線（v2.5）：只在被選中的那顆 .tab 裡掛載，motion 用 layoutId 在兩個掛載點之間做 FLIP（只動 transform）——
+   上一顆卸載、下一顆掛載發生在同一次 React commit，所以線是滑過去，不是消失又出現。 */
+.tab-indicator { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--mark); }
 
 /* ═══════════ 登入頁、開機畫面、整頁錯誤：同一幅畫（v2.135，components/Gate.tsx） ═══════════ */
 /* 不放 Google 彩色 logo——fill-based 圖示與「全部 inline SVG / stroke 1.6 / fill:none」相斥。
@@ -765,9 +621,9 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 /* 有字要說（慢、連不上、登入失敗、整頁錯誤）：整幅往上挪，把地面讓給字 */
 .gate-shift { transition: transform var(--dur-sheet) var(--ease-sheet); }
 .gate.is-shifted .gate-shift { transform: translateY(-104px); }
-/* App 內：今日分頁的底部列浮在畫上，而錯誤當下「復原」膠囊（.undo-bar，44px）可能還浮在底部列上方——
-   地面要讓出底部列＋膠囊，不然「重試」被膠囊蓋住點不到（meal-suggest e2e 抓到）。路徑畫到 y=1000，上挪 236 也蓋得住 */
-.main.has-floating-bar .gate-foot { padding-bottom: calc(var(--bar-h) + var(--s-2) + 44px + var(--s-3)); }
+/* App 內：今日分頁的底部列疊在畫上，而錯誤當下復原條（.undo-bar，44px）可能還浮在底部列上方——
+   地面要讓出底部列＋復原條，不然「重試」被蓋住點不到（meal-suggest e2e 抓到）。路徑畫到 y=1000，上挪 236 也蓋得住 */
+.main.has-floating-bar .gate-foot { padding-bottom: calc(var(--bar-h) + var(--s-3) + 44px + var(--s-3)); }
 .main.has-floating-bar .gate.is-shifted .gate-shift { transform: translateY(-236px); }
 /* 上挪 236 時太陽跟著頂到狀態列色條、光暈被切出一條平邊（v2.136 真機回報）：太陽這層反向補 90，落到遠山後面 */
 .gate-sky { transform: translateY(var(--sky-y, 0px)); transition: transform var(--dur-sheet) var(--ease-sheet); }
@@ -819,7 +675,7 @@ span.ci svg { display: block; width: 100%; height: 100%; fill: var(--ink); strok
 /* 過場（v2.136，使用者回報 PWA 登入後換到今日頁「沒有 transit 過去的感覺」）：資料一到，今日頁掛上，這幅畫疊在最上層，
    鏡頭往上抬——地上的東西整塊往下掉出畫面（越掉越快），天空裡的太陽、雲只下移一點（遠的東西動得少）；地面掉完只剩天空，
    再淡掉露出今日頁。今日頁頂端也是天空，所以淡出時上半部是天空接天空、沒有疊影（第一版「往旗子推近」中段放大的太陽疊在字上，改掉）。
-   太陽和雲在地面掉落時就淡掉，整塊淡出時畫面上只剩純天空。z 3 蓋過霧化帶與復原膠囊，浮起的底部列（同為 z 3、排在後面）
+   太陽和雲在地面掉落時就淡掉，整塊淡出時畫面上只剩純天空。z 3 蓋過復原條，底部列（同為 z 3、排在後面）
    仍在它上面——跟等資料時一樣看得到底部列。不擋點擊。只在今日頁播（規則在 App.tsx）。從整頁錯誤來的帶 is-shifted，從同一個位置起播。畫還沒出現過（開機很快、只看過天空色）就只淡掉天空色。 */
 @keyframes gate-exit { to { opacity: 0; } }
 @keyframes gate-drop { to { transform: translateY(var(--to)); } }
@@ -1472,79 +1328,59 @@ button.fc-mg:focus-visible, .fc-mods-add:focus-visible { outline: 2px solid var(
    引進 motion：只有進場需要，退場直接消失可以接受，不值得為它拉 AnimatePresence。 */
 @keyframes undo-pill-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-/* ═══════════ 日期元件（v2.53：週列＋可展開月曆，取代 v2.4 的 `‹ 日期 ›` 膠囊；DESIGN.md「日期切換」） ═══════════ */
-/* 左右各外推 --s-2：格子要用滿寬（七格各約 52px），標題文字再用 padding 縮回頁面邊距，
-   讓「週二 10/13」與下面的熱量數字對齊同一條線。 */
-.datectl { margin: 0 calc(var(--s-2) * -1); padding-bottom: var(--s-2); } /* 底下留一點：週列最下面的小點不要貼著熱量條的標籤 */
-/* tabIndex=-1：只接「回今天」按下後的程式化焦點轉移，不進 Tab 順序。 */
+/* ═══════════ 日期元件（v2.53；v2.197 週列搬去 .wr，這裡剩標題列與月曆；DESIGN.md「日期切換」） ═══════════ */
+/* tabIndex=-1：WebKit 點裡面的鈕時焦點落在這一層（鈕自己不取得焦點），Esc 才收得掉月曆；不進 Tab 順序。 */
 .datectl:focus:not(:focus-visible) { outline: none; }
-.datectl-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-/* h1 只當語意容器，字樣由裡面那顆按鈕決定（日期標題是月曆的開關，v2.53 起不再是靜態文字）。
-   字級承 v2.7（16px/600）、字型承 v2.13（--font-num，「週二」自動 fallback 回系統字）。 */
-.date-title { margin: 0; line-height: 1.2; font-size: var(--t-md); }
-.datectl-title { display: flex; align-items: center; gap: var(--s-1); min-height: 44px; padding: 0 var(--s-2);
-  border: none; background: none; border-radius: var(--r-pill); color: var(--ink); cursor: pointer;
-  font-family: var(--font-num); font-size: var(--t-md); font-weight: 600; letter-spacing: var(--track-md);
-  font-variant-numeric: tabular-nums; white-space: nowrap; -webkit-appearance: none; appearance: none; }
-.datectl-title svg { width: 16px; height: 16px; color: var(--ink-muted); transition: transform var(--dur-mid) var(--ease); }
+/* 上面多 4px：最頂端 12px 是狀態列色條（.edge-top），不讓它切到「回今天」的框。
+   z-index：底下大數字的行框會往上疊到幾 px，不墊高的話日期標題的下緣會點到數字 */
+.datectl-head { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) var(--s-5) 0; }
+/* h1 只當語意容器，字樣由裡面那顆按鈕決定（日期標題是月曆的開關）。「週二」粗、日期一般字重 */
+.date-title { margin: 0 auto 0 0; font-size: var(--t-md); line-height: 1.2; }
+.datectl-title { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: 44px; padding: 0; border: none; background: none; color: var(--ink); cursor: pointer;
+  font-family: inherit; font-size: var(--t-md); font-weight: 700; white-space: nowrap; -webkit-appearance: none; appearance: none; }
+.datectl-title .n { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 400; }
+.datectl-title svg, .datectl-mnav svg { width: 18px; height: 18px; stroke-width: 2; }
+.datectl-title svg { transition: transform var(--dur-mid) var(--ease); }
 .datectl-title[aria-expanded="true"] svg { transform: rotate(180deg); }
-/* 回今天：現在在標題同一列的右端（v2.4 當初放左端是為了避開「後一天」箭頭，箭頭沒了、衝突也沒了）。
-   右內距 --s-2 剛好把文字收回頁面邊距。今天時整顆卸載，同位置不放東西。 */
-.date-today-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s-2) 0 var(--s-3);
-  border: none; background: none; color: var(--accent); font-family: inherit; font-size: var(--t-sm); font-weight: 600;
-  letter-spacing: var(--track-xs); cursor: pointer; white-space: nowrap; -webkit-appearance: none; appearance: none;
-  transition: opacity var(--dur-base) var(--ease); }
-.date-today-btn:active { opacity: .6; }
-/* 標題列右邊的按鈕群（「回今天」，訓練分頁改版 B1） */
-.datectl-acts { display: flex; align-items: center; }
-.datectl-title:focus-visible, .datectl-day:focus-visible, .datectl-mnav:focus-visible, .date-today-btn:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: -2px; }
-.datectl-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
-/* touch-action: pan-y：橫向手勢留給我們切週，垂直捲動照常（否則瀏覽器會把橫滑吃成 pointercancel） */
-.datectl-week { touch-action: pan-y; }
-.datectl-dow { text-align: center; font-size: var(--t-xs); color: var(--ink-muted); letter-spacing: var(--track-xs); padding: var(--s-1) 0; }
-/* 一格＝44px 以上的觸控區；視覺是 36px 的圓，小點畫在圓下方 */
-.datectl-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-  gap: 2px; min-height: 52px; padding: var(--s-1) 0 0; border: none; background: none; cursor: pointer;
-  font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-base); font-weight: 600; color: var(--ink);
-  -webkit-appearance: none; appearance: none; }
-.datectl-day .dw { font-family: var(--font-body); font-size: var(--t-xs); font-weight: 400; color: var(--ink-muted); letter-spacing: var(--track-xs); }
-.datectl-day .n { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
-  border-radius: var(--r-pill); border: 1.5px solid transparent; }
-.datectl-day.is-today .n { color: var(--accent); border-color: var(--accent); }
-/* 選中＝實心。今天與選中是兩件事：今天只有外圈，選中才填色（今天被選中時兩者疊在一起） */
-.datectl-day[aria-pressed="true"] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.datectl-day.is-marked::after { content: ''; position: absolute; bottom: 2px; width: 5px; height: 5px;
-  border-radius: var(--r-pill); background: var(--accent); }
-/* pointer-events: none：停用的 button 在部分瀏覽器不發 pointer 事件，落在它上面的滑動就不會被週列接到
-   （review 抓到）；none 讓事件落到底下的格線容器，切週手勢從哪格起手都有效。 */
-.datectl-day:disabled { color: var(--ink-faint); cursor: default; pointer-events: none; }
-.datectl-month .datectl-day { min-height: 48px; padding-top: 2px; }
-.datectl-mhead { display: flex; align-items: center; padding-left: var(--s-2); }
-.datectl-mt { flex: 1; font-size: var(--t-sm); font-weight: 600; color: var(--ink-muted); letter-spacing: var(--track-xs); }
-.datectl-mnav { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
-  border: none; background: none; color: var(--ink-muted); border-radius: var(--r-pill); cursor: pointer;
-  -webkit-appearance: none; appearance: none; }
-.datectl-mnav svg { width: 18px; height: 18px; }
-.datectl-mnav:disabled { opacity: .3; cursor: default; }
-/* 展開收合的動效（spec「日期元件展開收合動效」）。外殼 .datectl-panel 的高度與淡入由 motion 驅動（DateStrip.tsx 的 Panel，
-   SPRING_CARD）；overflow hidden 是為了高度從 0 長出來時不露出內容。聚焦外框都畫在內側（outline-offset: -2px），不會被裁。
-   下面兩組是 CSS 動畫，因為一張月曆有 40 多顆按鈕，不值得逐顆掛 motion：
-   · 展開（anim-open）：每一格依 --r（第幾列，星期標題是 0）錯開 25ms，淡入並由下方 6px 歸位；最多 7 列，總錯開 150ms。
-   · 換月（anim-next／anim-prev）：整張格子往對應方向 12px 淡入歸位，160ms。
-   fill-mode 用 backwards：延遲期間先停在起點，播完不留下殘留的 transform。
-   退場中的那一份（[data-leaving]）已 inert，不再收任何點擊。 */
-.datectl-panel { overflow: hidden; }
-@keyframes datectl-row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* 回今天：看別天才出。鈕高 44，看得到的是裡面那塊白底墨框 */
+.date-today-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: none; background: none; color: var(--ink); font-family: inherit;
+  font-size: var(--t-sm); font-weight: 700; cursor: pointer; white-space: nowrap; -webkit-appearance: none; appearance: none; transition: opacity var(--dur-base) var(--ease); }
+.date-today-btn span { padding: 4px 10px; border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
+.datectl-title:active, .date-today-btn:active, .datectl-mnav:active, .datectl-day:active { opacity: .6; }
+.datectl-day:focus-visible, .datectl-mnav:focus-visible, .date-today-btn:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-ctl); }
+/* 標題的焦點框往裡縮：照鈕的外緣畫的話，上緣會被狀態列色條（最頂端 12px）蓋掉 */
+.datectl-title:focus-visible { outline: none; }
+.datectl-title:focus-visible::after { content: ''; position: absolute; inset: 9px -6px 3px; border: 2px solid var(--accent); border-radius: var(--r-ctl); }
+/* 月曆開著時的「‹ 11 月 ›」，跟標題同一行 */
+.datectl-nav { display: flex; align-items: center; margin-right: -14px; font-weight: 700; }
+.datectl-mnav { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: none; background: none; color: var(--ink); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.datectl-mnav:disabled { color: var(--ink-faint); cursor: default; }
+/* 月曆：從「一～日」那排往下展開，蓋在餐點卡上（絕對定位，餐列一動不動）；底下一道虛線收邊。
+   星期就是週列那一排，所以不重寫。進場只動 clip-path；收起直接拿掉 */
+.datectl-month { position: absolute; left: 0; right: 0; top: 100%; padding: var(--s-1) var(--s-3) var(--s-2); background: var(--ground);
+  border-bottom: 1px dashed var(--mark); box-shadow: 0 16px 20px -14px rgba(0, 0, 0, .35); animation: datectl-drop 280ms cubic-bezier(.22, 1, .36, 1); }
+.datectl-grid { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; }
+/* 一格 44px 的觸控區；看得到的是中間 32×28 那塊（同週列的星期），有紀錄的日子底下一個小綠點 */
+.datectl-day { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: none; background: none; color: var(--ink); cursor: pointer;
+  font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-base); -webkit-appearance: none; appearance: none; }
+.datectl-day .n { display: grid; place-items: center; width: 32px; height: 28px; border-radius: var(--r-ctl); }
+.datectl-day.is-marked::after { content: ''; position: absolute; bottom: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+/* 選中＝實心。今天與選中是兩件事：今天只有框，選中才填色 */
+.datectl-day.is-today .n { box-shadow: inset 0 0 0 1px var(--mark); }
+.datectl-day[aria-pressed="true"] .n { background: var(--mark); color: var(--on-mark); font-weight: 800; }
+.datectl-day:disabled { color: var(--leader); cursor: default; }
+@keyframes datectl-drop { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -24px 0); } }
+/* 換月：整張格子往對應方向 12px 淡入歸位。fill-mode 用 backwards：播完不留下殘留的 transform */
 @keyframes datectl-slide-next { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes datectl-slide-prev { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 @keyframes datectl-fade { from { opacity: 0; } to { opacity: 1; } }
-.datectl-grid.anim-open > * { animation: datectl-row-in var(--dur-base) ease-out backwards; animation-delay: calc(var(--r, 0) * 25ms); }
 .datectl-grid.anim-next { animation: datectl-slide-next var(--dur-base) ease-out backwards; }
 .datectl-grid.anim-prev { animation: datectl-slide-prev var(--dur-base) ease-out backwards; }
-/* 減少動態（spec AC 10）：位移與錯開全關，只留 ≤120ms 的淡入 */
+/* 減少動態：展開與位移全關，換月只留 ≤120ms 的淡入 */
 @media (prefers-reduced-motion: reduce) {
-  .datectl-grid.anim-open > *, .datectl-grid.anim-next, .datectl-grid.anim-prev { animation: datectl-fade 120ms linear backwards; animation-delay: 0s; }
+  .datectl-month { animation: none; }
+  .datectl-grid.anim-next, .datectl-grid.anim-prev { animation: datectl-fade 120ms linear backwards; }
 }
 
 /* ═══════════ 記一筆 sheet ═══════════ */
@@ -2085,7 +1921,6 @@ h3.sect-lb { margin: 0; font-weight: 700; }
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
-/* 不叫 .line——時間軸的連接線已經佔了這個名字（width: 1px），撞到會被壓成直排 */
 .pick-bar .pick-line { display: flex; align-items: baseline; justify-content: space-between;
   gap: var(--s-3); }
 .pick-bar .sub, .pick-bar .remain { white-space: nowrap; }
@@ -2306,15 +2141,11 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .form-wrap .note + .note { margin-top: var(--s-2); }
 
 @media (prefers-reduced-motion: reduce) {
-  .cta, .dm-ask, .action-btn, .todo-row, .node-head, .tab, .settings .signout,
+  .cta, .dm-ask, .action-btn, .tab, .settings .signout,
   .chip, .icon-btn, .datectl-title svg, .date-today-btn, .pick-bar-btn,
-  .find-row, .log-tool, .ai-card-btn, .libp-new, .mr-chev, .back-btn, .item-content, .item-delete::before,
-  .qty-btn, .ed-del, .seg button { transition-duration: .01ms; }
-  /* 上面幾條需要跟 .item-row.is-open／.is-armed 的巢狀規則比 specificity，
-     單獨的 class 選擇器贏不過，要原樣列出來才壓得過。
-     .item-slide 的位移是 motion 在 JS 端驅動的，降速在 Today.tsx 走 reduceMotion() */
-  .item-row.is-open .item-content,
-  .item-row.is-armed .item-delete::before { transition-duration: .01ms; }
+  .find-row, .log-tool, .ai-card-btn, .libp-new, .mr-chev, .back-btn, .item-content, .item-delete svg,
+  .qty-btn, .ed-del, .ed-more svg, .item-editor .pmods-sum svg, .seg button { transition-duration: .01ms; }
+  /* .item-slide 的位移、品項托盤的高度是 motion 在 JS 端驅動的，降速在 Today.tsx 走 reduceMotion() */
   .cta:active, .action-btn:active, .pick-bar-btn:active { transform: none; }
   .item-content.just-added::before,
   .sheet.opening, .pick-bar, .undo-pill,
@@ -2326,7 +2157,10 @@ h3.sect-lb { margin: 0; font-weight: 700; }
   .form-lock[disabled] .field-float:has(input:placeholder-shown)::after { animation: none; opacity: .8; }
   .trend-skel { animation: none; }
   .wk-details summary::after { transition: none; }
-  .node-dot.just-done { animation: none; }
+  /* none 不是 .01ms：打開編輯的高度要在同一次重畫就到位，晚一幀就是跳一下 */
+  .item-row, .item .vendor { transition: none; }
+  /* 不寫 none：Today 靠 meal-pop 的 animationend 收掉 just-done */
+  .meal.just-done .meal-ic, .meal.just-done .meal-sub { animation-duration: .01ms; }
   .skel { animation: skel-in 1ms 300ms both; }
   /* 登入／開機那幅畫：位移、縮放、循環全關，畫停在終點；按鈕 ≤120ms 淡入（spec AC 10）。
      石頭的脈動也是循環，一起關（載入中靠讀屏的隱藏字與畫面本身）。 */
@@ -2344,7 +2178,7 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .pk-minus, .pk-new { display: grid; place-items: center; }
 
 /* ═══ 記一筆＝杯貼的世界（v2.195，DESIGN「控件文法」「記一筆」；樣張 ui-directions-bc.html 方向 B）═══
-   **整段只在 .sheet[data-screen="log-sheet"] 裡生效**：食品卡、今日頁就地編輯、設定還是原本的長相，等它們重做時再搬。
+   **整段只在 .sheet[data-screen="log-sheet"] 裡生效**（控件那幾條今日頁就地編輯也吃，見「杯貼控件」）：食品卡、設定還是原本的長相，等它們重做時再搬。
    底是 --ground，東西是白色杯貼（4px 圓角、頂邊茶綠色帶）；控件一種長相＝白底 1px 墨框 4px，選中＝實心墨、白字、小勾；
    唯一的主鈕是茶綠實心；底部收據條上緣是虛線、每行用點線把字連到靠右的數字。 */
 .sheet[data-screen="log-sheet"] { color: var(--ink); background: var(--ground); --ci-ring: var(--ground);
@@ -2375,9 +2209,9 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .sheet[data-screen="log-sheet"] .search-wrap { padding: var(--s-1) var(--s-5) var(--s-2); }
 .sheet[data-screen="log-sheet"] .search-box { min-height: var(--h-ctl); }
 .sheet[data-screen="log-sheet"] .search-box svg { color: var(--mark); }
-.sheet[data-screen="log-sheet"] .field-float input, .sheet[data-screen="log-sheet"] .field-float select, .sheet[data-screen="log-sheet"] .search-box {
+:is(.sheet[data-screen="log-sheet"], .item-editor) .field-float input, .sheet[data-screen="log-sheet"] .field-float select, .sheet[data-screen="log-sheet"] .search-box {
   background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); border: none; border-radius: var(--r-ctl); }
-.sheet[data-screen="log-sheet"] .field-float input:focus, .sheet[data-screen="log-sheet"] .field-float select:focus, .sheet[data-screen="log-sheet"] .search-box:focus-within {
+:is(.sheet[data-screen="log-sheet"], .item-editor) .field-float input:focus, .sheet[data-screen="log-sheet"] .field-float select:focus, .sheet[data-screen="log-sheet"] .search-box:focus-within {
   background: var(--card); box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 3px var(--accent-ring); }
 .sheet[data-screen="log-sheet"] .store-chip { border-radius: var(--r-ctl); }
 
@@ -2554,43 +2388,58 @@ h3.sect-lb { margin: 0; font-weight: 700; }
 .sheet[data-screen="log-sheet"] .os-foot { display: flex; flex-direction: column; gap: var(--s-2); flex-shrink: 0;
   padding: var(--s-3) var(--s-5) calc(var(--s-3) + env(safe-area-inset-bottom)); border-top: 1px dashed var(--mark); background: var(--card); }
 
+/* ── 杯貼控件 ── 記一筆與今日頁就地編輯（v2.197）同一套長相 */
 /* 選中的小勾（份數、選項格、料格、分段）：CSS 畫，字不變 */
-.sheet[data-screen="log-sheet"] .os-opt[aria-pressed="true"]::before, .sheet[data-screen="log-sheet"] .qty-chip[aria-pressed="true"]::before,
-.sheet[data-screen="log-sheet"] .pk-item.is-on .pk-add b::before, .sheet[data-screen="log-sheet"] .seg button[aria-pressed="true"] .seg-label::before {
+.sheet[data-screen="log-sheet"] .os-opt[aria-pressed="true"]::before, .item-editor .pmods-chip[aria-pressed="true"]::before, :is(.sheet[data-screen="log-sheet"], .item-editor) .qty-chip[aria-pressed="true"]::before,
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item.is-on .pk-add b::before, :is(.sheet[data-screen="log-sheet"], .item-editor) .seg button[aria-pressed="true"] .seg-label::before {
   content: ""; display: inline-block; flex: none; width: 8px; height: 4px; margin: 0 6px 3px 0; vertical-align: middle;
   border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 
 /* 份數：一排「選項」＋其他打開的步進器（白底 1px 墨框一整條） */
-.sheet[data-screen="log-sheet"] .qty-chip { display: inline-flex; align-items: center; justify-content: center; min-height: var(--h-ctl); border-radius: var(--r-ctl);
+:is(.sheet[data-screen="log-sheet"], .item-editor) .qty-chip { display: inline-flex; align-items: center; justify-content: center; min-height: var(--h-ctl); border-radius: var(--r-ctl);
   background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--mark); }
-.sheet[data-screen="log-sheet"] .qty-chip[aria-pressed="true"] { background: var(--mark); box-shadow: none; color: var(--on-mark); }
-.sheet[data-screen="log-sheet"] .qty-chip:disabled { opacity: 1; color: var(--mark-faint); box-shadow: inset 0 0 0 1px var(--mark-faint); }
-.sheet[data-screen="log-sheet"] .qty-stepper { background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); border-radius: var(--r-ctl); }
-.sheet[data-screen="log-sheet"] .qty-btn { border-radius: var(--r-ctl); background: none; box-shadow: none; color: var(--mark); }
-.sheet[data-screen="log-sheet"] .qty-value:focus { background: var(--card); box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 3px var(--accent-ring); border-radius: var(--r-ctl); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .qty-chip[aria-pressed="true"] { background: var(--mark); box-shadow: none; color: var(--on-mark); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .qty-chip:disabled { opacity: 1; color: var(--mark-faint); box-shadow: inset 0 0 0 1px var(--mark-faint); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .qty-stepper { background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); border-radius: var(--r-ctl); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .qty-btn { border-radius: var(--r-ctl); background: none; box-shadow: none; color: var(--mark); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .qty-value:focus { background: var(--card); box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 3px var(--accent-ring); border-radius: var(--r-ctl); }
 
 /* 分段（料格的油量、表單）：白底 1px 墨框，格與格之間 1px 墨線；選中＝滑過去的實心墨塊＋白字＋勾 */
-.sheet[data-screen="log-sheet"] .seg { padding: 0; background: var(--card); border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--mark); overflow: hidden; }
-.sheet[data-screen="log-sheet"] .seg button { border-radius: 0; color: var(--mark); font-weight: 700; }
-.sheet[data-screen="log-sheet"] .seg button + button { box-shadow: inset 1px 0 0 var(--mark); }
-.sheet[data-screen="log-sheet"] .seg button[aria-pressed="true"] { color: var(--on-mark); }
-.sheet[data-screen="log-sheet"] .seg button:disabled { color: var(--mark-faint); }
-.sheet[data-screen="log-sheet"] .seg-thumb { border-radius: 0; background: var(--mark); box-shadow: none; }
-.sheet[data-screen="log-sheet"] .seg-label { display: flex; align-items: center; justify-content: center; }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .seg { padding: 0; background: var(--card); border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--mark); overflow: hidden; }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .seg button { border-radius: 0; color: var(--mark); font-weight: 700; }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .seg button + button { box-shadow: inset 1px 0 0 var(--mark); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .seg button[aria-pressed="true"] { color: var(--on-mark); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .seg button:disabled { color: var(--mark-faint); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .seg-thumb { border-radius: 0; background: var(--mark); box-shadow: none; }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .seg-label { display: flex; align-items: center; justify-content: center; }
 
 /* 料格：一格＝「選項」的長相；挑了＝實心墨、白字、勾，右邊多一顆 − */
-.sheet[data-screen="log-sheet"] .pk-lb { font-size: var(--t-sm); font-weight: 700; letter-spacing: 0; color: var(--ink); }
-.sheet[data-screen="log-sheet"] .pk-note { font-size: var(--t-sm); letter-spacing: 0; }
-.sheet[data-screen="log-sheet"] .pk-grid { gap: var(--s-2); }
-.sheet[data-screen="log-sheet"] .pk-item { border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
-.sheet[data-screen="log-sheet"] .pk-item.is-on { background: var(--mark); box-shadow: none; }
-.sheet[data-screen="log-sheet"] .pk-item.is-on .pk-add, .sheet[data-screen="log-sheet"] .pk-item.is-on .pk-add b,
-.sheet[data-screen="log-sheet"] .pk-item.is-on .pk-add small, .sheet[data-screen="log-sheet"] .pk-item.is-on .pk-minus { color: var(--on-mark); }
-.sheet[data-screen="log-sheet"] .pk-item.is-on .pk-minus { box-shadow: inset 1px 0 0 var(--mark-muted); }
-.sheet[data-screen="log-sheet"] .pk-item:not(.is-on):has(.pk-add:disabled) { box-shadow: inset 0 0 0 1px var(--mark-faint); }
-.sheet[data-screen="log-sheet"] .pk-add small { font-family: var(--font-num); }
-.sheet[data-screen="log-sheet"] .pk-new { border: 1px dashed var(--mark-muted); border-radius: var(--r-ctl); color: var(--mark-muted); }
-.sheet[data-screen="log-sheet"] .pk-new:disabled { border-color: var(--mark-faint); color: var(--mark-faint); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-lb { font-size: var(--t-sm); font-weight: 700; letter-spacing: 0; color: var(--ink); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-note { font-size: var(--t-sm); letter-spacing: 0; }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-grid { gap: var(--s-2); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item { border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item.is-on { background: var(--mark); box-shadow: none; }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item.is-on .pk-add, :is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item.is-on .pk-add b,
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item.is-on .pk-add small, :is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item.is-on .pk-minus { color: var(--on-mark); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item.is-on .pk-minus { box-shadow: inset 1px 0 0 var(--mark-muted); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-item:not(.is-on):has(.pk-add:disabled) { box-shadow: inset 0 0 0 1px var(--mark-faint); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-add small { font-family: var(--font-num); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-new { border: 1px dashed var(--mark-muted); border-radius: var(--r-ctl); color: var(--mark-muted); }
+:is(.sheet[data-screen="log-sheet"], .item-editor) .pk-new:disabled { border-color: var(--mark-faint); color: var(--mark-faint); }
+
+/* 就地編輯獨有：分段拆成一格一格（格與格之間 4px，跟上面的份數同一種），可複選的膠囊換成同一種格子，字小一級。前面掛 .main：上面那幾條的 :is() 權重照最重的算，少這一層會輸 */
+.main .item-editor .qty-chips, .main .item-editor .pmods-chips { gap: var(--s-1); }
+.main .item-editor :is(.qty-chip, .pmods-chip, .seg button) { font-size: var(--t-sm); font-weight: 700; }
+.main .item-editor .qty-chip { font-family: var(--font-num); }
+.main .item-editor :is(.qty-chip, .pmods-chip, .seg-label)::before { margin-right: var(--s-1); }
+.main .item-editor .seg { gap: var(--s-1); background: none; box-shadow: none; overflow: visible; }
+.main .item-editor .seg button, .main .item-editor .seg button + button { border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); }
+.main .item-editor .seg-thumb { border-radius: var(--r-ctl); }
+.main .item-editor .pmods-chip { display: inline-flex; align-items: center; min-height: var(--h-ctl); border-radius: var(--r-ctl); background: var(--card); box-shadow: inset 0 0 0 1px var(--mark); color: var(--mark); }
+.main .item-editor .pmods-chip:not([aria-pressed="true"])::before { content: none; }
+.main .item-editor .pmods-chip[aria-pressed="true"]::before { position: static; }
+.main .item-editor .pmods-chip[aria-pressed="true"] { background: var(--mark); color: var(--on-mark); }
+.main .item-editor .pmods-chip:disabled { color: var(--mark-faint); box-shadow: inset 0 0 0 1px var(--mark-faint); }
 
 /* ── 食品庫頁（sheet 裡）── 底同主畫面 --ground；「新增食物」是次要鈕（白底 1px 墨框 4px） */
 .sheet[data-screen="log-sheet"] .libp-head .sheet-title { font-size: var(--t-lg); font-weight: 800; letter-spacing: var(--track-lg); }

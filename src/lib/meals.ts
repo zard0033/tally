@@ -54,3 +54,21 @@ export function decideDefaultMeal(logged: ReadonlySet<MealKey>, now: Date = new 
   })
   return next?.key ?? 'snack'
 }
+
+/**
+ * 今日頁底部「吃什麼」預選哪一餐、鈕上要不要寫餐名（v2.197）。
+ * 明天：第一個沒記的正餐。今天：晚餐已經有「最剛好」的建議就是晚餐，其餘照 decideDefaultMeal。
+ * 今天寫不寫餐名只看時段，不看有沒有建議：建議讀到才出現，字跟著變的話底列會跳一下。
+ */
+export function askMeal(
+  logged: ReadonlySet<MealKey>,
+  day: { tomorrow: boolean; dinnerBest: boolean },
+  now: Date = new Date(),
+): { meal: MealKey; named: boolean } {
+  if (day.tomorrow) {
+    const next = MEALS.find(({ key }) => key !== 'snack' && !logged.has(key))
+    return next ? { meal: next.key, named: true } : { meal: 'snack', named: false }
+  }
+  const meal = day.dinnerBest && !logged.has('dinner') ? 'dinner' : decideDefaultMeal(logged, now)
+  return { meal, named: preMeal(logged, now) !== null }
+}

@@ -17,7 +17,7 @@
    詳細對照與裁決記在委派回報，不重複寫在這裡）。 */
 import { test, expect, type Page } from '@playwright/test'
 import { mkdir, rm } from 'node:fs/promises'
-import { check, closeFirstRow, deleteViaTap, grabPoint, leg, must, mustText, numFrom, openApp, prevDay, resultNames, slowDrag, openStepper } from './harness'
+import { check, closeFirstRow, deleteViaTap, grabPoint, leg, must, mustText, numFrom, openApp, prevDay, resultNames, slowDrag, openStepper, FIX_SWIPE, mealItems, openMeal } from './harness'
 
 const SHOTS_DIR = 'e2e/shots'
 
@@ -45,7 +45,8 @@ test('Tally UI 回歸', async ({ page }) => {
   await rm(SHOTS_DIR, { recursive: true, force: true })
   await mkdir(SHOTS_DIR, { recursive: true })
 
-  await openApp(page)
+  // 午餐兩樣（雞胸餐盒、溫泉蛋）：只有一樣的餐打開就是編輯、不能左滑
+  await openApp(page, {}, FIX_SWIPE)
 
   async function step(name: string, run: () => Promise<void>) {
     ran++
@@ -72,31 +73,29 @@ test('Tally UI 回歸', async ({ page }) => {
     for (const [sel, label] of [
       ['.gauge-num', '主數字'],
       ['.gauge-lead', '主數字標籤'],
-      ['.gauge .bar .fill', '熱量條'],
+      ['.wr .wr-day', '週列的柱子'],
       ['.macros .macro:nth-child(1) .fill', '蛋白質條'],
       ['.macros .macro:nth-child(2) .fill', '脂肪條'],
       ['.macros .macro:nth-child(3) .fill', '碳水條'],
-      ['.timeline', '時間軸'],
+      ['.timeline', '捲動區'],
+      ['.meals .meal', '餐列'],
       ['button.cta', '記一筆'],
       ['.tabbar .tab', '分頁按鈕'],
     ] as const) {
       await must(page, sel, label)
     }
     check((await page.locator('.tabbar .tab').count()) === 2, '分頁按鈕數：預期 2（飲食／設定）')
-    // v2.3：CTA 已無文字，改驗 aria-label
-    check(
-      (await page.locator('button.cta').getAttribute('aria-label')) === '記一筆',
-      'CTA 的 aria-label 應為「記一筆」',
-    )
+    // v2.197：CTA 寫字（樣張底列）
+    check(((await page.locator('button.cta').textContent()) ?? '').trim() === '記一筆', 'CTA 應寫「記一筆」')
 
     // 目標熱量不硬編（app 自己算），只驗畫面三個數字彼此自洽
-    const cur = await numFrom(page, '.gauge-side .cur')
-    const tgt = await numFrom(page, '.gauge-side .tgt')
+    const said = /已攝取 (\d+) 大卡，目標 (\d+) 大卡/.exec((await page.locator('.gauge-side').textContent()) ?? '')
+    const [cur, tgt] = [Number(said?.[1]), Number(said?.[2])]
     const lead = await numFrom(page, '.gauge-num')
-    check(cur === 540, `已吃：預期 540（120+420），實際 ${cur}——sumIntake 沒把兩筆加對`)
+    check(cur === 620, `已吃：預期 620（120+420+80），實際 ${cur}——sumIntake 沒把三筆加對`)
     check(lead === tgt - cur, `主數字與「目標 − 已吃」對不上：${lead} ≠ ${tgt} − ${cur}`)
-    const itemCount = await page.locator('.timeline .item').count()
-    check(itemCount === 2, `時間軸品項數：預期 2，實際 ${itemCount}`)
+    const names = await mealItems(page)
+    check(names.join() === '乳清（1匙）,雞胸餐盒,溫泉蛋', `四餐收著時讀到的品項不對：${names.join()}`)
   })
 
   await step('開 sheet — 進場契約', async () => {
@@ -212,12 +211,12 @@ test('Tally UI 回歸', async ({ page }) => {
      單值 active state，互斥仍然是它的自然結果，不靠任何 closeOthers 邏輯。
      左滑露出刪除鈕那條手勢路徑沒有改動，覆蓋在 inline-edit.spec.ts 與下方的水平溢位斷言。 */
   await step('點擊品項 — 展開就地編輯與自動收合其他列（v2.20）', async () => {
-    await page.waitForSelector('.timeline .item-row', { timeout: 3000 })
+    await openMeal(page, 'lunch')
     const rows = page.locator('.timeline .item-row')
     const rowCount = await rows.count()
-    check(rowCount >= 2, `時間軸品項不足 2 筆（實際 ${rowCount}），測不了「自動關其他列」`)
+    check(rowCount >= 2, `午餐品項不足 2 筆（實際 ${rowCount}），測不了「自動關其他列」`)
     const items = page.locator('.timeline .item-content')
-    check((await items.count()) >= 2, '時間軸可點品項不足 2 個')
+    check((await items.count()) >= 2, '可點品項不足 2 個')
     const [a, b] = [rows.nth(0), rows.nth(1)]
     await items.nth(0).click()
     await settle(page, 300)
@@ -245,19 +244,18 @@ test('Tally UI 回歸', async ({ page }) => {
     // .timeline 因 overflow-y:auto 使另一軸算成 auto，沒裁切就變成整條時間軸可橫向拖動
     // （捲軸被 scrollbar-width:none 藏起來，使用者只會看到版面莫名滑走）。
     const overflowX = await page.locator('.timeline').evaluate((el) => el.scrollWidth - el.clientWidth)
-    check(overflowX === 0, `時間軸有 ${overflowX}px 水平溢位——刪除鈕收起時停在列外沒被裁切`)
+    check(overflowX === 0, `捲動區有 ${overflowX}px 水平溢位——刪除鈕收起時停在列外沒被裁切`)
   })
 
   await step('刪除的 undo 窗 — 樂觀移除、復原把那一列放回去（v2.1）', async () => {
     const before = await page.locator('.timeline .item').count()
-    check(before >= 2, `時間軸品項不足 2 筆（實際 ${before}），測不了刪除與復原`)
+    check(before >= 2, `午餐品項不足 2 筆（實際 ${before}），測不了刪除與復原`)
     const firstName = ((await page.locator('.timeline .item .nm').first().textContent()) ?? '').trim()
 
     // 第二列此時編輯區是展開的（上一條路徑點開的），裡面的刪除鈕已可點
+    // 第一列的編輯區收到 0 高之後還會留在 DOM 約 0.4 秒（等餐別白塊的 spring 停），兩顆刪除鈕並存，所以等它卸載
+    await expect(page.locator('.timeline .item-editor')).toHaveCount(1)
     await page.locator('.timeline .item-editor .ed-del').click()
-    // ponytail: fixture 每餐只有一筆，刪掉等於整個 <ul> 隨餐次轉「待記錄」一起卸載，
-    // AnimatePresence 的退場動畫其實不會跑（DOM 20ms 內就移除）。這個等待只是保險。
-    // 要真的覆蓋退場動畫，fixture 得有某一餐兩筆以上——留給下次擴 fixture 時一起做。
     await settle(page, 400)
     const afterDelete = await page.locator('.timeline .item').count()
     check(afterDelete === before - 1, `刪除後品項數應為 ${before - 1}，實際 ${afterDelete}`)
@@ -283,7 +281,7 @@ test('Tally UI 回歸', async ({ page }) => {
 
     // 復原回來的那一列必須還能再刪一次。v2.1 第一版的 deletingIds 只加不減，
     // 復原後該列的刪除鈕永久 disabled——這條就是為了鎖住那個 bug
-    await deleteViaTap(page)
+    await deleteViaTap(page, 'lunch', firstName)
     await settle(page, 400)
     const afterRedelete = await page.locator('.timeline .item').count()
     check(afterRedelete === before - 1, `復原後再刪一次應剩 ${before - 1} 筆，實際 ${afterRedelete}——那一列刪不掉了`)
@@ -293,7 +291,7 @@ test('Tally UI 回歸', async ({ page }) => {
 
   await step('滑到底直接刪除（v2.1）——同時證明底下那條縱向測試不是假通過', async () => {
     const before = await page.locator('.timeline .item').count()
-    check(before >= 1, '時間軸沒有品項，測不了滑到底刪除')
+    check(before >= 1, '沒有展開的品項，測不了滑到底刪除')
     // 純橫向拖過列寬 45%：這一條必須真的刪掉。它同時是下一條（縱向不可誤刪）的對照組——
     // 若拖曳路徑根本沒被觸發，這裡會先失敗，而不是讓下一條在無事發生的情況下綠著
     const start = await grabPoint(page)
@@ -309,7 +307,7 @@ test('Tally UI 回歸', async ({ page }) => {
 
   await step('縱向捲動帶左偏不可以刪東西（v2.1 回歸鎖）', async () => {
     const before = await page.locator('.timeline .item').count()
-    check(before >= 1, '時間軸沒有品項，測不了誤刪')
+    check(before >= 1, '沒有展開的品項，測不了誤刪')
     // 先往下（觸發 motion 的 dragDirectionLock 鎖在 Y 軸）再大幅左移。
     // 這一列不會有任何位移，但指標的原始 offset.x 照樣累積到刪除門檻以上——
     // 第一版就是拿 offset.x 當門檻，於是畫面毫無變化卻靜默刪掉一筆
@@ -348,22 +346,23 @@ test('Tally UI 回歸', async ({ page }) => {
       /^週[一二三四五六日] \d+\/\d+$/.test(h1TextToday),
       `今日頁 h1 應為「週X M/D」格式的日期，實際「${h1TextToday}」`,
     )
-    await must(page, '.datectl-week', '週列')
+    await must(page, '.wr', '週列')
     // v2.47 翻案（往未來只開一天）與 v2.53 換元件之後，「界在哪」的完整路徑在 interaction.spec.ts；
     // 這裡只鎖「今天可以往前走」與回今天的語意，避免累積回歸再長出第二份。
     check((await page.locator('button.date-today-btn').count()) === 0, '今天時不應出現「回今天」鈕')
     await prevDay(page)
     await settle(page, 500)
-    await mustText(page, '.gauge-lead', '攝取', '歷史日主數字標籤應為「攝取」不是「還能吃／超出」')
+    // v2.197：昨天只記了一餐，還沒交代完，寫「已記」；三餐都交代了才寫「攝取」（week-card.spec）
+    await mustText(page, '.gauge-lead', '已記', '歷史日主數字標籤應為「已記」不是「還能吃／超出」')
     await must(page, 'button.date-today-btn', '回今天鈕（歷史日應出現）')
     await page.click('button.date-today-btn')
     await settle(page, 500)
     check((await page.locator('button.date-today-btn').count()) === 0, '點「回今天」後回今天鈕應消失')
-    // review 抓到的焦點流失：「回今天」鈕自己會被卸載，焦點要接到 .datectl 容器，
+    // review 抓到的焦點流失：「回今天」鈕自己會被卸載，焦點要接到日期標題（v2.197；以前是外層容器），
     // 不能掉回 body（掉回 body 代表鍵盤使用者按完之後找不到自己在哪）
     check(
-      await page.evaluate(() => document.activeElement?.classList.contains('datectl') ?? false),
-      '點「回今天」後焦點沒有接到 .datectl 容器（掉回 body 或別的地方）',
+      await page.evaluate(() => document.activeElement?.classList.contains('datectl-title') ?? false),
+      '點「回今天」後焦點沒有接到日期標題（掉回 body 或別的地方）',
     )
   })
 

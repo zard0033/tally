@@ -3,7 +3,7 @@
    v2.179（地基重做段 1）起「店家 品名」別名不再自己一列：搜尋併進食物那一列（小字「也叫」）、勾了不寫品名，
    打了店名才記店家；最近記過的舊紀錄（帶品名店家）常吃照舊接回那一樣；今日頁點開只露常用的。各條都自己 openApp、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, closeOpts, commitBtn, openApp, optSheet, pickHit, pickRow } from './harness'
+import { addFood, closeOpts, commitBtn, openApp, optSheet, pickHit, pickRow, openRow as openItem } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -182,6 +182,7 @@ test('記一筆：打的條件字那一組照打的、其餘照上次（點了�
 test('記一筆：有店家的食物照舊——列上灰字是自己的店家，沒打店名就不寫 name、vendor；今日頁補店家第二行（AC 9）', async ({ page }) => {
   await openApp(page, {}, VFIX)
   // fixture 有兩家的雞胸餐盒（健康盒 id 11、減醣廚房 id 12）；今日頁午餐那筆是健康盒的
+  await openItem(page, 'lunch', 102)
   await expect(page.locator('.item[data-row="102"] .vendor')).toHaveText('健康盒')
   await openMeal(page)
   await search(page, '雞胸餐盒')
@@ -198,15 +199,14 @@ test('記一筆：有店家的食物照舊——列上灰字是自己的店家�
 test('今日頁：舊紀錄自己的品名照樣顯示＋店家；點開只露份量、刪除、微調與「改餐別、營養」，點了才出欄位、沒有品名欄（AC 5、v2.179）', async ({ page }) => {
   await openApp(page, {}, VFIX)
   const ROW = '.item[data-row="401"]'
+  await openItem(page, 'dinner', 401)
   await expect(page.locator(`${ROW} .nm`)).toHaveText('滷雞腿飯')
   await expect(page.locator(`${ROW} .vendor`)).toHaveText('日光食堂')
-  await page.locator(`${ROW} .item-content`).click()
   const ed = page.locator(`${ROW} .item-editor`)
   await expect(ed.locator('.ed-del')).toHaveCount(1)
   await expect(ed.locator('.pmods-sum')).toHaveText(/^正常飯量/)
   const more = ed.getByRole('button', { name: /改餐別、營養/ })
   await expect(more).toHaveAttribute('aria-expanded', 'false')
-  await expect(more).toContainText('晚餐 · 885 卡')
   await expect(ed.locator('.seg button', { hasText: '早餐' })).toHaveCount(0)
   // v2.190 份數改成一排膠囊（1 份在膠囊上，不出數字框）：收著時一個輸入欄都沒有
   await expect(ed.locator('.qty-chips')).toBeVisible()

@@ -34,11 +34,11 @@ const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   },
 ]
 
-/* 底部列的分頁 pill（<nav> 只包分頁，CTA 不在裡面——理由見 App.tsx 底部列註解）。
+/* 底部列的分頁（<nav> 只包分頁，CTA 不在裡面——理由見 App.tsx 底部列註解）。
    選中態指示器（v2.5）：只在被選中的那顆 .tab 裡渲染 <motion.span layoutId>，
    各分頁共用同一個 layoutId——切換時上一顆卸載、下一顆掛載發生在同一次
    React commit，motion 的 projection 系統把這當成「同一個元素移動」，
-   自動在兩個掛載點之間做 FLIP（只動 transform），接管掉原本瞬跳的底色／邊框。
+   自動在兩個掛載點之間做 FLIP（只動 transform）：底下那條墨線滑過去（v2.197 起是線，原本是淡底膠囊）。
    --dur-mid（220ms）是 DESIGN.md「中等位移」級距，EASE 沿用全站的
    cubic-bezier(0.4,0,0.2,1)；reduced-motion 直接把 duration 降到 0，
    不是另外接 CSS transition-duration（indicator 的位移是 JS 端的

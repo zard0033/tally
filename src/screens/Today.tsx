@@ -1,28 +1,29 @@
-/* 今日頁：熱量量尺＋三大營養素條＋餐別時間軸＋左滑刪除。
-   行為與視覺對齊 DESIGN.md v2.1：日期區「週二 7/28」＋回今天安靜文字鈕；
-   左滑刪除自 v2.1 改用 motion drag 手刻（取代 react-swipeable-list——那個套件拖曳中
+/* 今日頁（v2.197 杯貼樣式，樣張 `_design-sample/today-sticker.html`）：天空（日期、大數字、週列）＋一張餐點卡（三大營養素、一餐一列）。
+   收合時四餐一屏看完；點一列在原地展開那一餐的品項，同時只開一餐。
+   左滑刪除自 v2.1 用 motion drag 手刻（取代 react-swipeable-list——那個套件拖曳中
    每一幀改 trailing actions 的 width，等於每幀觸發版面重排，真機體感與 iOS 有明顯落差；
-   motion 這條是純 transform，走合成層）。計算全部交給 src/lib/formulas.ts。 */
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { AnimatePresence, animate, motion, useMotionValue, type PanInfo } from 'motion/react'
+   motion 這條是純 transform，走合成層）。計算全部交給 src/lib/。 */
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { AnimatePresence, animate, motion, useIsPresent, useMotionValue, type PanInfo } from 'motion/react'
 import type { IntakeDetailPatch, IntakeRow } from '@/lib/api'
-import CategoryIcon, { CategoryStack } from '@/components/CategoryIcon'
+import { CategoryStack } from '@/components/CategoryIcon'
 import DateStrip from '@/components/DateStrip'
 import { useCountUp } from '@/components/useCountUp'
 import { Skel, SkelBlock } from '@/components/Skeleton'
 import { useSkyEdge } from '@/components/useSkyEdge'
 import { DeleteIcon } from '@/components/DeleteIcon'
-import { iconStack, leadCategory, rowCategory } from '@/lib/categories'
+import { iconStack, rowCategory } from '@/lib/categories'
 import { isPlannable, localDate, weekdayDate } from '@/lib/dates'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { DUR, EASE, sec, SETTLE_SPRING } from '@/lib/durations'
 import { CLICK_GRACE_MS, clampReleaseVelocity, shouldOpenSwipe } from '@/lib/swipePhysics'
 import { macroGap, num, pct, sumIntake } from '@/lib/formulas'
+import { byKcal } from '@/lib/mealRow'
 import { MEALS, type Meal, type MealKey } from '@/lib/meals'
 import { suffixOf, type CustomCtx, type Macros, type ModTarget } from '@/lib/portionMods'
-import { suggestLabel, type RepeatByMeal, type RepeatSuggestion, type SuggestSource } from '@/lib/mealSuggest'
+import { suggestLabel, suggestOver, type RepeatSuggestion, type SuggestSource } from '@/lib/mealSuggest'
 import { rowVendor } from '@/lib/mealVendor'
-import { askSkip, isMainMeal, msToNextAskBoundary, type MainMeal } from '@/lib/weekBudget'
+import { askSkip, isMainMeal, msToNextAskBoundary, unresolvedMeals, type MainMeal } from '@/lib/weekBudget'
 import ItemEditor from './ItemEditor'
 import TodayScene from './TodayScene'
 import WeekCard from './WeekCard'
@@ -31,7 +32,7 @@ import type { TodayProps } from './types'
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const MACRO_LABEL: Record<'protein' | 'fat' | 'carb', string> = { protein: '蛋白質', fat: '脂肪', carb: '碳水' }
 
-/* 左滑的距離（放手是否開啟的判定在 lib/swipePhysics）。REVEAL＝44px 圓鈕＋兩側留白，就是「開啟」時停下來的位置；
+/* 左滑的距離（放手是否開啟的判定在 lib/swipePhysics）。REVEAL＝44px 刪除鈕＋兩側留白，就是「開啟」時停下來的位置；
    FULL_AT＝拖過列寬這個比例放手，直接刪除（iOS 提醒事項的滑到底行為，配 undo 才安全）。 */
 const REVEAL = 56
 const FULL_AT = 0.45
@@ -50,6 +51,7 @@ export default function Today(props: TodayProps) {
     markedDates,
     onGoToDate,
     onViewMonth,
+    sheetOpen,
     onOpenSheet,
     onDeleteIntake,
     justAddedIds,
@@ -63,7 +65,6 @@ export default function Today(props: TodayProps) {
     repeatBusyKey,
     repeatErr,
     onAddRepeat,
-    onDecide,
     week,
     weekBmr,
     onWeekRetry,
@@ -86,26 +87,67 @@ export default function Today(props: TodayProps) {
      一份、只改了這裡，結果明天的確認列退化成「共 N」（deep review 抓到）。 */
   const isPast = !isPlannable(currentDate)
 
+  /* 展開的那一餐：同時只開一餐，換日期就收起來。 */
+  const [openMeal, setOpenMeal] = useState<MealKey | null>(null)
   /* 品項列同時只有一列是「活躍」的，而活躍有兩種樣子：左滑露出刪除鈕（swipe）、
      點按展開就地編輯（edit）。v2.0 曾拆成 raisedId／openingId／manualOpenId 三個並行
      id，v2.1 收斂成單一 openId；v2.20 加入編輯區後仍維持單值——把 mode 併進同一顆
      state（而不是再開一個 editingId），「開一列自動關他列」「同一列不會同時滑開又展開」
      這兩件事就都是單值 state 的自然結果，不必寫任何互斥邏輯。 */
   const [active, setActive] = useState<{ id: number; mode: 'swipe' | 'edit' } | null>(null)
-
-  /* 點品項：已展開就收合；正滑開著則先收回滑動（iOS 的慣例是列滑開時點它等於取消），
-     不直接跳進編輯——那一下點擊使用者多半是想關掉刪除鈕。 */
-  const toggleEdit = useCallback((id: number) => {
-    setEditErr(null)
-    setActive((prev) => (prev?.id === id ? null : { id, mode: 'edit' }))
-  }, [])
-  const setSwipe = useCallback((id: number, open: boolean) => {
-    setActive((prev) => (open ? { id, mode: 'swipe' } : prev?.id === id ? null : prev))
-  }, [])
-  const closeActive = useCallback(() => {
-    setEditErr(null)
+  const [calOpen, setCalOpen] = useState(false)
+  // 按底列開記一筆或吃什麼就收起月曆（月曆開著時只有底列按得到）：記完回來要看得到剛加的那一列
+  if (sheetOpen && calOpen) setCalOpen(false)
+  const [seenDate, setSeenDate] = useState(currentDate)
+  if (seenDate !== currentDate) {
+    setSeenDate(currentDate)
+    setOpenMeal(null)
     setActive(null)
-  }, [])
+  }
+  /* 存檔是 async：回來時人可能已經換到別天、或點開別餐，回呼要看「現在」的值，不是送出當下的。 */
+  const now = useRef({ date: currentDate, openMeal })
+  useLayoutEffect(() => {
+    now.current = { date: currentDate, openMeal }
+  }, [currentDate, openMeal])
+
+  /* 就地編輯的失敗訊息存在**這一層**，不存在 ItemEditor 裡：收合／左滑／點另一列時 ItemEditor 會卸載，
+     錯誤若只活在它的 local state，畫面會靜靜退回舊值，使用者以為存好了（impeccable critique 抓到）。 */
+  const [editErr, setEditErr] = useState<{ id: number; msg: string } | null>(null)
+  const clearErr = (ids: readonly number[]) => setEditErr((prev) => (prev && ids.includes(prev.id) ? null : prev))
+
+  /* 點餐列：展開／收起那一餐。只有一樣的餐直接打開編輯（不用點兩次）；上次存失敗的那一樣也直接打開，錯誤寫在裡面。 */
+  const closeMeal = (meal: MealKey) => {
+    /* 品項列跟著卸載，焦點先搬到餐列，不然會掉回 body */
+    const el = document.querySelector<HTMLElement>(`[data-screen="today"] .meal[data-meal="${meal}"]`)
+    if (el?.querySelector('.meal-fold')?.contains(document.activeElement)) el.querySelector<HTMLElement>('.meal-main')?.focus({ preventScroll: true })
+    clearErr(rows?.filter((x) => x.meal === meal).map((x) => x.id) ?? [])
+    setOpenMeal(null)
+    setActive(null)
+  }
+  const toggleMeal = (meal: MealKey) => {
+    if (openMeal === meal) return closeMeal(meal)
+    const items = rows?.filter((x) => x.meal === meal) ?? []
+    const first = items.find((x) => x.id === editErr?.id) ?? (items.length === 1 ? items[0] : undefined)
+    setOpenMeal(meal)
+    setActive(first ? { id: first.id, mode: 'edit' } : null)
+  }
+  /* 點品項：已展開就收合；正滑開著則先收回滑動（iOS 的慣例是列滑開時點它等於取消），
+     不直接跳進編輯——那一下點擊使用者多半是想關掉刪除鈕。只有一樣的餐沒有「收回清單」這一層，收合＝收起整餐。 */
+  const collapseItem = (r: IntakeRow) => {
+    if (rows?.filter((x) => x.meal === r.meal).length === 1) return closeMeal(r.meal)
+    clearErr([r.id])
+    setActive(null)
+  }
+  const tapItem = (r: IntakeRow) => {
+    if (active?.id !== r.id) {
+      clearErr([r.id])
+      setActive({ id: r.id, mode: 'edit' })
+    } else if (active.mode === 'edit') collapseItem(r)
+    else setActive(null)
+  }
+  const setSwipe = (id: number, open: boolean) => {
+    setActive((prev) => (open ? { id, mode: 'swipe' } : prev?.id === id ? null : prev))
+  }
 
   /* 沒有 deletingIds 這種「刪除中」旗標了：刪除已改成樂觀移除，按下去那一列當場離開
      清單，不存在「按了沒反應所以再按一次」的窗口。連點同一列的守衛改放在 App.tsx
@@ -120,57 +162,48 @@ export default function Today(props: TodayProps) {
     [onDeleteIntake],
   )
 
-  /* 就地編輯的失敗訊息存在**這一層**，不存在 ItemEditor 裡。
-     `patchIntakeRow` 是「先送出、成功才更新畫面」，而 ItemEditor 會在收合／左滑／點另一列
-     時卸載——錯誤若只活在它的 local state，「按了 + → 途中收合 → PATCH 失敗」這條路徑上
-     `setErr` 會打在已卸載的元件上（no-op），`setRows` 也因為失敗沒跑，畫面靜靜退回舊值，
-     使用者剛親眼看到 stepper 變 2，於是認定存好了（impeccable critique 抓到）。
-     修法是把錯誤提到 Today：失敗時把那一列拉回展開，訊息才有地方顯示、也才活得比編輯區久。 */
-  const [editErr, setEditErr] = useState<{ id: number; msg: string } | null>(null)
-  const runEdit = useCallback(async (id: number, send: () => Promise<void>) => {
+  /* 存失敗：沒有別餐開著就重新打開那一餐、那一樣（訊息才有地方顯示）；有別餐開著就不搶，寫在那一餐收合列的副標。
+     同一餐裡也**不能蓋掉使用者這期間已經點開的別列**（送出 A 之後、reject 之前點開了 B）。 */
+  const runEdit = async (row: IntakeRow, send: () => Promise<void>) => {
+    const { id, meal } = row
+    const date = currentDate
     try {
       await send()
-      setEditErr((prev) => (prev?.id === id ? null : prev))
+      clearErr([id])
     } catch (e) {
       setEditErr({ id, msg: friendlyError(errMsg(e)) })
-      /* 訊息要有地方顯示，把那一列拉回來——但**不能蓋掉使用者這期間已經切去的別列**：
-         這是 async 回呼的典型競態（送出 A 之後、reject 之前使用者點開了 B），窗口窄但
-         代價是把他正在操作的編輯區突然關掉（precommit review 抓到）。 */
-      setActive((prev) => (prev && prev.id !== id ? prev : { id, mode: 'edit' }))
+      if (now.current.date === date && (now.current.openMeal === null || now.current.openMeal === meal)) {
+        setOpenMeal(meal)
+        setActive((prev) => (prev && prev.id !== id ? prev : { id, mode: 'edit' }))
+      }
       throw e // 讓 ItemEditor 回滾自己的樂觀值
     }
-  }, [])
+  }
 
-  const handleChangeQty = useCallback(
-    (id: number, qty: number) => runEdit(id, () => onUpdateIntakeQty(id, qty)),
-    [runEdit, onUpdateIntakeQty],
-  )
-
-  const handleChangeDetail = useCallback(
-    (id: number, patch: IntakeDetailPatch) => runEdit(id, () => onUpdateIntakeDetail(id, patch)),
-    [runEdit, onUpdateIntakeDetail],
-  )
-
-  /* 改餐別成功後收合編輯區。**原本寫「讓 FLIP layout 動畫帶著它移動、使用者看得到去向」
-     是錯的宣稱**：那一筆會進到另一個 MealNode 的 <ul>，React 只能卸載舊實例＋掛載新實例，
-     裸 `layout` 跨不過去（能跨的只有 `layoutId`）。實測蓋章追蹤：+80ms 時同一筆同時存在
-     兩份、來源餐別標題顯示「午餐 0」，+160ms 舊的消失、新的憑空出現（`initial={false}`
-     連進場都沒有）。所以「看得到去向」要靠別的機制——成功後把新位置捲進視野並把焦點帶
-     過去，這在真實密度（一餐 3–5 筆、時間軸可視高度只剩約 430px）下更重要：目的地餐別
-     多半根本不在畫面上，不捲的話那一筆就是「消失」。 */
-  const handleChangeMeal = useCallback(
-    async (id: number, meal: MealKey) => {
-      await runEdit(id, () => onUpdateIntakeMeal(id, meal))
-      setActive((prev) => (prev?.id === id ? null : prev))
-      // 等 React 把它掛到新的餐別區段之後才找得到節點
-      requestAnimationFrame(() => {
-        const el = document.querySelector<HTMLElement>(`[data-row="${id}"]`)
-        el?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' })
-        el?.querySelector<HTMLButtonElement>('.item-content')?.focus({ preventScroll: true })
-      })
-    },
-    [runEdit, onUpdateIntakeMeal],
-  )
+  /* 改餐別成功：打開目的餐、捲到那一樣、焦點放上去——那一筆換了一個 <ul>，React 只能卸載舊實例＋掛載新實例，
+     不帶的話使用者看到的是它「消失」。捲動等展開動畫跑完（trayOpened）：高度還在長的時候算出來的位置是錯的。
+     存檔途中已經換日期或點開別餐的，不把人拉走。 */
+  const scrollTo = useRef<number | null>(null)
+  const handleChangeMeal = async (row: IntakeRow, meal: MealKey) => {
+    const date = currentDate
+    await runEdit(row, () => onUpdateIntakeMeal(row.id, meal))
+    if (now.current.date !== date || now.current.openMeal !== row.meal) return
+    scrollTo.current = row.id
+    setOpenMeal(meal)
+    // 目的餐原本是空的，這一樣就是唯一的一樣：照「只有一樣就直接編輯」
+    setActive(rows?.some((x) => x.meal === meal) ? null : { id: row.id, mode: 'edit' })
+    /* 等 React 把它掛到新的餐別區段之後才找得到節點。一定要限定在目的餐裡找：來源餐的清單正在收合，
+       裡面還有同一個 data-row 的舊節點，抓到它的話動畫一結束焦點就掉回 body */
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-meal="${meal}"] [data-row="${row.id}"] .item-content`)?.focus({ preventScroll: true })
+    })
+  }
+  const trayOpened = (mealEl: HTMLElement) => {
+    const id = scrollTo.current
+    scrollTo.current = null
+    const el = (id !== null && mealEl.querySelector<HTMLElement>(`[data-row="${id}"]`)) || mealEl
+    el.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' })
+  }
 
   const eaten = rows ? sumIntake(rows) : null
   const eatenKcal = eaten ? Math.round(eaten.kcal) : null
@@ -179,7 +212,14 @@ export default function Today(props: TodayProps) {
 
   const edge = useSkyEdge()
 
-  /* 「沒吃／補記」與這週卡看現在幾點、今天是哪天：在下一個 11 點、15 點或午夜重畫一次（review N4），
+  /* 過去某天三餐都交代了才寫「攝取」；有空的、或還不知道有沒有按過沒吃（這週沒讀到），寫「已記」——不是全部吃的。 */
+  const skips = skipsOf(currentDate)
+  const skipsReady = week.state === 'done'
+  const settled =
+    rows !== null && unresolvedMeals({ kcal: 0, logged: new Set(rows.map((x) => x.meal)), skipped: skipsReady ? skips : new Set() }).length === 0
+  const lead = !isPast ? (over ? '超出' : '還能吃') : rows === null || settled ? '攝取' : '已記'
+
+  /* 「沒記／沒吃」與週列看現在幾點、今天是哪天：在下一個 11 點、15 點或午夜重畫一次（review N4），
      一直開著也會在時段過了的當下冒出來，不必等使用者切日期。同時只有一個計時器，卸載就清掉。 */
   const [clockTick, setClockTick] = useState(0)
   useEffect(() => {
@@ -188,16 +228,6 @@ export default function Today(props: TodayProps) {
   }, [clockTick])
   const nowDay = localDate()
   const nowHour = new Date().getHours()
-
-  /* 這週卡底下「這週 N 餐沒記」（v2.166）：最早那天不是正在看的就換過去；已經在那天就把第一個在問「沒吃」的那一列
-     捲到畫面中間、焦點放上去（不然點了什麼都沒發生）。 */
-  function showMissed(iso: string) {
-    if (iso !== currentDate) return onGoToDate(iso)
-    const row = document.querySelector<HTMLElement>('[data-screen="today"] .todo-ask')
-    if (!row) return
-    row.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' })
-    row.querySelector<HTMLElement>('.todo-row')?.focus({ preventScroll: true })
-  }
 
   /* 記完一餐的那句話（訓練分頁改版 D2-b，使用者 2026-11-23 選）：某一餐從「沒記」變成「記了」的那一下（只看剛加入的那幾筆，
      載入、換日期、編輯都不算），頂端浮出「晚餐記好了 · 還能吃 420 卡」約 2 秒；今天的早、午、晚三餐因此都記了（點心不算必要），
@@ -237,8 +267,11 @@ export default function Today(props: TodayProps) {
     return () => window.clearTimeout(t)
   }, [toast])
 
+  // 點目前這天（柱子或月曆）：月曆開著就收起來
+  const pickDay = (iso: string) => (iso === currentDate ? setCalOpen(false) : onGoToDate(iso))
+
   return (
-    <div className={`main${over ? ' is-over' : ''}`} data-screen="today">
+    <div className="main" data-screen="today">
       <div className="log-toast-wrap" role="status" aria-live="polite">
         {toast && (
           <div key={toast.seq} className="log-toast" data-testid="log-toast" style={{ '--log-toast-ms': `${LOG_TOAST_MS}ms` } as CSSProperties}>
@@ -246,128 +279,115 @@ export default function Today(props: TodayProps) {
           </div>
         )}
       </div>
-      {/* v2.122：天空與三大營養素跟著時間軸一起捲（.timeline 是整頁唯一的捲動區）。插圖把頂端撐高了約 70px，
-          固定不動的話 393×745 下時間軸只剩不到 300px，展開最後一列的編輯區（約 322px）整塊放不進去。 */}
-      <div className="timeline" ref={edge.ref} onScroll={edge.sync}>
-        {/* v2.122：日期元件與「還能吃」坐在插圖的天空上。插圖在最底層、絕對定位，跟著這一塊的高度走——
-            月曆展開時天空往上長，山坡永遠貼在最下面。 */}
-        <div className="sky is-today">
-          <TodayScene key={currentDate} date={currentDate} />
-          {/* v2.53：日期元件從 v2.4 的 `‹ 日期 ›` 膠囊換成週列＋月曆（src/components/DateStrip.tsx；
-              決策與被推翻的舊決定見 DESIGN.md「日期切換」）。h1 在元件裡面。 */}
-          <header className="topbar">
-            <DateStrip date={currentDate} marked={markedDates} onSelect={onGoToDate} onViewMonth={onViewMonth} />
-          </header>
+      {/* 整頁唯一的捲動區。月曆開著時餐點卡是 inert：點在上面的那一下會落到這一層，只收月曆、不會點到餐列。
+          捲動照常——矮螢幕的月曆比一屏長，要能捲到最後一列日期。 */}
+      <div
+        className="timeline"
+        ref={edge.ref}
+        onScroll={edge.sync}
+        onClick={calOpen ? (e) => !(e.target as Element).closest('.sky') && setCalOpen(false) : undefined}
+      >
+        <TodayScene date={currentDate}>
+          <DateStrip date={currentDate} marked={markedDates} open={calOpen} onOpenChange={setCalOpen} onSelect={onGoToDate} onViewMonth={onViewMonth}>
+            <section className={`gauge${!isPast && over ? ' is-over' : ''}`} aria-label={`${weekdayDate(currentDate)} 熱量`}>
+              <span className="gauge-lead">{lead}</span>
+              <span className="gauge-num" aria-live="polite">
+                {eatenKcal === null ? '—' : isPast ? eatenKcal : Math.abs(targetKcal - eatenKcal)}
+              </span>
+              {eatenKcal !== null && <span className="gauge-side sr-only">{`卡。已攝取 ${eatenKcal} 大卡，目標 ${targetKcal} 大卡`}</span>}
+            </section>
+            <WeekCard
+              data={week}
+              date={currentDate}
+              today={nowDay}
+              target={targets.kcal}
+              bmr={weekBmr}
+              marked={markedDates}
+              onRetry={onWeekRetry}
+              onSelect={pickDay}
+            />
+          </DateStrip>
+        </TodayScene>
 
-          {/* 補遺①：這個 aria-label 原本寫死「今日熱量」，**在歷史日就已經是錯的**（不是這輪引入，
-              但這輪明知就不能照抄）。改成跟著檢視日走，讀屏使用者才知道自己在看哪一天。 */}
-          <section className="gauge" aria-label={`${weekdayDate(currentDate)} 熱量`}>
-            <div className="gauge-top">
-              <div>
-                <div className="gauge-lead">{eatenKcal === null ? '還能吃' : isPast ? '攝取' : over ? '超出' : '還能吃'}</div>
-                <div aria-live="polite">
-                  <span className="gauge-num">
-                    {eatenKcal === null ? '—' : isPast ? eatenKcal : Math.abs(targetKcal - eatenKcal)}
-                  </span>
-                  <span className="gauge-unit">卡</span>
-                </div>
-              </div>
-            </div>
-            {/* 量尺縮成大數字底下的一小段，數對接在右邊：「還能吃」才是主角，這兩個是它的出處 */}
-            <div className="gauge-meta">
-              <div className="bar" aria-hidden="true">
-                <div className="fill" style={{ width: `${eaten ? pct(eaten.kcal, targets.kcal) : 0}%` }} />
-              </div>
-              <div
-                className="gauge-side pair"
-                role="group"
-                aria-label={eatenKcal === null ? undefined : `已攝取 ${eatenKcal} 大卡，目標 ${targetKcal} 大卡`}
-              >
-                <span aria-hidden="true">
-                  <span className="cur">{eatenKcal ?? '—'}</span>
-                  <span className="sep">/</span>
-                  <span className="tgt">{targetKcal}</span>
-                </span>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <section className="macros" aria-label="三大營養素">
-          {(['protein', 'fat', 'carb'] as const).map((key) => {
-            const cur = eaten ? eaten[key] : null
-            const target = targets[key]
-            /* 判定只看熱量和蛋白質（v2.196，spec「上游重做」第 10 條，使用者 2026-12-15）：三條都沒有超過狀態——
-               脂肪、碳水照樣寫吃了多少／目標，但不轉紅、不加高；蛋白質是下限，標籤寫「至少 N g」、數值只寫吃了多少與還差多少。 */
-            const isProtein = key === 'protein'
-            const curTxt = cur === null ? '—' : cur.toFixed(1)
-            const tgtTxt = String(Math.round(target))
-            // 歷史日不顯示：缺口問的是「還能補多少」，過去的日子沒有這個問題
-            const gap = isPast || cur === null ? null : macroGap(cur, target)
-            return (
-              <div className={`macro${isProtein ? ' is-protein' : ''}`} key={key}>
-                <div className="lbl">{MACRO_LABEL[key]}{isProtein && <span className="min">至少 {tgtTxt} g</span>}</div>
-                <div className="track-box" aria-hidden="true">
-                  <div className="track">
+        <div className="meals" inert={calOpen}>
+          <section className="macros" aria-label="三大營養素">
+            {(['protein', 'fat', 'carb'] as const).map((key) => {
+              const cur = eaten ? eaten[key] : null
+              const target = targets[key]
+              /* 判定只看熱量和蛋白質（v2.196，使用者 2026-12-15）：三條都沒有超過狀態、不轉紅。
+                 蛋白質是下限：今天與明天只說還差多少，到了就是「夠了」；過去的日子沒有「還能補多少」，寫吃了多少。 */
+              const isProtein = key === 'protein'
+              const gap = isPast || cur === null ? null : macroGap(cur, target)
+              const said = cur === null ? undefined : `${MACRO_LABEL[key]} ${cur.toFixed(1)} 克，${isProtein ? '至少' : '目標'} ${Math.round(target)} 克${gap === null ? '' : `，還差 ${gap} 克`}`
+              return (
+                <div className={`macro${isProtein ? ' is-protein' : ''}`} key={key} role="group" aria-label={said}>
+                  <p aria-hidden={cur !== null}>
+                    <span className="lbl">{MACRO_LABEL[key]}</span>
+                    <span className="val">
+                      {cur === null ? (
+                        '—'
+                      ) : isProtein && !isPast ? (
+                        gap === null ? '夠了' : `差 ${gap} g`
+                      ) : (
+                        <>
+                          {Math.round(cur)}
+                          <small>/{Math.round(target)}</small>
+                        </>
+                      )}
+                    </span>
+                  </p>
+                  <div className="track" aria-hidden="true">
                     <div className="fill" style={{ width: `${cur === null ? 0 : pct(cur, target)}%` }} />
                   </div>
                 </div>
-                <div
-                  className="val pair"
-                  role="group"
-                  /* 「超出目標 126 克」會被讀成「超出了 126 克」，但 126 是目標值本身。
-                     拆成兩個子句消歧義（v2.20）。 */
-                  aria-label={cur === null ? undefined : `${MACRO_LABEL[key]} ${curTxt} 克，${isProtein ? '至少' : '目標'} ${tgtTxt} 克${gap === null ? '' : `，還差 ${gap} 克`}`}
-                >
-                  <span aria-hidden="true">
-                    <span className="cur">{curTxt}</span>
-                    {!isProtein && <><span className="sep">/</span><span className="tgt">{tgtTxt}</span></>}
-                    {gap !== null && <span className="gap">差 {gap}</span>}
-                  </span>
-                </div>
-              </div>
-            )
-          })}
-        </section>
+              )
+            })}
+          </section>
 
-        {/* 這週（v2.165）：放在今天的三大營養素之後、時間軸之前——大數字與三大是「今天」，卡片是「這週」，
-            不插進兩者中間（樣張沒有三大這一列）。 */}
-        <WeekCard data={week} today={nowDay} target={targets.kcal} bmr={weekBmr} onRetry={onWeekRetry} onGoToDate={onGoToDate} onShowMissed={showMissed} />
-
-        <div className="meals">
           {rows === null ? (
-            /* 四列餐別骨架，列高同 .todo-row（44px）。讀屏與 e2e 讀隱藏的「載入中…」 */
+            /* 四列骨架，列高同餐列。讀屏與 e2e 讀隱藏的「載入中…」 */
             <SkelBlock>
-              {['3em', '3em', '2.2em', '3em'].map((w, i) => (
-                <div key={i} className="skel-row"><Skel w={w} h="16px" /><Skel w="2.6em" /></div>
+              {['5em', '7em', '4em', '6em'].map((w, i) => (
+                <div key={i} className="meal-skel"><Skel h="44px" round /><Skel w={w} h="16px" /></div>
               ))}
             </SkelBlock>
           ) : (
-            renderTimeline(rows, currentDate, {
-              active,
-              justAddedIds,
-              onOpenSheet,
-              toggleEdit,
-              setSwipe,
-              closeActive,
-              handleDelete,
-              handleChangeQty,
-              handleChangeMeal,
-              handleChangeDetail,
-              modBaseOf,
-              modNames,
-              editErr,
-              repeatByMeal,
-              onAddRepeat,
-              onDecide,
-              repeatBusyKey,
-              repeatErr,
-              skips: skipsOf(currentDate),
-              onSetSkip: (meal, on) => onSetSkip(currentDate, meal, on),
-              today: nowDay,
-              hour: nowHour,
-              skipsReady: week.state === 'done',
-            })
+            MEALS.map((meal) => (
+              /* key 併上日期：換日期強制重掛，收合退場（lingering）、「剛記」這些單日的狀態才不會帶到別天 */
+              <MealRow
+                key={`${meal.key}-${currentDate}`}
+                meal={meal}
+                items={rows.filter((x) => x.meal === meal.key)}
+                isOpen={openMeal === meal.key}
+                onToggle={() => toggleMeal(meal.key)}
+                onOpened={trayOpened}
+                onClosed={() => setOpenMeal((prev) => (prev === meal.key ? null : prev))}
+                onOpenSheet={() => onOpenSheet(meal.key)}
+                asking={skipsReady && isMainMeal(meal.key) && askSkip(meal.key, currentDate, nowDay, nowHour)}
+                skipped={skips.has(meal.key as MainMeal)}
+                onSetSkip={(on) => onSetSkip(currentDate, meal.key as MainMeal, on)}
+                suggestion={repeatByMeal[meal.key]}
+                overOf={(x) => (isPast || !eaten ? 0 : suggestOver(eaten.kcal, x, targetKcal))}
+                past={isPast}
+                adding={{ busy: repeatBusyKey === `${currentDate}|${meal.key}`, locked: repeatBusyKey !== null }}
+                addErr={repeatErr?.key === `${currentDate}|${meal.key}` ? repeatErr.msg : null}
+                onAdd={(x) => onAddRepeat(currentDate, x)}
+                h={{
+                  active,
+                  justAddedIds,
+                  editErr,
+                  modBaseOf,
+                  modNames,
+                  onTap: tapItem,
+                  onSwipe: setSwipe,
+                  onCollapse: collapseItem,
+                  onDelete: handleDelete,
+                  onQty: (x, qty) => runEdit(x, () => onUpdateIntakeQty(x.id, qty)),
+                  onMeal: handleChangeMeal,
+                  onDetail: (x, patch) => runEdit(x, () => onUpdateIntakeDetail(x.id, patch)),
+                }}
+              />
+            ))
           )}
         </div>
       </div>
@@ -375,32 +395,21 @@ export default function Today(props: TodayProps) {
   )
 }
 
-interface TimelineHelpers {
+/** 展開後的品項列要用到的。 */
+interface ItemHelpers {
   active: { id: number; mode: 'swipe' | 'edit' } | null
   justAddedIds: ReadonlySet<number>
-  onOpenSheet: (meal: MealKey) => void
-  toggleEdit: (id: number) => void
-  setSwipe: (id: number, open: boolean) => void
-  closeActive: () => void
-  handleDelete: (id: number) => void
-  handleChangeQty: (id: number, qty: number) => Promise<void>
-  handleChangeMeal: (id: number, meal: MealKey) => Promise<void>
-  handleChangeDetail: (id: number, patch: IntakeDetailPatch) => Promise<void>
+  editErr: { id: number; msg: string } | null
   modBaseOf: (r: IntakeRow) => { target: ModTarget; base: Macros } | null
   /** 自己加的選項的名字（食物刪了的紀錄寫後綴用） */
   modNames: CustomCtx | null
-  editErr: { id: number; msg: string } | null
-  repeatByMeal: RepeatByMeal
-  onAddRepeat: (date: string, s: RepeatSuggestion) => void
-  onDecide: (meal: MealKey) => void
-  repeatBusyKey: string | null
-  repeatErr: { key: string; msg: string } | null
-  /** 這一天按過「沒吃」的餐。 */
-  skips: ReadonlySet<MainMeal>
-  onSetSkip: (meal: MainMeal, on: boolean) => Promise<void>
-  today: string
-  hour: number
-  skipsReady: boolean
+  onTap: (r: IntakeRow) => void
+  onSwipe: (id: number, open: boolean) => void
+  onCollapse: (r: IntakeRow) => void
+  onDelete: (id: number) => void
+  onQty: (r: IntakeRow, qty: number) => Promise<void>
+  onMeal: (r: IntakeRow, meal: MealKey) => Promise<void>
+  onDetail: (r: IntakeRow, patch: IntakeDetailPatch) => Promise<void>
 }
 
 /* 一列品項。位移層是 motion.div（純 transform，不動 layout），刪除鈕壓在它底下，
@@ -411,7 +420,8 @@ interface TimelineHelpers {
    **v2.20：品名列與刪除鈕包進 `.item-main`，展開的編輯區是它的兄弟**。刪除鈕靠
    `position:absolute` ＋ `top:0;bottom:0;margin:auto 0` 垂直置中，定位基準若還是整個
    `.item-row`，編輯區一展開它就會掉到「品名列＋編輯區」的正中間去（實際上會落在
-   分段控制器那一行）。多包這一層，紅圓永遠只以品名列為基準。 */
+   分段控制器那一行）。多包這一層，刪除鈕永遠只以品名列為基準。
+   **v2.197：打開編輯的那一列（白卡）不能左滑**，刪除用編輯區裡的垃圾桶——編輯區不跟著位移，滑起來會上下錯開。 */
 function SwipeRow({
   row,
   name,
@@ -533,7 +543,7 @@ function SwipeRow({
         <motion.div
           className="item-slide"
           style={{ x }}
-          drag="x"
+          drag={editing ? false : 'x'}
           dragDirectionLock
           dragMomentum={false}
           dragConstraints={{ left: -280, right: 0 }}
@@ -553,9 +563,6 @@ function SwipeRow({
           onAnimationComplete={() => { releaseVel.current = 0 }}
           onDragStart={() => {
             blockClickUntil.current = Infinity
-            // 編輯區不在 .item-slide 裡（它不跟著位移），拖曳中留著會變成「上半條在動、
-            // 下面那塊釘住不動」，所以一判定成拖曳就收合
-            if (editing) onCollapse()
           }}
           onDrag={() => setArmed(x.get() < -fullSwipeAt())}
           onDragEnd={handleDragEnd}
@@ -577,7 +584,7 @@ function SwipeRow({
                 的就是份量標記——正好是這輪核心功能唯一的畫面回饋。照 .kc 的做法給
                 flex-shrink:0 保護（hallmark 抓到；v2.19 才剛為了同一個抱怨把 .qty 改成
                 --ink 加粗，長品名上等於原封不動地回來）。 */}
-            {/* 店家在品名下一行（spec「每一餐記店家」T-A）：有店家的列都寫，通用食物寫這一餐記的那家 */}
+            {/* 店家只在點開的那一樣寫（使用者 2026-12-15：清單最乾淨，要查再點開）；讀屏一律念隱藏的那份，看得到的那份跟著編輯區長出來 */}
             <span className="nm-col">
               <span className="nm-wrap">
                 <span className="nm">
@@ -586,8 +593,16 @@ function SwipeRow({
                 </span>
                 {qty !== 1 && <span className="qty">×{qty}</span>}
               </span>
-              {vendor && <span className="vendor">{vendor}</span>}
+              {vendor && (
+                <>
+                  <span className="sr-only">{vendor}</span>
+                  <span className="vendor" aria-hidden="true">
+                    <span>{vendor}</span>
+                  </span>
+                </>
+              )}
             </span>
+            <span className="item-dots" aria-hidden="true" />
             <span className="kc">{Math.round(num(row.kcal) * qty)}</span>
           </button>
         </motion.div>
@@ -630,216 +645,346 @@ function SwipeRow({
           </motion.div>
         )}
       </AnimatePresence>
+      {/* 存失敗時使用者已經在編輯同一餐的別樣：不搶走他的編輯區，錯誤寫在這一列底下 */}
+      {err && !editing && (
+        <p className="sheet-error" role="alert">
+          存不進去：{err}
+        </p>
+      )}
     </div>
   )
 }
 
-function renderTimeline(rows: IntakeRow[], date: string, h: TimelineHelpers) {
-  const byMeal = new Map<MealKey, IntakeRow[]>(MEALS.map((m) => [m.key, []]))
-  for (const r of rows) byMeal.get(r.meal)?.push(r)
-
+/** 一樣東西畫在收合列上要的三個字：名字、份數、還有幾樣。長品名只截斷名字，「×N」「+N」一定看得到。 */
+function Lead({ name, qty, rest }: { name: string; qty: number; rest: number }) {
   return (
     <>
-      {MEALS.map((meal) => {
-        const items = byMeal.get(meal.key) ?? []
-        return (
-          <MealNode
-            key={`${meal.key}-${date}`}
-            meal={meal}
-            date={date}
-            items={items}
-            h={h}
-          />
-        )
-      })}
+      <span className="meal-top">{name}</span>
+      {qty !== 1 && <span className="meal-n">×{qty}</span>}
+      {rest > 0 && <span className="meal-n">+{rest}</span>}
     </>
   )
 }
 
-/* 某餐目前有沒有紀錄，決定要畫 `.items` 清單還是 `.todo-row`。
-   刪掉一餐**最後一筆**時 `items` 在同一個 render 內就從 1 變 0——如果直接拿
-   `items.length > 0` 當開關，整段（含 AnimatePresence）跟著同一個 render 卸載，
-   退場動畫連跑的機會都沒有（2026-07-31 實測：刪除後 10ms 內 `.todo-row` 就已經在畫面上，
-   `.item` 完全沒有經過任何 opacity 過渡）。用 `lingering` 讓「翻成待記錄」延後到
-   AnimatePresence 的 `onExitComplete` 才發生，其餘（2 筆以上互相 FLIP）不受影響——
-   那條路徑 `hasItems` 從頭到尾是 true，不會觸發這個分支。
-
-   **`lingering` 分不出「真的刪除」跟「切到另一天、那餐剛好是空的」**——後者也是
-   `items.length` 從正變 0，會被誤判成刪除、誤放退場動畫（precommit review 2026-08-01
-   抓到：`goToDate` 快取命中時不會 `setRows(null)`，時間軸不卸載，`MealNode` 本來只用
-   `meal.key` 當 key 會被留著跨日期複用）。修法是 `renderTimeline` 呼叫端把 `key` 併上
-   `date`（見上方 `key={`${meal.key}-${date}`}`）——換日期時每個 `MealNode` 強制重掛，
-   `lingering`／`prevHasItems` 這兩顆 local state 自然歸零，只有同一天內真的按刪除
-   才會觸發退場動畫。`AnimatePresence` 的 `initial={false}` 保證重掛不會誤放進場動畫。 */
-function MealNode({
+/* 一餐一列（v2.197，取代時間軸的線與節點、待記錄列、建議列）。
+   左邊那一大塊（.meal-main）永遠是同一顆鈕、在同一個位置：記了＝展開收起，沒記＝開這一餐的記一筆。
+   沒記↔記了、11 點／15 點一到冒出「沒記」時只換裡面的字，正在上面的焦點不會掉到 body。
+   右邊的「加入」「沒吃」「復原」是它的兄弟（button 裡不能再放 button）。
+   空著的正餐預設＝有吃、只是沒記（使用者 2026-12-15）：圓圈照樣是「＋」，「沒吃」是例外才按的。
+   寫入失敗寫在副標那一行（截斷；讀屏念全文），列高不變。 */
+function MealRow({
   meal,
-  date,
   items,
+  isOpen,
+  onToggle,
+  onOpened,
+  onClosed,
+  onOpenSheet,
+  asking,
+  skipped: skippedByUser,
+  onSetSkip,
+  suggestion,
+  overOf,
+  past,
+  adding,
+  addErr,
+  onAdd,
   h,
 }: {
   meal: Meal
-  date: string
   items: IntakeRow[]
-  h: TimelineHelpers
+  isOpen: boolean
+  onToggle: () => void
+  /** 展開動畫跑完，給這一餐的節點（今日頁決定捲到哪）。 */
+  onOpened: (mealEl: HTMLElement) => void
+  /** 清單收合的動畫跑完（自己收起來、或刪掉最後一樣）：這一餐不再是展開的，之後再記不會自己打開。 */
+  onClosed: () => void
+  onOpenSheet: () => void
+  /** 過了時段（lib askSkip）：空著就寫「沒記」、出「沒吃」。這週還沒讀到是 false——還不知道伺服器上有沒有按過沒吃（review S2）。 */
+  asking: boolean
+  skipped: boolean
+  onSetSkip: (on: boolean) => Promise<void>
+  suggestion: RepeatSuggestion | undefined
+  overOf: (s: RepeatSuggestion) => number
+  past: boolean
+  /** 一鍵加入：busy＝這一餐正在加；locked＝任何一餐在途（都不能按）。 */
+  adding: { busy: boolean; locked: boolean }
+  addErr: string | null
+  onAdd: (s: RepeatSuggestion) => void
+  h: ItemHelpers
 }) {
+  const trayId = useId()
+  const ref = useRef<HTMLDivElement>(null)
   const hasItems = items.length > 0
-  const [prevHasItems, setPrevHasItems] = useState(hasItems)
+  const open = isOpen && hasItems
+  /* 展開著把最後一樣刪掉：列先維持「記了」的樣子，等清單收合的動畫跑完（onExitComplete）才翻回「＋」，
+     不然標題先變、清單還在收，兩段會打架。收著的時候（復原一鍵加入）沒有東西要收，直接翻。 */
+  const [prev, setPrev] = useState({ hasItems, isOpen })
   const [lingering, setLingering] = useState(false)
-  /* 這一餐剛從「沒記」變成「記了」（同一天裡，換日期會重掛、不算）：節點彈一下（v2.141「加進來」） */
+  /* 這一餐剛從「沒記」變成「記了」（同一天裡，換日期會重掛、不算）：圖示彈一下、品名落下（v2.141「加進來」） */
   const [justDone, setJustDone] = useState(false)
-  if (hasItems !== prevHasItems) {
-    setPrevHasItems(hasItems)
-    if (prevHasItems && !hasItems) setLingering(true)
-    if (!prevHasItems && hasItems) setJustDone(true)
+  if (hasItems !== prev.hasItems || isOpen !== prev.isOpen) {
+    setPrev({ hasItems, isOpen })
+    if (prev.hasItems && !hasItems && prev.isOpen) setLingering(true)
+    if (!prev.hasItems && hasItems) {
+      setJustDone(!lingering)
+      setLingering(false)
+    }
   }
   const done = hasItems || lingering
+  /* 打開那一刻照熱量排好，開著的時候順序不動（改份數不會讓手指底下的列跳走）；新加的接在最後 */
+  const [order, setOrder] = useState<number[] | null>(null)
+  if (open && order === null) setOrder(byKcal(items).map((x) => x.id))
+  if (!isOpen && order !== null) setOrder(null)
+  const rank = (x: IntakeRow) => {
+    const i = order?.indexOf(x.id) ?? -1
+    return i < 0 ? Infinity : i
+  }
+  const listed = order && open ? [...items].sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b))) : byKcal(items)
+
   // 小計「滾上去」（v2.141「加進來」）：變大時從舊值滾到新值（480ms、先快後慢）；變小、第一次、減少動態直接到位
   const kcal = useCountUp(Math.round(sumIntake(items).kcal))
-  /* 剛加入的那幾筆依序落下（間隔 70ms）；只看 justAdded，載入、換日期、編輯都不會動 */
-  const addedOrder = items.filter((r) => h.justAddedIds.has(r.id)).map((r) => r.id)
-  const suggestion = h.repeatByMeal[meal.key]
-  const repeatKey = `${date}|${meal.key}`
-  /* 沒記的三餐問「沒吃」（v2.166 併進這一列）：這週還沒讀到就不問——還不知道伺服器上有沒有按過沒吃（review S2） */
-  const asking = !done && h.skipsReady && isMainMeal(meal.key) && askSkip(meal.key, date, h.today, h.hour)
-  const skipped = asking && h.skips.has(meal.key as MainMeal)
+  const itemErr = !open && items.some((x) => x.id === h.editErr?.id) ? h.editErr!.msg : null
+
+  const skipped = !done && asking && skippedByUser
+  const ask = !done && asking && !skipped
+  const sg = done || skipped ? undefined : suggestion
+  const skip = useSkip(meal.label, onSetSkip)
+  // 這餐記了，之前「沒吃」的失敗就過期了：不清的話刪掉那筆、列翻回來時還掛著舊錯誤
+  if (hasItems && skip.err) skip.clear()
+  const err = done ? itemErr : (skip.err ?? (sg ? addErr : null))
+
+  // 刪掉最後一樣、清單還在收的那一下沒有品項可念，只念餐名
+  const label = lingering
+    ? meal.label
+    : done
+      ? `${meal.label}，${listed.map((x) => `${baseName(x)}${num(x.qty) === 1 ? '' : ` ${num(x.qty)} 份`}`).join('、')}，${Math.round(sumIntake(items).kcal)} 卡`
+      : asking
+        ? `補記${meal.label}${skipped ? '，沒吃' : '，沒記'}`
+        : `記${meal.label}`
+
+  const sgItems = sg && byKcal(sg.items)
+  const sgKcal = sg ? Math.round(sg.kcal) : 0
+  const sgOver = sg ? overOf(sg) : 0
 
   return (
-    /* v2.141：時間軸請回來（使用者 2026-11-15 選樣張 B）：左邊一條細線串四餐、每餐一個節點（記了＝實心打勾、沒記＝空心）。
-       v2.122 曾把它拿掉、改由插圖的踏腳石說哪幾餐記了；使用者知道兩者重複，選它是為了四餐對齊同一條線、讀起來井然。
-       節點是裝飾（aria-hidden）：記了的餐標題列有小計，讀屏靠有沒有數字分辨（同 v2.122 之前，不是這次新增的落差）。 */
-    <div className={`node${done ? ' is-done' : skipped ? ' is-skipped' : asking ? ' is-asking' : ''}`}>
-      <span className={`node-dot${justDone ? ' just-done' : ''}`} aria-hidden="true" onAnimationEnd={() => setJustDone(false)}>
-        {done ? (
-          <svg viewBox="0 0 18 18">
-            <path d="M5 9.2l2.6 2.6 5.4-5.6" />
-          </svg>
-        ) : skipped ? (
-          <svg viewBox="0 0 18 18">
-            <path d="M5.5 9h7" />
-          </svg>
-        ) : null}
-      </span>
-      <div className={`node-body${done ? '' : ' is-todo'}`}>
-        {done ? (
-          <>
-            <button className="node-head" type="button" onClick={() => h.onOpenSheet(meal.key)}>
-              <span className="node-name">{meal.label}</span>
-              <CategoryStack categories={iconStack(items.map(rowCategory))} />
-              <span className="node-kcal">{kcal}</span>
-            </button>
-            <ul className="items">
-              {/* 刪除那一列淡出、其餘用 layout 的 FLIP 滑上來——兩者都只動 transform／
-                  opacity，沒有動 height（DESIGN.md「不動 layout 屬性」）。 */}
-              {/* 不寫 initial={false}：它會擋掉所有子項的 initial，剛加入的品項落不下來（v2.141 review）。
-                  每一列自己決定：只有 justAdded 的列有 initial，載入、換日期、重撈都停著不動 */}
-              <AnimatePresence onExitComplete={() => setLingering(false)}>
-                {items.map((r) => {
-                  /* intake 自己的品名快照優先於 foods 的：改過名的那筆從此與食品庫脫鉤，
-                     食品庫日後改品名不回頭改寫它（與 kcal/protein/fat/carb 同一套語意）。 */
-                  const baseName = r.name ?? r.foods?.name ?? '（食物已刪除）'
-                  // 份量微調接在品名後（中杯・微糖）；判斷適用與否看食品庫那一筆的品名與類型，不指食物的看紀錄自己的（段 2 乙）
-                  const suffix = r.foods
-                    ? suffixOf(r.mods, r.foods)
-                    : r.name ? suffixOf(r.mods, { name: r.name, category: r.category, custom: h.modNames }) : ''
-                  return (
-                    <motion.li
-                      className="item"
-                      data-row={r.id}
-                      key={r.id}
-                      layout
-                      initial={addedOrder.includes(r.id) && !reduceMotion() ? { opacity: 0, y: -8 } : false}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, x: -32 }}
-                      transition={
-                        reduceMotion()
-                          ? { duration: 0 }
-                          : { duration: sec(DUR.mid), ease: EASE, delay: Math.max(0, addedOrder.indexOf(r.id)) * 0.07 }
-                      }
-                    >
-                      <SwipeRow
-                        row={r}
-                        name={baseName}
-                        suffix={suffix}
-                        vendor={rowVendor(r)}
-                        qty={num(r.qty)}
-                        open={h.active?.id === r.id && h.active.mode === 'swipe'}
-                        editing={h.active?.id === r.id && h.active.mode === 'edit'}
-                        justAdded={h.justAddedIds.has(r.id)}
-                        onTap={() => h.toggleEdit(r.id)}
-                        onSwipeTo={(next) => h.setSwipe(r.id, next)}
-                        onCollapse={h.closeActive}
-                        onDelete={() => h.handleDelete(r.id)}
-                        onQty={(q) => h.handleChangeQty(r.id, q)}
-                        onMeal={(m) => h.handleChangeMeal(r.id, m)}
-                        onDetail={(p) => h.handleChangeDetail(r.id, p)}
-                        err={h.editErr?.id === r.id ? h.editErr.msg : null}
-                        modBase={h.modBaseOf(r)}
-                      />
-                    </motion.li>
-                  )
-                })}
-              </AnimatePresence>
-            </ul>
-          </>
-        ) : (
-          <>
-            <TodoRow
-              meal={meal.key}
-              label={meal.label}
-              asking={asking}
-              skipped={skipped}
-              onOpenSheet={() => h.onOpenSheet(meal.key)}
-              onSetSkip={h.onSetSkip}
-            />
-            {suggestion && (
-              <SuggestRow
-                suggestion={suggestion}
-                mealLabel={meal.label}
-                busy={h.repeatBusyKey === repeatKey}
-                locked={h.repeatBusyKey !== null}
-                err={h.repeatErr?.key === repeatKey ? h.repeatErr.msg : null}
-                onAdd={() => h.onAddRepeat(date, suggestion)}
-                onHelp={() => h.onDecide(meal.key)}
-              />
+    <div
+      ref={ref}
+      role="group"
+      className={['meal', done ? 'is-done' : skipped ? 'is-skipped' : 'is-todo', ask && 'is-asking', sg && !past && 'is-next', open && 'is-open', justDone && 'just-done'].filter(Boolean).join(' ')}
+      data-meal={meal.key}
+      aria-label={meal.label}
+      onAnimationEnd={(e) => e.animationName === 'meal-pop' && setJustDone(false)}
+    >
+      <div className="meal-line">
+        <button
+          className="meal-main"
+          type="button"
+          aria-label={err ? `${label}，存不進去：${err}` : label}
+          aria-expanded={done ? open : undefined}
+          aria-controls={open ? trayId : undefined}
+          onClick={done ? onToggle : onOpenSheet}
+        >
+          <span className="meal-ic" aria-hidden="true">
+            {done ? (
+              <CategoryStack categories={iconStack(listed.map(rowCategory), 2)} />
+            ) : sgItems && !ask ? (
+              <CategoryStack categories={iconStack(sgItems.map((x) => x.category), 2)} />
+            ) : (
+              <span className="meal-slot">
+                <svg viewBox="0 0 24 24">
+                  <path d={skipped ? 'M6 12h12' : 'M12 5v14M5 12h14'} />
+                </svg>
+              </span>
             )}
-          </>
+          </span>
+          <span className="meal-tx">
+            <span className="meal-nm">
+              {meal.label}
+              {ask && <small>沒記</small>}
+            </span>
+            {err ? (
+              <span className="meal-sub is-err">存不進去：{err}</span>
+            ) : done ? (
+              !open && listed.length > 0 && (
+                <span className="meal-sub">
+                  <Lead name={baseName(listed[0]) + suffixOfRow(listed[0], h.modNames)} qty={num(listed[0].qty)} rest={listed.length - 1} />
+                </span>
+              )
+            ) : skipped ? (
+              <span className="meal-sub">沒吃</span>
+            ) : (
+              sgItems && (
+                <span className="meal-sub">
+                  <Lead name={sgItems[0].label} qty={sgItems[0].qty} rest={sgItems.length - 1} />
+                  {ask && <span className="meal-n is-joined">・{sgKcal}</span>}
+                  {sgOver > 0 && <span className="meal-over">超 {sgOver}</span>}
+                </span>
+              )
+            )}
+          </span>
+          {done && <span className="meal-kc">{kcal}</span>}
+          {sg && !ask && <span className="meal-kc">{sgKcal}</span>}
+        </button>
+        {/* 鎖住用 aria-disabled，不用 disabled：按下去那顆鈕馬上就鎖，disabled 會讓焦點掉回 body，失敗轉「重試」時鍵盤使用者就迷路了 */}
+        {sg && (
+          <button
+            className="meal-btn meal-add"
+            type="button"
+            aria-disabled={adding.locked || undefined}
+            aria-label={
+              adding.busy
+                ? '正在加入…'
+                : `${addErr ? '重試加入' : '加入'}${SOURCE_LABEL[sg.source]}的${meal.label}：${suggestLabel(sg)}，${sgKcal} 卡${sgOver > 0 ? `，超 ${sgOver} 卡` : ''}`
+            }
+            onClick={
+              adding.locked
+                ? undefined
+                : () => {
+                    skip.clear() // 上一次「沒吃」的失敗讓位，不然加入也失敗時還停在舊的那句
+                    onAdd(sg)
+                  }
+            }
+          >
+            {adding.busy ? '加入中…' : addErr ? '重試' : '加入'}
+          </button>
+        )}
+        {/* 「沒吃」與「復原」是同一顆鈕換字，焦點留在原地；結果另外用一句話唸出來（review N3） */}
+        {!done && asking && (
+          <button
+            className={`meal-btn meal-skip${skipped ? '' : ' is-quiet'}`}
+            type="button"
+            aria-disabled={skip.busy || undefined}
+            aria-label={skipped ? `復原「${meal.label}沒吃」` : `${meal.label}沒吃`}
+            onClick={() => void skip.set(!skipped)}
+          >
+            {skipped ? '復原' : '沒吃'}
+          </button>
         )}
       </div>
+      {err && (
+        <p className="sr-only" role="alert">
+          存不進去：{err}
+        </p>
+      )}
+      <span className="sr-only" role="status" aria-live="polite">
+        {skip.said}
+      </span>
+
+      <AnimatePresence
+        initial={false}
+        onExitComplete={() => {
+          setLingering(false)
+          onClosed()
+        }}
+      >
+        {open && (
+          <MealFold key="tray" id={trayId} onOpened={() => ref.current && onOpened(ref.current)}>
+            <div className="meal-tray">
+              <Items items={listed} h={h} />
+              <button className="meal-more" type="button" onClick={onOpenSheet}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                再記一樣
+              </button>
+            </div>
+          </MealFold>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
-/* 待記錄那一餐的標題列（整行可點＝開這一餐的記一筆）。v2.166 起「沒吃」併進這一列（樣張 today-goal-small.html 三 甲）：
-   過了時段還空著的三餐（asking），名字下一行小字講為什麼問、chevron 換成右邊一顆「沒吃」膠囊——膠囊是列按鈕的兄弟，
-   不包在裡面（button 裡不能再放 button）；這時列按鈕的讀屏名是「補記晚餐，…」。按了換成灰的「沒吃，這天照實算」＋「復原」（＝刪掉那筆）。
-   **兩種狀態是同一棵樹**：外層 div 與列按鈕一直在同一個位置，問不問只多／少裡面的小字與右邊那顆——
-   這週讀到（或過了 11 點／15 點）那一下列變成「問」時，正在列上的焦點不會因為換掉節點而掉到 body。
-   「沒吃」與「復原」也是同一顆鈕換字，焦點留在原地；結果另外用一句話唸出來（review N3）。
-   寫入失敗在下面一行「存不進去：」（同餐建議），鎖住用 aria-disabled（焦點不掉）。 */
-function TodoRow({
-  meal,
-  label,
-  asking,
-  skipped,
-  onOpenSheet,
-  onSetSkip,
-}: {
-  meal: MealKey
-  label: string
-  asking: boolean
-  skipped: boolean
-  onOpenSheet: () => void
-  onSetSkip: (meal: MainMeal, on: boolean) => Promise<void>
-}) {
+/* 一餐展開的那一塊。收合途中設 inert，Tab 走不進正在收掉的鈕；焦點在那之前就離開了
+   （收合＝closeMeal 還給餐列，改餐別＝跟著那一樣走）。刪掉最後一樣時刻意不還給餐列：掉回 body，App 才會把它接到「復原」。 */
+function MealFold({ id, onOpened, children }: { id: string; onOpened: () => void; children: ReactNode }) {
+  const present = useIsPresent()
+  return (
+    <motion.div
+      className="meal-fold"
+      id={id}
+      inert={!present}
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={reduceMotion() ? { duration: 0 } : { duration: sec(DUR.mid), ease: EASE }}
+      onAnimationComplete={(def) => {
+        if ((def as { height?: unknown })?.height === 'auto') onOpened()
+      }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
+/* intake 自己的品名快照優先於 foods 的：改過名的那筆從此與食品庫脫鉤，
+   食品庫日後改品名不回頭改寫它（與 kcal/protein/fat/carb 同一套語意）。 */
+const baseName = (r: IntakeRow): string => r.name ?? r.foods?.name ?? '（食物已刪除）'
+
+/* 份量微調接在品名後（中杯・微糖）；判斷適用與否看食品庫那一筆的品名與類型，不指食物的看紀錄自己的（段 2 乙） */
+const suffixOfRow = (r: IntakeRow, modNames: CustomCtx | null): string =>
+  r.foods ? suffixOf(r.mods, r.foods) : r.name ? suffixOf(r.mods, { name: r.name, category: r.category, custom: modNames }) : ''
+
+function Items({ items, h }: { items: IntakeRow[]; h: ItemHelpers }) {
+  /* 剛加入的那幾筆依序落下（間隔 70ms）；只看 justAdded，載入、換日期、編輯都不會動 */
+  const addedOrder = items.filter((r) => h.justAddedIds.has(r.id)).map((r) => r.id)
+  return (
+    <ul className="items">
+      {/* 刪除那一列淡出、其餘用 layout 的 FLIP 滑上來——兩者都只動 transform／opacity。
+          不寫 initial={false}：它會擋掉所有子項的 initial，剛加入的品項落不下來（v2.141 review）。
+          每一列自己決定：只有 justAdded 的列有 initial，其他都停著不動 */}
+      <AnimatePresence>
+        {items.map((r) => (
+          <motion.li
+            className="item"
+            data-row={r.id}
+            key={r.id}
+            layout={reduceMotion() ? false : 'position'} // 只補位移：列高會變（打開編輯），補大小會把字壓扁；減少動態時不補，不然會先彈回原位閃一幀
+            initial={addedOrder.includes(r.id) && !reduceMotion() ? { opacity: 0, y: -8 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, x: -32 }}
+            transition={
+              reduceMotion() ? { duration: 0 } : { duration: sec(DUR.mid), ease: EASE, delay: Math.max(0, addedOrder.indexOf(r.id)) * 0.07 }
+            }
+          >
+            <SwipeRow
+              row={r}
+              name={baseName(r)}
+              suffix={suffixOfRow(r, h.modNames)}
+              vendor={rowVendor(r)}
+              qty={num(r.qty)}
+              open={h.active?.id === r.id && h.active.mode === 'swipe'}
+              editing={h.active?.id === r.id && h.active.mode === 'edit'}
+              justAdded={h.justAddedIds.has(r.id)}
+              onTap={() => h.onTap(r)}
+              onSwipeTo={(next) => h.onSwipe(r.id, next)}
+              onCollapse={() => h.onCollapse(r)}
+              onDelete={() => h.onDelete(r.id)}
+              onQty={(q) => h.onQty(r, q)}
+              onMeal={(m) => h.onMeal(r, m)}
+              onDetail={(p) => h.onDetail(r, p)}
+              err={h.editErr?.id === r.id ? h.editErr.msg : null}
+              modBase={h.modBaseOf(r)}
+            />
+          </motion.li>
+        ))}
+      </AnimatePresence>
+    </ul>
+  )
+}
+
+/** 「沒吃」的寫入：送出中、失敗、成功後念的那句。 */
+function useSkip(label: string, onSetSkip: (on: boolean) => Promise<void>) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [said, setSaid] = useState('')
   const set = async (on: boolean) => {
-    if (busy || !isMainMeal(meal)) return
+    if (busy) return
     setBusy(true)
     setErr(null)
     try {
-      await onSetSkip(meal, on)
+      await onSetSkip(on)
       setSaid(on ? `已記下${label}沒吃` : `已復原，${label}還沒記`)
     } catch (e) {
       setErr(friendlyError(errMsg(e)))
@@ -847,124 +992,10 @@ function TodoRow({
       setBusy(false)
     }
   }
-  const why = skipped ? '沒吃，這天照實算' : '沒記的話，這天至少照目標算'
-  return (
-    <>
-      <div className={`todo-wrap${asking ? ' todo-ask' : ''}${skipped ? ' is-skipped' : ''}`} data-meal={meal}>
-        <button
-          className="todo-row"
-          type="button"
-          aria-label={asking ? `補記${label}，${skipped ? '沒吃，這天照實算' : '沒記的話這天至少照目標算'}` : undefined}
-          onClick={onOpenSheet}
-        >
-          <span className="lb">
-            {label}
-            {asking && <small>{why}</small>}
-          </span>
-          {!asking && (
-            <span className="chev" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </span>
-          )}
-        </button>
-        {asking && (
-          <button
-            className={skipped ? 'todo-undo' : 'row-pill'}
-            type="button"
-            aria-disabled={busy || undefined}
-            aria-label={skipped ? `復原「${label}沒吃」` : `${label}沒吃`}
-            onClick={() => void set(!skipped)}
-          >
-            {skipped ? '復原' : '沒吃'}
-          </button>
-        )}
-      </div>
-      {err && (
-        <p className="sheet-error" role="alert">
-          存不進去：{err}
-        </p>
-      )}
-      <span className="sr-only" role="status" aria-live="polite">
-        {said}
-      </span>
-    </>
-  )
+  return { busy, err, said, set, clear: () => setErr(null) }
 }
 
 /** 記完一餐那句話停多久（含進退場）。 */
 const LOG_TOAST_MS = 2200
 
 const SOURCE_LABEL: Record<SuggestSource, string> = { best: '建議', frequent: '常吃', last: '上次' }
-
-/* 待記錄那一列底下的一行建議：放不下的品項寧可截斷也不長高（sheet 與加入後的時間軸都看得到全部）。
-   只有寫入失敗時多一行錯誤，卡片還在、按鈕變重試。
-   鎖住用 aria-disabled，不用 disabled：按下去那顆鈕馬上就鎖，disabled 會讓焦點掉回 body，失敗轉「重試」時鍵盤使用者就迷路了。
-   「建議」（晚餐依缺口＝吃什麼排序的第一名，v2.173）在熱量與「加入」之間多一顆燈泡＝打開記一筆、直接在這一餐的吃什麼（v2.187）；
-   超過今天剩的，熱量那格照最剛好的理由寫。 */
-function SuggestRow({
-  suggestion,
-  mealLabel,
-  busy,
-  locked,
-  err,
-  onAdd,
-  onHelp,
-}: {
-  suggestion: RepeatSuggestion
-  mealLabel: string
-  busy: boolean
-  locked: boolean
-  err: string | null
-  onAdd: () => void
-  onHelp: () => void
-}) {
-  const label = suggestLabel(suggestion)
-  const kcal = Math.round(suggestion.kcal)
-  const src = SOURCE_LABEL[suggestion.source]
-  const over = suggestion.over
-  const kcalSpoken = over === null ? `${kcal} 卡` : `${kcal} 卡，${over}`
-  return (
-    <>
-      <div className="sg">
-        <CategoryIcon category={leadCategory(suggestion.items.map((it) => it.category))} size={32} decorative />
-        <span className="sg-src">{src}</span>
-        <span className="sg-items">{label}</span>
-        {/* 理由有兩段（超 N 卡、蛋白質差 N g）時在「、」後換行：一行排會把品項欄擠到只剩一個字（393 寬實測） */}
-        <span className={`sg-kc${over === null ? '' : ' is-over'}`}>
-          {over === null
-            ? kcal
-            : over.split('、').map((t, i, all) => (
-                <span key={i} className="sg-kc-line">
-                  {i < all.length - 1 ? `${t}、` : t}
-                </span>
-              ))}
-        </span>
-        {suggestion.source === 'best' && (
-          /* 一鍵加入在途時跟「加入」一起鎖：開出的記一筆還沒有這一餐，就吃這個會再寫一次（review L3） */
-          <button className="sg-help" type="button" aria-disabled={locked || undefined} aria-label={`${mealLabel}吃什麼`} onClick={locked ? undefined : onHelp}>
-            {/* 同今日頁底部「吃什麼」的燈泡 */}
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
-            </svg>
-          </button>
-        )}
-        <button
-          className="sg-add"
-          type="button"
-          aria-disabled={locked || undefined}
-          aria-label={busy ? '正在加入…' : `${err ? '重試加入' : '加入'}${src}的${mealLabel}：${label}，${kcalSpoken}`}
-          onClick={locked ? undefined : onAdd}
-        >
-          {busy ? '加入中…' : err ? '重試' : '加入'}
-        </button>
-      </div>
-      {err && (
-        <p className="sheet-error" role="alert">
-          存不進去：{err}
-        </p>
-      )}
-    </>
-  )
-}

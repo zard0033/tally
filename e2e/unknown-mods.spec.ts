@@ -3,7 +3,7 @@
    帶著它們的紀錄照常顯示（後綴只寫認得的）、微調收起（不讓人用內建選項重算蓋掉）、數字用紀錄自己的快照，
    照上次記一筆時代碼原樣寫回去。規則由 portionMods.test.ts、logMeal.test.ts 釘；這裡驗畫面接線。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, closeOpts, commitBtn, openApp, optSheet, pickQty } from './harness'
+import { addFood, closeOpts, commitBtn, openApp, optSheet, pickQty, openRow } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -30,9 +30,9 @@ const writes = (page: Page, table: string, method: string) =>
 test('今日頁：帶認不得代碼的紀錄照常顯示（後綴只寫認得的），微調收起；改份數只送 qty、照紀錄的快照算', async ({ page }) => {
   await openApp(page, {}, UNK_FIX)
   const ROW = '.item[data-row="311"]'
+  await openRow(page, 'dinner', 311)
   await expect(page.locator(`${ROW} .nm`)).toContainText('排骨便當（滷）（半飯）')
   await expect(page.locator(`${ROW} .kc`)).toHaveText('700')
-  await page.locator(`${ROW} .item-content`).click()
   const ed = page.locator(`${ROW} .item-editor`)
   await expect(ed).toBeVisible()
   await expect(ed.locator('.pmods-sum'), '認不得的代碼還出微調，用內建選項一重算就把自訂的蓋掉了').toHaveCount(0)

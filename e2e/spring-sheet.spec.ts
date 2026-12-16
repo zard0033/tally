@@ -4,10 +4,10 @@
    **鍵盤升起時的位置（`--kb`／`--vvtop`）桌面測不出來，只能真機驗**（DESIGN v2.34–v2.35 同一條限制）。 */
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { SHEET_CLOSE_GUARD_MS } from '../src/lib/durations'
-import { armClickDuringClose, centerOf, closeClickResult, openApp, openAppAt, springSettled } from './harness'
+import { armClickDuringClose, centerOf, closeClickResult, openApp, springSettled } from './harness'
 
 const sheet = (page: Page) => page.locator('[data-screen="log-sheet"]')
-const cta = (page: Page) => page.locator('button.cta[aria-label="記一筆"]')
+const cta = (page: Page) => page.locator('button.cta')
 const scrim = (page: Page) => page.locator('.scrim')
 
 async function openStartSheet(page: Page) {
@@ -16,15 +16,9 @@ async function openStartSheet(page: Page) {
   await expect(sheet(page)).toBeVisible()
 }
 
-/* 收合中點頁面內容的兩條：點天空裡的日期列（落在 sheet 上緣 96px 以上）。釘在週三，同一週裡才有前一天可點 */
-const PIN = '2026-12-09'
-const PREV = '2026-12-08'
-async function openSheetPinned(page: Page) {
-  await openAppAt(page, PIN)
-  await cta(page).click()
-  await expect(sheet(page)).toBeVisible()
-}
-const prevDay = (page: Page) => page.locator(`.datectl-day[data-date="${PREV}"]`)
+/* 收合中點頁面內容的兩條：點天空最上面的日期標題（落在 sheet 上緣 96px 以上；v2.197 起週列在大數字下面，被 sheet 蓋住）。
+   點到了月曆會打開，用 aria-expanded 認 */
+const dateTitle = (page: Page) => page.locator('.datectl-title')
 
 /** sheet 目前的 translateY（px）。 */
 const ty = (el: Locator) => el.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).m42)
@@ -65,7 +59,7 @@ test('開啟的瞬間不會先出現在最終位置再跳走（第一幀就在�
           }
         })
         mo.observe(document.body, { childList: true, subtree: true })
-        document.querySelector<HTMLButtonElement>('button.cta[aria-label="記一筆"]')!.click()
+        document.querySelector<HTMLButtonElement>('button.cta')!.click()
       }),
   )
   expect(first, '節點剛掛上時 y 應該在畫面下方').toBeGreaterThan(100)
@@ -97,27 +91,27 @@ test('點 scrim 關閉', async ({ page }) => {
 /* 收合約 0.8 秒，頭 300ms 擋連按，之後頁面要能點：scrim 與 popup 自己關掉
    pointerEvents 還不夠，Base UI 在 modal 時另有一層蓋滿全螢幕的內部背板。 */
 test('收合中點頁面內容：點得到，不用等收合跑完', async ({ page }) => {
-  await openSheetPinned(page)
+  await openStartSheet(page)
   await settled(sheet(page))
-  const point = await centerOf(prevDay(page))
+  const point = await centerOf(dateTitle(page))
   await armClickDuringClose(page, 'log-sheet', point, SHEET_CLOSE_GUARD_MS + 60)
   await sheet(page).getByRole('button', { name: '關閉' }).click()
   expect((await closeClickResult(page)).sheetStillThere, '前提：點擊落在收合中').toBe(true)
-  await expect(prevDay(page), '這一下被吃掉了').toHaveAttribute('aria-pressed', 'true')
+  await expect(dateTitle(page), '這一下被吃掉了').toHaveAttribute('aria-expanded', 'true')
   await expect(sheet(page)).toHaveCount(0)
 })
 
 test('收合一開始點頁面內容：這一下被擋住，連按關閉不會穿透', async ({ page }) => {
-  await openSheetPinned(page)
+  await openStartSheet(page)
   await settled(sheet(page))
-  const point = await centerOf(prevDay(page))
+  const point = await centerOf(dateTitle(page))
   await armClickDuringClose(page, 'log-sheet', point, 100)
   await sheet(page).getByRole('button', { name: '關閉' }).click()
   const { sheetStillThere, elapsedMs } = await closeClickResult(page)
   expect(sheetStillThere, '前提：點擊落在收合中').toBe(true)
   expect(elapsedMs, '前提：點擊落在透明罩還在的時候（機器太忙會超過，紅在這裡才不會誤報穿透）').toBeLessThan(SHEET_CLOSE_GUARD_MS)
   await expect(sheet(page)).toHaveCount(0)
-  await expect(prevDay(page), '第二下穿透了').toHaveAttribute('aria-pressed', 'false')
+  await expect(dateTitle(page), '第二下穿透了').toHaveAttribute('aria-expanded', 'false')
 })
 
 test('收合中重開：回到定位、焦點在 sheet 裡、背景鎖回去，之後照常收得掉', async ({ page }) => {

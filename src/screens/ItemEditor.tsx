@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useIsPresent } from 'motion/react'
 import type { IntakeDetailPatch, IntakeRow } from '@/lib/api'
 import { DeleteIcon } from '@/components/DeleteIcon'
 import PortionMods from '@/components/PortionMods'
 import QtyPicker from '@/components/QtyPicker'
 import SegmentedControl from '@/components/SegmentedControl'
 import { num } from '@/lib/formulas'
-import { MEALS, mealLabel, type MealKey } from '@/lib/meals'
+import { MEALS, type MealKey } from '@/lib/meals'
 import { MACRO_MAX } from '@/lib/foodForm'
 import { applyMods, hasUnknownMods, isPickBase, normalizeMods, picksOf, type Macros, type ModTarget } from '@/lib/portionMods'
 import { normalizeQty, parseTypedQty } from '@/lib/quantity'
@@ -20,10 +21,8 @@ const DETAIL_LABEL: Record<DetailKey, string> = {
   carb: '碳水 g',
 }
 
-/* 就地編輯區（v2.20，取代 v2.14 的長按 sheet）。兩排都是 --r-tab 的分段家族：
-   上排 qty stepper ＋ 刪除，下排餐別分段控制器。刪除鈕用負 margin 懸出容器的水平
-   內距，讓圖示與上一行的熱量數字落在同一條垂直線上——帶框的 stepper／分段器需要
-   內距才不會貼壁，無框的圖示不需要，兩者的對齊基準本來就不同。 */
+/* 就地編輯區（v2.20，取代 v2.14 的長按 sheet；v2.197 換成白卡，跟上面的品名列連成一張）。
+   由上到下：份數一排、份量微調一行（適用才出）、最下面「改餐別、營養 ⌄」與垃圾桶同一行。改了就存，沒有儲存鈕。 */
 export default function ItemEditor({
   id,
   row,
@@ -66,21 +65,20 @@ export default function ItemEditor({
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState('')
 
-  /* 收合時把焦點還給品名列。**但只在焦點還在編輯區裡時才搶**，而且 preventScroll——
-     這個 cleanup 會在每一條收合路徑上跑（點別列、開始拖曳、Escape、刪除），無條件
-     focus() 會順帶把視窗捲回剛離開的那一列：往下捲到第 5 列點它 → 第 1 列的編輯區卸載
+  /* 開始收合就設 inert：收到 0 高之後還會留在 DOM 一下（等餐別白塊的 spring 停），那段時間 Tab 會走進看不見的鈕。
+     設上去之前先把焦點還給品名列。**但只在焦點還在編輯區裡時才搶**，而且 preventScroll——
+     這裡會在每一條收合路徑上跑（點別列、開始拖曳、Escape），無條件
+     focus() 會順帶把視窗捲回剛離開的那一列：往下捲到第 5 列點它 → 第 1 列的編輯區收起
      → 捲動跳回第 1 列 → 第 5 列的 onAnimationComplete 再捲一次，一次點擊兩段互打的捲動
      （impeccable 抓到）。改餐別那條路徑由 handleChangeMeal 自己把焦點送到新位置，
      這裡不插手。 */
   const rootRef = useRef<HTMLFormElement>(null)
-  useEffect(
-    () => () => {
-      if (rootRef.current?.contains(document.activeElement)) {
-        openerRef.current?.focus({ preventScroll: true })
-      }
-    },
-    [openerRef],
-  )
+  const present = useIsPresent()
+  useLayoutEffect(() => {
+    const el = rootRef.current!
+    if (!present && el.contains(document.activeElement)) openerRef.current?.focus({ preventScroll: true })
+    el.inert = !present
+  }, [present, openerRef])
 
   /* ponytail: 每按一次 +／− 就直接送一次 PATCH，不做 debounce。連按會送出多個請求，
      但每個都是「完整覆寫 qty」而不是增量，同一條連線下到達順序即發送順序，最後一次
@@ -118,8 +116,17 @@ export default function ItemEditor({
     if (n !== null) setLocalQty(n)
   }
 
+  /* 空白、0、打錯字：不送、還原，同營養欄（normalizeQty 會把它們當成 1 份存進去）。
+     回到最後送出的值：先打 3 再清空時 localQty 已經是 3，那個 3 沒送過。 */
+  function handleBlur(raw: string) {
+    if (parseTypedQty(raw) !== null) return void commitQty(normalizeQty(raw))
+    setLocalQty(sentQty.current)
+    setDraft(String(sentQty.current))
+    setSaid('份量要填大於 0 的數字，已還原')
+  }
+
   /* 四個營養數字：**改的是這一筆，不是食品庫**（去皮、少醬、店家給多了）。
-     每欄 blur 時各自 commit 一次、只送有變的那一欄，份量欄的 onBlur 也是同一套（與 savedQty 比對，沒變不送）——
+     每欄 blur 時各自 commit 一次、只送有變的那一欄，份量欄的 onBlur 也是同一套（與 sentQty 比對，沒變不送）——
      不做「儲存」按鈕，編輯區沒有送出的概念，每個動作都是即時的。
      品名不能改（地基重做段 1，v2.179）：一樣東西一個名字，叫法由記一筆背景學；舊紀錄的品名照樣顯示。 */
   const [detail, setDetail] = useState({
@@ -213,10 +220,17 @@ export default function ItemEditor({
     }
   }
 
-  /* 點開只露常用的（v2.162，spec「記店家改版」D）：份量、刪除、份量微調那一行；餐別、營養收成一行，點了才在原地展開。
+  /* 點開只露常用的（v2.162，spec「記店家改版」D）：份量、份量微調那一行、刪除；餐別、營養收成一行，點了才在原地展開。
      每次點開都收著（這個元件跟著點開掛載，初始值就是收著）。店家沒有入口：店家跟著記一筆勾的那一列，要換就刪掉重勾。 */
   const [moreOpen, setMoreOpen] = useState(false)
   const moreId = `${id}-more`
+  /* 展開的欄位可能落在底列下面（矮螢幕）：捲到看得見，本來就看得到就不動 */
+  const moreRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!moreOpen) return
+    const quick = matchMedia('(prefers-reduced-motion: reduce)').matches
+    moreRef.current?.scrollIntoView({ block: 'nearest', behavior: quick ? 'auto' : 'smooth' })
+  }, [moreOpen])
 
   async function pickMeal(key: MealKey) {
     if (key === localMeal || busy) return
@@ -256,11 +270,8 @@ export default function ItemEditor({
           food={modBase?.target.name ?? name}
           onSet={(n) => void commitQty(n)}
           onInput={handleInput}
-          onBlur={(raw) => void commitQty(normalizeQty(raw))}
+          onBlur={handleBlur}
         />
-        <button className="ed-del" type="button" aria-label={`刪除 ${name} 這一筆`} onClick={onDelete}>
-          <DeleteIcon />
-        </button>
       </div>
       {/* 帶著解不出來的自訂選項（段 3a）：微調收起——用食品庫現值重算會把那個選項的數字丟掉；改份數照這筆自己的單份值 */}
       {modBase && !hasUnknownMods(row.mods, modBase.target) && (
@@ -276,22 +287,25 @@ export default function ItemEditor({
           keepOnePick={isPickBase(modBase.target, modBase.base.kcal) && !unpickedMacros}
         />
       )}
-      <button
-        className="ed-more"
-        type="button"
-        aria-expanded={moreOpen}
-        aria-controls={moreId}
-        onClick={() => setMoreOpen((o) => !o)}
-      >
-        <span className="ed-more-lb">改餐別、營養</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 6l6 6-6 6" />
-        </svg>
-        {/* 寫這一筆的總熱量（單份 × 份量），跟今日頁那一列的數字一樣 */}
-        <span className="ed-more-now">{mealLabel(localMeal)} · {Math.round(num(row.kcal) * localQty)} 卡</span>
-      </button>
+      <div className="ed-last">
+        <button
+          className="ed-more"
+          type="button"
+          aria-expanded={moreOpen}
+          aria-controls={moreId}
+          onClick={() => setMoreOpen((o) => !o)}
+        >
+          <span className="ed-more-lb">改餐別、營養</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        <button className="ed-del" type="button" aria-label={`刪除 ${name} 這一筆`} onClick={onDelete}>
+          <DeleteIcon />
+        </button>
+      </div>
       {moreOpen && (
-        <div className="ed-more-body" id={moreId}>
+        <div className="ed-more-body" id={moreId} ref={moreRef}>
           <div className="ed-line">
             {/* 餐別是互斥的四選一，用分段控制器而不是記一筆 sheet 那排可捲動的 pill chip。
                 **選中態用 aria-pressed，不用 aria-current**：後者的規範語意是「目前所在的

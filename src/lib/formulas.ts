@@ -131,7 +131,7 @@ const fatOrNull = (v: number | string | null | undefined): number | null => {
 }
 
 /** 公式 BMR：有體脂率 → Katch-McArdle（去脂體重），沒有 → Mifflin-St Jeor。自訂目標時 computeTargets 不算它，
- *  但「這週」卡的打平下限要一個 BMR（spec「熱量看這一週」），所以單獨匯出。
+ *  但這週總帳的打平下限要一個 BMR（spec「熱量看這一週」），所以單獨匯出。
  *  weightKg／bodyFatPct 傳本週快照（weekSnapshot），refDay 傳本週一：年齡以本週一為準。 */
 export function formulaBmr(
   profile: Pick<Profile, 'birth_year' | 'height_cm' | 'sex'>,

@@ -23,3 +23,15 @@ export function skyAt(minutes: number): Sky {
   const t = (minutes - DAY_START_MIN) / (DAY_END_MIN - DAY_START_MIN)
   return { kind: 'sun', t, h: Math.sin(Math.PI * t) }
 }
+
+/** 天空底色分三種（v2.197）。 */
+export type SkyTone = 'day' | 'eve' | 'night'
+
+/** 太陽低於這個高度（0–1）而且已經過了正午就算傍晚：17:01 起。**假設**，沒有量過；只影響底色。 */
+const EVE_BELOW = 0.4
+
+/** 太陽下山就是晚上；早上的太陽一樣低，但仍是白天。 */
+export function skyTone(sky: Sky): SkyTone {
+  if (sky.kind === 'moon') return 'night'
+  return sky.t > 0.5 && sky.h < EVE_BELOW ? 'eve' : 'day'
+}

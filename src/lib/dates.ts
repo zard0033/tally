@@ -111,7 +111,7 @@ export function isWeekend(iso: string): boolean {
   return mondayIndex(iso) >= 5
 }
 
-/** 含這一天的那一週的週一（本地日期的星期，同這週卡）。 */
+/** 含這一天的那一週的週一（本地日期的星期，同今日頁的週列）。 */
 export function mondayOf(iso: string): string {
   return shiftDate(iso, -mondayIndex(iso))
 }

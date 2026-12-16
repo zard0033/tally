@@ -5,7 +5,7 @@
    套餐與還沒改成 0 的滷味不受影響。
    「滷味」用資料改好之後的樣子（id 89、0 卡的空的底）。時間釘在 2026-11-25（週三）晚上。各條都自己開 app、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, closeOpts, commitBtn, openAppAt, optSheet, pickQty, pickRow } from './harness'
+import { addFood, closeOpts, commitBtn, openAppAt, optSheet, pickQty, pickRow, mealRow, openRow } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -174,8 +174,8 @@ test('今日頁：挑過料的紀錄品名後接「（豆干×3・王子麵）�
   ]
   await openAppAt(page, DAY, {}, fixWith({ intake }), '19:30:00')
   const ROW = '.item[data-row="301"]'
+  await openRow(page, 'dinner', 301)
   await expect(page.locator(`${ROW} .nm`)).toContainText('滷味（豆干×3・王子麵）')
-  await page.locator(`${ROW} .item-content`).click()
   const ed = page.locator(`${ROW} .item-editor`)
   await ed.locator('.pmods-sum').click()
   await expect(ed.locator('.pk-item')).toHaveCount(21)
@@ -187,8 +187,8 @@ test('今日頁：挑過料的紀錄品名後接「（豆干×3・王子麵）�
   await expect(page.locator(`${ROW} .kc`)).toHaveText('422')
 
   const OLD = '.item[data-row="302"]'
+  await openRow(page, 'lunch', 302)
   await expect(page.locator(`${OLD} .nm`)).toHaveText('滷味')
-  await page.locator(`${OLD} .item-content`).click()
   const old = page.locator(`${OLD} .item-editor`)
   await pickQty(old, '2')
   await expect.poll(async () => (await patches(page)).length).toBe(2)
@@ -202,7 +202,7 @@ test('今日頁：沒挑料的舊滷味（384）打開料格沒有調味那一�
   const intake = [{ id: 302, meal: 'lunch', qty: 1, kcal: 384, protein: 20, fat: 15, carb: 40, name: null, mods: [], food_id: 89, foods: LUWEI_ROW }]
   await openAppAt(page, DAY, {}, fixWith({ intake }), '19:30:00')
   const ROW = '.item[data-row="302"]'
-  await page.locator(`${ROW} .item-content`).click()
+  await openRow(page, 'lunch', 302)
   const ed = page.locator(`${ROW} .item-editor`)
   await ed.locator('.pmods-sum').click()
   await expect(ed.locator('.pk-item')).toHaveCount(21)
@@ -235,10 +235,9 @@ test('今日頁一鍵加入的那一組有沒挑料的舊滷味：不直接寫�
   const src = (id: number, food_id: number, name: string, kcal: number) =>
     ({ id, eaten_on: '2026-11-24', meal: 'dinner', food_id, qty: 1, kcal, protein: 20, fat: 15, carb: 40, name: null, mods: [], created_at: '2026-11-24T11:00:00.000Z', foods: { name, vendor: null, category: '小吃' } })
   await openAppAt(page, DAY, {}, fixWith({ intake: [], intakeYday: [], repeatWindow: [src(501, 89, '滷味', 384), src(502, 11, '雞胸餐盒', 380)] }), '19:30:00')
-  const sg = page.locator('.timeline .node').filter({ hasText: '晚餐' }).locator('.sg')
   // 顯示照舊（舊快照 384＋380）
-  await expect(sg.locator('.sg-kc')).toHaveText('764')
-  await sg.locator('.sg-add').click()
+  await expect(mealRow(page, 'dinner').locator('.meal-add')).toHaveAttribute('aria-label', /，764 卡$/)
+  await mealRow(page, 'dinner').locator('.meal-add').click()
   await expect(sheet(page)).toBeVisible()
   const rows = sheet(page).locator('.meal-rows > li')
   await expect(rows).toHaveCount(2)
@@ -378,7 +377,7 @@ test('今日頁：點開時就有料的那一筆（豆干＋一般＝109），�
   const intake = [{ id: 303, meal: 'dinner', qty: 1, kcal: 109, protein: 7, fat: 8.4, carb: 1.4, name: null, mods: ['pick:tofu-sq:1', 'oil:normal'], food_id: 89, foods: LUWEI_ROW }]
   await openAppAt(page, DAY, {}, fixWith({ intake }), '19:30:00')
   const ROW = '.item[data-row="303"]'
-  await page.locator(`${ROW} .item-content`).click()
+  await openRow(page, 'dinner', 303)
   const ed = page.locator(`${ROW} .item-editor`)
   await ed.locator('.pmods-sum').click()
   await expect(ed.getByRole('button', { name: '少一份豆干' })).toBeDisabled()
@@ -398,7 +397,7 @@ test('今日頁：沒挑料的舊滷味手改熱量成 400，再挑一樣又拿�
   const intake = [{ id: 302, meal: 'lunch', qty: 1, kcal: 384, protein: 20, fat: 15, carb: 40, name: null, mods: [], food_id: 89, foods: LUWEI_ROW }]
   await openAppAt(page, DAY, {}, fixWith({ intake }), '19:30:00')
   const ROW = '.item[data-row="302"]'
-  await page.locator(`${ROW} .item-content`).click()
+  await openRow(page, 'lunch', 302)
   const ed = page.locator(`${ROW} .item-editor`)
   await ed.locator('.ed-more').click()
   const kcal = ed.getByLabel('熱量（卡）')
@@ -419,7 +418,7 @@ test('今日頁：12 樣料、沒有調味的舊紀錄（底還是 384 時挑滿
   const intake = [{ id: 304, meal: 'dinner', qty: 1, kcal: 1300, protein: 90, fat: 60, carb: 10, name: null, mods: ids.map((id) => `pick:${id}:1`), food_id: 89, foods: LUWEI_ROW }]
   await openAppAt(page, DAY, {}, fixWith({ intake }), '19:30:00')
   const ROW = '.item[data-row="304"]'
-  await page.locator(`${ROW} .item-content`).click()
+  await openRow(page, 'dinner', 304)
   const ed = page.locator(`${ROW} .item-editor`)
   await ed.locator('.pmods-sum').click()
   await expect(ed.locator('.pk-note')).toHaveText('一次最多挑 12 樣')

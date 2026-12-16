@@ -1,6 +1,6 @@
 # Wiki Index
 
-> 73 pages | Last updated: 2026-12-15T10:40:08.223Z
+> 61 pages | Last updated: 2026-12-16T03:13:37.594Z
 
 ## debugging
 
@@ -58,6 +58,7 @@
 - [lesson-state-text-to-visual 狀態文字換成插圖／骨架的兩條通則（2026-11-14）](lesson-state-text-to-visual-2026-11-14.md) — # lesson-state-text-to-visual 狀態文字換成插圖／骨架的兩條通則（2026-11-14）
 - [lesson-stub-no-persist 寫入後的畫面測不到：stub 不落地的盲區（2026-12-11）](lesson-stub-no-persist-stub-2026-12-11.md) — # lesson-stub-no-persist 寫入後的畫面測不到：stub 不落地的盲區（2026-12-11）
 - [lesson-sync-sheet-review 同步 sheet 的三條通則（2026-10-15）](lesson-sync-sheet-review-sheet-2026-10-15.md) — # lesson-sync-sheet-review 同步 sheet 的三條通則（2026-10-15）
+- [lesson-today-sticker 今日頁換樣式的三條通則（2026-12-16）](lesson-today-sticker-2026-12-16.md) — # lesson-today-sticker 今日頁換樣式的三條通則（2026-12-16）
 - [lesson-training-reskin 時間軸套進可排序清單的三條通則（2026-11-16）](lesson-training-reskin-2026-11-16.md) — # lesson-training-reskin 時間軸套進可排序清單的三條通則（2026-11-16）
 - [lesson-upstream-weekly-plan 自動目標要「照得做」的三條通則（2026-12-15）](lesson-upstream-weekly-plan-2026-12-15.md) — # lesson-upstream-weekly-plan 自動目標要「照得做」的三條通則（2026-12-15）
 - [lesson-weight-loss-loop 減重回饋圈與回推的四條通則（2026-11-13）](lesson-weight-loss-loop-2026-11-13.md) — # lesson-weight-loss-loop 減重回饋圈與回推的四條通則（2026-11-13）
@@ -73,19 +74,6 @@
 ## session-log
 
 - [phase2-round1-log 階段 2 訓練記錄第一輪施工紀錄（2026-10-13～14）](phase2-round1-log-2-2026-10-13-14.md) — # phase2-round1-log 階段 2 訓練記錄第一輪施工紀錄（2026-10-13～14）
-- [Session Log 2026-10-14](session-log-2026-10-14-66cbedf6.md) — # Session Log 2026-10-14
-- [Session Log 2026-10-19](session-log-2026-10-19-d5690309.md) — # Session Log 2026-10-19
-- [Session Log 2026-10-20](session-log-2026-10-20-0854adfe.md) — # Session Log 2026-10-20
-- [Session Log 2026-10-20](session-log-2026-10-20-498d8f5d.md) — # Session Log 2026-10-20
-- [Session Log 2026-10-20](session-log-2026-10-20-7de39221.md) — # Session Log 2026-10-20
-- [Session Log 2026-10-20](session-log-2026-10-20-b467eaf1.md) — # Session Log 2026-10-20
-- [Session Log 2026-10-21](session-log-2026-10-21-537aa75a.md) — # Session Log 2026-10-21
-- [Session Log 2026-10-22](session-log-2026-10-22-418f2a9c.md) — # Session Log 2026-10-22
-- [Session Log 2026-10-22](session-log-2026-10-22-ab471733.md) — # Session Log 2026-10-22
-- [Session Log 2026-10-27](session-log-2026-10-27-747b4e11.md) — # Session Log 2026-10-27
-- [Session Log 2026-10-27](session-log-2026-10-27-a6571a6a.md) — # Session Log 2026-10-27
-- [Session Log 2026-10-27](session-log-2026-10-27-d85a8454.md) — # Session Log 2026-10-27
-- [Session Log 2026-10-28](session-log-2026-10-28-193d7204.md) — # Session Log 2026-10-28
-- [Session Log 2026-10-28](session-log-2026-10-28-802b4059.md) — # Session Log 2026-10-28
-- [Session Log 2026-11-23](session-log-2026-11-23-331e5faa.md) — # Session Log 2026-11-23
-- [Session Log 2026-11-23](session-log-2026-11-23-a77f3525.md) — # Session Log 2026-11-23
+- [Session Log 2026-11-11](session-log-2026-11-11-b5c81c69.md) — # Session Log 2026-11-11
+- [Session Log 2026-11-20](session-log-2026-11-20-be19c4b2.md) — # Session Log 2026-11-20
+- [Session Log 2026-11-23](session-log-2026-11-23-d9369400.md) — # Session Log 2026-11-23

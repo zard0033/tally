@@ -240,3 +240,5 @@ schemaVersion: 1
 2026-12-14 v2.194 CI（0e6e1da，run 49229428346）：build（vitest 1013）、pw、burn-in 30 過；e2e 8 份 91＋73＋94＋16＋68＋68＋78＋58＝546 過、0 flaky，deploy success；`--list` 546 條 27 檔。
 2026-12-14 v2.195 記一筆重新設計（本機，push 前）：行為改變（不預選、選項小 sheet、收據兩行），約 20 個 spec 改寫，`e2e/smoke.json` 7 條標題重新對應、仍 34 條。vitest 40 檔 997（刪掉沒人用的 export 連同測試，自 1009 減 12）、build、lint 過；`e2e:affected` 判 FULL → smoke 34 過；受影響 24 檔 506 條 502 過 4 紅（3 條改錯已修、1 條計時類單跑過）。批次中兩條負載下紅、單跑過、不在本表：spring-sheet:249 遮罩透明度 0.4607＞0.45（之後全負載再跑過）、food-library:583 掃描鎖（掃描比斷言先完成）。
 2026-12-14 v2.195 CI（42a41f1，run 49267047723）：build、pw、burn-in 過；e2e 8 份 91＋73＋94＋14＋68＋68＋78＋57＝543 過＋1 flaky＝544，deploy success；flaky 是 shard 8 `tally.spec:35`「刪除後焦點沒接到復原鈕，停在 BODY」（本表已列，量得太早類）。
+
+2026-12-16 v2.197 今日頁換杯貼樣式（本機，push 前）：`--list` 573 條 29 檔（新檔 today-sticker 22 條）。vitest 41 檔 1033、build、lint 過；smoke 34 過；改過的 17 檔＋log-sheet 365 過，最後兩處小修後再跑受影響 8 檔 192 過、today-sticker 22 過。前一輪 `interaction`「慢態有出口」紅 1 次（本表已列），之後兩輪都綠。功能驗收抓到 e2e 沒守的兩件：「超 N」被舊斷言鎖成紅字（斷言跟著錯規格走）、開關編輯時卡片被 `layout` 縮放壓扁；都補了修前會紅的測試。

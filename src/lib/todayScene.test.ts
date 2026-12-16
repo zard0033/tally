@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_END_MIN, DAY_START_MIN, FIXED_SCENE_MIN, skyAt } from './todayScene'
+import { DAY_END_MIN, DAY_START_MIN, FIXED_SCENE_MIN, skyAt, skyTone } from './todayScene'
 
 describe('skyAt', () => {
   it('日出前、日落後是月亮', () => {
@@ -25,5 +25,20 @@ describe('skyAt', () => {
     expect(am.t).toBeCloseTo(150 / 795, 10)
     expect(pm.t).toBeGreaterThan(0.5)
     expect(pm.h).toBeLessThan(1)
+  })
+})
+
+describe('skyTone：天空底色（傍晚的門檻是假設）', () => {
+  it.each([
+    [5 * 60, 'night'],
+    [DAY_START_MIN, 'day'],
+    [12 * 60, 'day'],
+    [FIXED_SCENE_MIN, 'day'],
+    [17 * 60, 'day'],
+    [17 * 60 + 5, 'eve'],
+    [DAY_END_MIN, 'eve'],
+    [DAY_END_MIN + 1, 'night'],
+  ] as const)('第 %i 分鐘是 %s', (m, want) => {
+    expect(skyTone(skyAt(m))).toBe(want)
   })
 })

@@ -3,7 +3,7 @@
 
 ## Priority Context
 <!-- ALWAYS loaded. Keep under 500 chars. Critical discoveries only. -->
-【v2.196 上游重做已 push，CI 全量待確認】每日目標改成每週一照紀錄自動調、整週凍結（profile 加 plan_week 等 4 欄，DDL 已上 prod，備份 D:\Temp\tally-backup\profile-before-upstream-2026-12-15.json）。CI 綠了之後：列給使用者確認，再寫 profile 的 rate 0.12、protein 1.4。續點看 MANUAL「上游重做續點」。
+【現況 2026-12-16】v2.197 今日頁換杯貼樣式已推 main，**CI 全量待確認**（全綠才部署）；規格在 spec「今日頁換杯貼樣式」。下一步：看 CI → 請使用者用 iPhone 看狀態列顏色、左滑、編輯時鍵盤 → 下一版先修「捲到下面時換開別餐會先跳一下」，其餘見 MANUAL「v2.197 留到下一版」。食品庫 3c 暫停中。
 
 ## Working Memory
 <!-- Session notes. Auto-pruned after 7 days. -->
@@ -216,5 +216,11 @@
 ### 2026-12-14 10:04
 [裁決 2026-12-14] 記一筆清單上點已加的那列：跟這列會加的一樣（份數、微調相同）就只拿掉那一張；改過份數或微調的，改成打開它的選項小 sheet，要拿掉在裡面按。另：v2.195 的杯貼樣式刻意只 scope 在 .sheet[data-screen="log-sheet"]，其他畫面換世界時再一起換，避免同頁兩套。
 ### 2026-12-15 09:48
-[上游重做續點 2026-12-15] 驗證、審稿、commit 已做（smoke 34 綠、三支 e2e 87 綠、vitest 1010 綠）。剩：CI 全量綠→部署後列給使用者確認再寫 profile：rate_kg_per_week 0.12、protein_g_per_kg 1.4。低優先：跨年時 monday 算年齡沒有 e2e（review 待選，未做）。
+[上游重做結案 2026-12-15] CI 全綠已部署；profile 速度已改 0.12（原值備份在 D:\Temp\tally-backup\profile-before-rate-2026-12-15.json，只在跑這步的那台），蛋白質原本就已是 1.4；回讀正確（數字在 App 看，repo 公開不寫）。低優先未做：跨年時 monday 算年齡沒有 e2e。
 
+### 2026-12-16 v2.197 留到下一版
+1. 頁面捲到下面時收起或換開另一餐，畫面先往下跳再滑回（393×745 約 120～240px，v2.196 同類 40～110px）。推測 motion 量 height 時 `.timeline` 的 scrollTop 被夾小，沒驗證。
+2. 慢網路下存檔途中收起又馬上打開，編輯區停在舊值，再離開會把舊值存回去（`ItemEditor.tsx` 欄位只在掛載時讀一次，既有）。
+3. 份數 0.001～0.004 捨入成 0、被資料庫擋下，使用者看到存檔失敗（既有）。
+4. 「沒吃」與「加入」同時在途都失敗會顯示錯句；整頁讀不到時仍是藍色舊畫面；320px 偏擠；橫放沒處理。
+5. 整理：`weekBudget` 輸出打平、大數字用詞抽到 lib、死 CSS（`mr-*`、`trend-head`、`fc-lbl-note`）、`npm audit`（開發工具，既有）。

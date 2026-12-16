@@ -180,7 +180,7 @@ export default function LogSheet(props: LogSheetProps) {
   useEffect(() => {
     if (!open) return
     setMeal(initialMeal)
-    // 今日頁「吃什麼」與晚餐建議的燈泡直接開在吃什麼（v2.187）
+    // 今日頁底部「吃什麼」直接開在吃什麼（v2.187）
     setView(initialDecide ? 'decide' : 'main')
     setDecidePage({ step: 'kinds' })
     setDecidePick([])

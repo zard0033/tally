@@ -304,3 +304,11 @@
 - **Pages:** lesson-upstream-weekly-plan-2026-12-15.md
 - **Summary:** Created new page "lesson-upstream-weekly-plan 自動目標要「照得做」的三條通則（2026-12-15）"
 
+## [2026-12-16T03:13:18.729Z] query
+- **Pages:** lesson-presence-animation-mutation-2026-10-27.md, lesson-pin-scroll-2026-11-23.md, lesson-spring-sheet-spring-sheet-2026-10-16.md, lesson-b2-sort-and-mutation-b2-mutation-2026-10-17.md, lesson-flaky-root-cause-2026-11-03.md, lesson-cardio-merge-2026-10-22.md, lesson-chart-touch-2026-11-21.md, lesson-rethink-from-user-2026-11-24.md, lesson-ci-linux-e2e-2026-11-11.md, lesson-cleanup-review-push-review-2026-11-02.md, lesson-exercise-images-2026-10-17.md, lesson-module-removal-2026-12-07.md, lesson-overlay-and-mutation-mutation-2026-10-14.md, lesson-state-text-to-visual-2026-11-14.md, lesson-help-pick-2026-11-30.md, lesson-rpe-expansion-rpe-push-review-2026-10-28.md, lesson-training-reskin-2026-11-16.md, lesson-upstream-weekly-plan-2026-12-15.md, e2e-reference.md, lesson-daily-goal-2026-11-04.md
+- **Summary:** Query "layout FLIP 縮放 motion 動畫 通則" → 20 results (of 54 total)
+
+## [2026-12-16T03:13:37.433Z] ingest
+- **Pages:** lesson-today-sticker-2026-12-16.md
+- **Summary:** Created new page "lesson-today-sticker 今日頁換樣式的三條通則（2026-12-16）"
+

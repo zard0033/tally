@@ -206,7 +206,7 @@ export interface CategoryIconProps {
   /** null＝還沒分類，畫中性的「未分類」圖示。 */
   category: FoodCategory | null
   /** 盤子直徑。24 以下把圖在盤子裡放大 14%：細節少一點、輪廓大一點。 */
-  size?: 24 | 32 | 40
+  size?: 24 | 32 | 34 | 40 | 44
   badge?: CategoryBadge
   /** 旁邊已經有同樣的文字（品名、組名）時打開，整顆 aria-hidden。 */
   decorative?: boolean
@@ -236,13 +236,13 @@ export default function CategoryIcon({ category, size = 40, badge, decorative = 
   )
 }
 
-/** 一餐的幾個類型疊成一排（後一個壓前一個 28%）。整排是裝飾：餐別與品名已經在旁邊。 */
-export function CategoryStack({ categories, size = 24 }: { categories: readonly (FoodCategory | null)[]; size?: 24 | 32 }) {
+/** 今日頁一餐的類型圖示（v2.197）：一個佔滿 44px；兩個各 34px，第一個（這餐最主要的）在左邊、疊在上面。整塊是裝飾：餐別與品名已經在旁邊。 */
+export function CategoryStack({ categories }: { categories: readonly (FoodCategory | null)[] }) {
   if (categories.length === 0) return null
   return (
     <span className="ci-stack" aria-hidden="true">
       {categories.map((c) => (
-        <CategoryIcon key={c ?? '未分類'} category={c} size={size} decorative />
+        <CategoryIcon key={c ?? '未分類'} category={c} size={categories.length > 1 ? 34 : 44} decorative />
       ))}
     </span>
   )

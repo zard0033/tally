@@ -22,7 +22,7 @@ const FOOD = [
   'tally', 'interaction', 'quota-warning', 'food-library', 'vendor-autocomplete',
   'inline-edit', 'intake-detail', 'meal-exit-animation', 'form-macros-align', 'meal-suggest', 'portion-mods',
   'log-sheet', 'estimate', 'meal-vendor', 'decide-meal', 'log-pick', 'pick-items',
-  'library-stores', 'unknown-mods',
+  'library-stores', 'unknown-mods', 'week-card', 'today-sticker',
 ]
 const SETTINGS = ['settings-nav', 'daily-goal', 'weekly-check', 'weight-trend', 'weekly-compare']
 /* spring-sheet 的元件行為測試用記一筆 sheet 驗（v2.182 訓練移除後） */
@@ -31,8 +31,10 @@ const SHEETS = ['spring-sheet']
 /* 食品庫的入口列在設定頁，settings-nav 守「入口都進得去」，所以多帶它 */
 const SCREENS = {
   TodayScene: FOOD, // 今日頁的天空插圖
+  WeekCard: FOOD, // 今日頁的週列（v2.197）
   // 記一筆 sheet 也被 spring-sheet 開來測（push 前 review 查到：漏列會讓改了 LogSheet 卻沒跑）
-  Today: [...FOOD, ...SHEETS],
+  // weekly-check 從今日頁的讀屏名讀目標與蛋白質下限
+  Today: [...FOOD, ...SHEETS, 'weekly-check'],
   ItemEditor: [...FOOD, ...SHEETS], LogSheet: [...FOOD, ...SHEETS], FoodLibrary: [...FOOD, 'settings-nav'],
   // 記一筆的三個子元件（v2.167）：這一餐的列、找東西的列、食品庫頁
   MealSection: [...FOOD, ...SHEETS], NameRuns: [...FOOD, ...SHEETS], LogLibrary: [...FOOD, ...SHEETS],
@@ -53,6 +55,8 @@ const FILES = {
   'src/lib/baseline.ts': SETTINGS,
   'src/useMaintenanceEstimate.ts': SETTINGS,
   'src/lib/mealSuggest.ts': FOOD,
+  // 今日頁餐列「哪一樣最主要」的排序（v2.197）
+  'src/lib/mealRow.ts': FOOD,
   // 記一筆的找與這一餐（v2.167）
   'src/lib/logFind.ts': FOOD,
   'src/lib/logMeal.ts': FOOD,

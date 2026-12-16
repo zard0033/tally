@@ -32,9 +32,8 @@ export async function openAppAt(page: Page, iso: string, opts: StubOptions = {},
   await page.waitForSelector('.gauge-num', { timeout: 5000 })
 }
 
-/* ── 日期元件（v2.53：週列＋月曆，取代 ‹ 日期 › 膠囊） ──────────────────────────
-   v2.53 之前這裡的測試都是點「前一天／後一天」。那兩顆鈕沒了，改走下面三支 helper——
-   **它們從畫面上讀目前選中的日期再算目標，不依賴「今天是星期幾」**：今天若是週一，
+/* ── 日期（v2.197：週列的柱子＋月曆）──────────────────────────
+   下面三支 helper **從畫面上讀目前選中的日期再算目標，不依賴「今天是星期幾」**：今天若是週一，
    前一天不在週列裡，要展開月曆去點；今天若是 1 號，還要翻到上個月。 */
 
 /** yyyy-mm-dd 加減天數（本地時區，不經 UTC）。e2e 不從 src 匯入——跑的是 build 後的 preview。 */
@@ -45,37 +44,31 @@ export function shiftIso(iso: string, days: number): string {
   return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`
 }
 
-/* 展開收合有動畫（DateStrip 的 Panel）：退場中的那一份還在 DOM 裡，裡面也有同樣的 data-date、aria-pressed。
-   它被標成 data-leaving（同時 inert），所以下面所有「找日期格」的選擇器都只看**不在退場**的那份——
-   `.datectl > :not([data-leaving])` 是 .datectl 的直接子層（週列／月曆的外殼）。 */
-const LIVE = '.datectl > :not([data-leaving])'
-
-/** 目前選中的日期（週列或月曆裡 aria-pressed 的那一格）。 */
+/** 目前選中的日期（週列裡 aria-pressed 的那一欄）。 */
 export async function currentIso(page: Page): Promise<string> {
-  const iso = await page.locator(`${LIVE} .datectl-day[aria-pressed="true"]`).getAttribute('data-date')
+  const iso = await page.locator('.wr-day[aria-pressed="true"]').getAttribute('data-date')
   if (!iso) throw new Error('日期元件裡找不到選中的日期')
   return iso
 }
 
-/** 切到某天：週列裡有就直接點，沒有就展開月曆（必要時翻月）再點，點完把月曆收回週列。
- *  v2.101 起月曆開著時選日期不會自己收合，所以這裡自己收：後面的測試都假設日期元件是週列的樣子。 */
+/** 切到某天：週列裡有就直接點，沒有就展開月曆（必要時翻月）再點，點完把月曆收回去
+ *  （月曆開著時選日期不會自己收合，後面的測試都假設月曆是收著的）。 */
 export async function gotoDate(page: Page, iso: string) {
-  const day = page.locator(`${LIVE} [data-date="${iso}"]`)
-  let openedMonth = false
-  if ((await day.count()) === 0) {
-    if ((await page.locator(`${LIVE} .datectl-month`).count()) === 0) {
-      await page.locator('.datectl-title').click()
-      openedMonth = true
-    }
-    for (let i = 0; i < 24 && (await day.count()) === 0; i++) {
-      const shown = await page.locator(`${LIVE} .datectl-month`).getAttribute('data-month')
-      await page.getByRole('button', { name: iso.slice(0, 7) < shown! ? '上個月' : '下個月' }).click()
-    }
+  const bar = page.locator(`.wr-day[data-date="${iso}"]`)
+  if ((await bar.count()) > 0) {
+    await bar.click()
+    return
+  }
+  const month = page.locator('.datectl-month')
+  if ((await month.count()) === 0) await page.locator('.datectl-title').click()
+  const day = month.locator(`[data-date="${iso}"]`)
+  for (let i = 0; i < 24 && (await day.count()) === 0; i++) {
+    const shown = await month.getAttribute('data-month')
+    await page.getByRole('button', { name: iso.slice(0, 7) < shown! ? '上個月' : '下個月' }).click()
   }
   await day.click()
-  if (openedMonth) await page.locator('.datectl-title').click()
-  // 月曆收合有動畫：退場中的月曆走完才卸載。這之前週列還在長高、位置會動，接著量週列座標（滑動手勢）會量到半路的值
-  await expect(page.locator('.datectl > .datectl-panel')).toHaveCount(1)
+  await page.locator('.datectl-title').click()
+  await expect(month).toHaveCount(0)
 }
 
 export async function prevDay(page: Page) {
@@ -134,6 +127,53 @@ export const leg = (from: { x: number; y: number }, to: { x: number; y: number }
     y: from.y + ((to.y - from.y) * (i + 1)) / n,
   }))
 
+/* ── 今日頁的餐（v2.197）：平常一餐一列，點了才展開品項；同時只開一餐，只有一樣的餐打開就直接是編輯 ── */
+
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack'
+
+/** 某一餐那一列。 */
+export const mealRow = (page: Page, meal: Meal) => page.locator(`.meal[data-meal="${meal}"]`)
+/** 某一餐左邊那顆大鈕：記了＝展開收起，沒記＝開記一筆。 */
+export const mealMain = (page: Page, meal: Meal) => mealRow(page, meal).locator('.meal-main')
+
+/** 展開某一餐（已經開著就不動），等托盤長完。 */
+export async function openMeal(page: Page, meal: Meal): Promise<Locator> {
+  const main = mealMain(page, meal)
+  await expect(main, `${meal} 沒有東西可以展開`).toHaveAttribute('aria-expanded', /true|false/)
+  if ((await main.getAttribute('aria-expanded')) === 'false') await main.click()
+  await expect(mealRow(page, meal).locator('.meal-tray')).toBeVisible()
+  await settled(mealRow(page, meal), `${meal} 的托盤沒有停下來`)
+  return mealRow(page, meal)
+}
+
+/** 打開某一餐裡某一樣的編輯區。 */
+export async function openEdit(page: Page, meal: Meal, name?: string | RegExp): Promise<Locator> {
+  const row = await openMeal(page, meal)
+  const item = name === undefined ? row.locator('.item').first() : row.locator('.item').filter({ has: page.locator('.nm', { hasText: name }) })
+  if ((await item.locator('.item-editor').count()) === 0) await item.locator('.item-content').click()
+  await expect(item.locator('.item-editor')).toBeVisible()
+  await settled(item)
+  return item
+}
+
+/** 看的這天記了哪些東西，照畫面順序（不給 meal＝四餐全部）。品項收在餐列裡，所以從收合列的讀屏名讀
+ *  （「早餐，乳清（1匙） 2 份、無糖豆漿，330 卡」），不必先展開。要等畫面到齊時外面包 expect.poll。 */
+export async function mealItems(page: Page, meal?: Meal): Promise<string[]> {
+  const mains = page.locator(meal ? `.meal.is-done[data-meal="${meal}"] .meal-main` : '.meal.is-done .meal-main')
+  const labels = await mains.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''))
+  return labels.flatMap((l) => l.split('，')[1]?.split('、') ?? []).filter(Boolean).map((n) => n.replace(/ [\d.]+ 份$/, ''))
+}
+
+/** 打開某一餐裡 id 那一筆的編輯區（只有一樣的餐一展開就是編輯）。 */
+export async function openRow(page: Page, meal: Meal, id: number): Promise<Locator> {
+  await openMeal(page, meal)
+  const item = page.locator(`.item[data-row="${id}"]`)
+  if ((await item.locator('.item-editor').count()) === 0) await item.locator('.item-content').click()
+  await expect(item.locator('.item-editor')).toBeVisible()
+  await settled(item)
+  return item
+}
+
 /* 累積狀態的路徑開場先把第一列正規化成關閉，斷言才不會建在上一條留下的中間狀態上。
    v2.20 起「活躍」有兩種樣子（is-open＝左滑露出刪除鈕、is-edit＝點按展開編輯區），
    兩種都要收——點一下 .item-content 對兩者都是收合（同一顆 active state）。 */
@@ -153,15 +193,23 @@ export async function openEditMore(page: Page, row: string) {
   await expect(page.locator(`${row} .item-editor .ed-more-body`)).toBeVisible()
 }
 
-/** 不經手勢的刪除路徑：點品項展開編輯區 → 按裡面的刪除鈕。
- *  v2.20 前是「點品項露出紅圓 → 按紅圓」；點按語意改成展開編輯區之後，鍵盤與
- *  非觸控的刪除入口跟著搬進編輯區（左滑露出紅圓那條手勢路徑完全沒變）。
- *  這裡集中一份，之後入口再搬只改這裡，不必回頭掃每一條刪除測試。 */
-export async function deleteViaTap(page: Page, n = 0) {
-  await page.locator('.timeline .item-content').nth(n).click()
-  const del = page.locator('.timeline .item-editor .ed-del')
-  await expect(del, '點品項後編輯區沒展開，找不到刪除鈕').toHaveCount(1)
-  await del.click()
+/** 不經手勢的刪除路徑：展開那一餐 → 點品項打開編輯區 → 按裡面的垃圾桶。
+ *  不給 meal＝第一個有東西的餐（FIX 是早餐的乳清）。入口再搬只改這裡，不必回頭掃每一條刪除測試。 */
+export async function deleteViaTap(page: Page, meal?: Meal, name?: string | RegExp) {
+  const which = meal ?? ((await page.locator('.meal.is-done').first().getAttribute('data-meal')) as Meal)
+  const item = await openEdit(page, which, name)
+  await item.locator('.ed-del').click()
+}
+
+/** 左滑要有兩樣以上的餐（只有一樣的餐打開就是編輯，編輯中的白卡不能滑）：午餐兩樣，熱量高的排前面。 */
+export const FIX_SWIPE: typeof FIX = {
+  ...FIX,
+  intake: [...FIX.intake, { id: 103, meal: 'lunch', qty: 1, kcal: 80, protein: 7, fat: 5, carb: 1, name: null, foods: { name: '溫泉蛋', vendor: '減醣廚房' } }],
+}
+/** 開到今日頁、午餐展開，第一列（雞胸餐盒）可以左滑。 */
+export async function openSwipe(page: Page, opts: StubOptions = {}) {
+  await openApp(page, opts, FIX_SWIPE)
+  await openMeal(page, 'lunch')
 }
 
 /** 第 n 列的可觀察狀態。斷言與探針共用——量出來再改，不要用推理決定手勢的門檻。 */

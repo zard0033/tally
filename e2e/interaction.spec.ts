@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SHEET_CLOSE_GUARD_MS } from '../src/lib/durations'
 import { FIX, TODAY, TOMORROW, USER_ID, YDAY } from './fixtures'
-import { armClickDuringClose, centerOf, check, closeClickResult, currentIso, deleteViaTap, gotoDate, grabPoint, leg, must, mustText, nextDay, numFrom, openApp, openAppAt, addFood, prevDay, rowState, shiftIso, slowDrag, waitCount } from './harness'
+import { armClickDuringClose, centerOf, check, closeClickResult, currentIso, deleteViaTap, gotoDate, grabPoint, leg, must, mealMain, mealRow, mustText, nextDay, numFrom, openApp, openAppAt, addFood, openSwipe, prevDay, rowState, settled, shiftIso, slowDrag, waitCount } from './harness'
 import { seedFetchStub, type AuthMode } from './stub'
 
 /** window.__intakeCalls 的型別斷言（stub.ts 掛在 window 上，e2e 這邊只讀）。 */
@@ -14,7 +14,7 @@ const intakeCalls = (page: import('@playwright/test').Page) =>
   page.evaluate(() => (window as unknown as { __intakeCalls: string[] }).__intakeCalls)
 
 test('拖過門檻放手 → 列打開（不是被補上的 click 又切回去）', async ({ page }) => {
-  await openApp(page)
+  await openSwipe(page)
   const g = await grabPoint(page)
   await slowDrag(page, g, leg(g, { x: g.x - 100, y: g.y }, 8))
   await page.waitForTimeout(400)
@@ -27,7 +27,7 @@ test('拖過門檻放手 → 列打開（不是被補上的 click 又切回去�
 })
 
 test('拖曳之後的下一次點擊不可以被吃掉', async ({ page }) => {
-  await openApp(page)
+  await openSwipe(page)
   const g = await grabPoint(page)
   await slowDrag(page, g, leg(g, { x: g.x - 100, y: g.y }, 8))
   await page.waitForTimeout(400)
@@ -40,7 +40,7 @@ test('拖曳之後的下一次點擊不可以被吃掉', async ({ page }) => {
 })
 
 test('復原提示顯示中，它兩側的空白不可以攔截底下的時間軸', async ({ page }) => {
-  await openApp(page)
+  await openSwipe(page)
   const g = await grabPoint(page)
   await slowDrag(page, g, leg(g, { x: g.x - 80, y: g.y }, 8))
   await page.waitForTimeout(400)
@@ -73,7 +73,7 @@ test('復原提示顯示中，它兩側的空白不可以攔截底下的時間�
 })
 
 test('小幅拖曳不到門檻 → 回彈關閉，且不誤刪', async ({ page }) => {
-  await openApp(page)
+  await openSwipe(page)
   const g = await grabPoint(page)
   await slowDrag(page, g, leg(g, { x: g.x - 12, y: g.y }, 4))
   await page.waitForTimeout(400)
@@ -87,13 +87,14 @@ test('小幅拖曳不到門檻 → 回彈關閉，且不誤刪', async ({ page }
    1／2 鎖「換日期不結清、別天按復原不影響別天」；3 鎖「濾掉不是結清」這個容易被
    改回去的細節（濾掉與結清在這個 fixture 的表面行為很像，差別只在「切走再切回」）；
    4 鎖「切分頁仍要結清」這一半沒變，防止改 ① 時順手也把它改掉。
-   fixture 補了 e2e/fixtures.ts 的 YDAY／intakeYday，stub.ts 依 eaten_on 分流。 */
+   fixture 補了 e2e/fixtures.ts 的 YDAY／intakeYday，stub.ts 依 eaten_on 分流。
+   v2.197 起品項收在餐列裡，這幾條改數「記了的餐」（.meal.is-done）：FIX 一餐一樣，刪一筆就少一餐。 */
 
 test('undo 跨日期 1 — 刪一筆後切到前一天，提示條仍在（換日期不再結清）', async ({ page }) => {
   await openApp(page)
-  const before = await page.locator('.timeline .item').count()
+  const before = await page.locator('.meal.is-done').count()
   await deleteViaTap(page)
-  await waitCount(page, '.timeline .item', before - 1, '刪除沒生效，測不了跨日期 undo')
+  await waitCount(page, '.meal.is-done', before - 1, '刪除沒生效，測不了跨日期 undo')
   await waitCount(page, '.undo-bar', 1, '刪除後應該有提示條')
 
   await prevDay(page)
@@ -107,44 +108,39 @@ test('undo 跨日期 1 — 刪一筆後切到前一天，提示條仍在（換�
 
 test('undo 跨日期 2 — 別天按復原不改別天清單，切回原本那天那筆還在', async ({ page }) => {
   await openApp(page)
-  const before = await page.locator('.timeline .item').count()
-  const firstName = ((await page.locator('.timeline .item .nm').first().textContent()) ?? '').trim()
+  const before = await page.locator('.meal.is-done').count()
+  const firstName = ((await page.locator('.meal.is-done .meal-top').first().textContent()) ?? '').trim()
   await deleteViaTap(page)
-  await waitCount(page, '.timeline .item', before - 1, '刪除沒生效')
+  await waitCount(page, '.meal.is-done', before - 1, '刪除沒生效')
 
   await prevDay(page)
   await waitCount(page, '.undo-bar', 1, '提示條應該跨日期還在')
-  /* ydayCount 不能用單次 count() 快照：品項列包在 AnimatePresence 裡，換日期時
-     「今天剩下那筆」的退場動畫跟「前一天那筆」的進場動畫會重疊一小段時間，這段重疊
-     期間 DOM 上同時看得到兩個 .item（真實計數，不是 race——重試也量得到同一個暫態值）。
-     用 waitCount 等它收斂到 fixtures 裡前一天真正的筆數（intakeYday.length），
-     等到的是動畫結束後的穩態，不是賭一個「應該夠久」的固定毫秒數。 */
-  await waitCount(page, '.timeline .item', FIX.intakeYday.length, '前一天的品項數應收斂到穩態')
-  const ydayCount = await page.locator('.timeline .item').count()
+  await waitCount(page, '.meal.is-done', FIX.intakeYday.length, '前一天的品項數應收斂到穩態')
+  const ydayCount = await page.locator('.meal.is-done').count()
   await page.locator('.undo-bar button').click()
   await waitCount(page, '.undo-bar', 0, '按復原後提示條應該消失')
   check(
-    (await page.locator('.timeline .item').count()) === ydayCount,
+    (await page.locator('.meal.is-done').count()) === ydayCount,
     '在別天按復原不該動到別天目前畫面的清單筆數——不可以把 A 日那筆插進 B 日',
   )
 
   await nextDay(page)
   await waitCount(
     page,
-    '.timeline .item',
+    '.meal.is-done',
     before,
     `切回原本那天品項數應回到 ${before}（那筆從沒被真的送出 DELETE）`,
   )
-  const nameAfter = ((await page.locator('.timeline .item .nm').first().textContent()) ?? '').trim()
+  const nameAfter = ((await page.locator('.meal.is-done .meal-top').first().textContent()) ?? '').trim()
   check(nameAfter === firstName, `切回原本那天後第一列品名變了：原「${firstName}」現「${nameAfter}」`)
 })
 
 test('undo 跨日期 3 — 切走再切回、不按復原 → 那一筆仍不在畫面上（濾掉，不是結清）', async ({ page }) => {
   await openApp(page)
-  const before = await page.locator('.timeline .item').count()
-  const firstName = ((await page.locator('.timeline .item .nm').first().textContent()) ?? '').trim()
+  const before = await page.locator('.meal.is-done').count()
+  const firstName = ((await page.locator('.meal.is-done .meal-top').first().textContent()) ?? '').trim()
   await deleteViaTap(page)
-  await waitCount(page, '.timeline .item', before - 1, '刪除沒生效')
+  await waitCount(page, '.meal.is-done', before - 1, '刪除沒生效')
 
   /* 切日期用 dispatchEvent，不走 prevDay／nextDay：那兩支要等點擊可操作與動畫，來回實測到
      第 6 秒才切回，已超過 5 秒的復原時限，最後那句斷言變成跟退場動畫賽跑（2026-11-02 查明，
@@ -156,11 +152,11 @@ test('undo 跨日期 3 — 切走再切回、不按復原 → 那一筆仍不在
 
   await waitCount(
     page,
-    '.timeline .item',
+    '.meal.is-done',
     before - 1,
     '切回原本那天後，被刪的那筆重新出現了——loadDay 應該把待刪那筆從撈回來的 rows 濾掉',
   )
-  const names = await page.locator('.timeline .item .nm').allTextContents()
+  const names = await page.locator('.meal.is-done .meal-top').allTextContents()
   check(!names.some((n) => n.trim() === firstName), `切回後仍看得到被刪的「${firstName}」`)
   await waitCount(page, '.undo-bar', 1, '切回原本那天後提示條應該還在（還沒到 5 秒，計時器沒被切分頁動過）')
 })
@@ -244,10 +240,10 @@ test('日期快取 3 — 今天載入成功後，背景真的預取了前一天'
 
 test('日期快取 4 — 刪一筆、切到前一天再切回來（走快取路徑），那一筆仍不在畫面上', async ({ page }) => {
   await openApp(page)
-  const before = await page.locator('.timeline .item').count()
-  const firstName = ((await page.locator('.timeline .item .nm').first().textContent()) ?? '').trim()
+  const before = await page.locator('.meal.is-done').count()
+  const firstName = ((await page.locator('.meal.is-done .meal-top').first().textContent()) ?? '').trim()
   await deleteViaTap(page)
-  await waitCount(page, '.timeline .item', before - 1, '刪除沒生效，測不了快取路徑的濾除')
+  await waitCount(page, '.meal.is-done', before - 1, '刪除沒生效，測不了快取路徑的濾除')
 
   await prevDay(page)
   await page.waitForTimeout(500) // 讓今天的快取穩定（此時待刪仍在 5 秒窗內，還沒真的送出 DELETE）
@@ -255,11 +251,11 @@ test('日期快取 4 — 刪一筆、切到前一天再切回來（走快取路�
 
   await waitCount(
     page,
-    '.timeline .item',
+    '.meal.is-done',
     before - 1,
     '走快取路徑切回今天後，被刪的那筆重新出現了——快取命中的入口沒有套用跟 loadDay 一樣的待刪濾除',
   )
-  const names = await page.locator('.timeline .item .nm').allTextContents()
+  const names = await page.locator('.meal.is-done .meal-top').allTextContents()
   check(!names.some((n) => n.trim() === firstName), `走快取路徑切回後仍看得到被刪的「${firstName}」`)
 })
 
@@ -272,7 +268,7 @@ test('日期快取 5 — 慢請求在使用者已經切回今天之後才落地�
   await openApp(page, { intakeDelayMs: 1500 })
   await page.waitForTimeout(3000) // 今天載入完成、前一天也預取進快取
 
-  const todayItems = await page.locator('.timeline .item').count()
+  const todayItems = await page.locator('.meal.is-done').count()
   check(todayItems > 0, '前置條件不成立：今天應該有品項才測得出「被蓋掉」')
 
   await prevDay(page) // 命中快取，瞬間
@@ -282,7 +278,7 @@ test('日期快取 5 — 慢請求在使用者已經切回今天之後才落地�
   await page.click('button.date-today-btn') // 在慢請求落地前回到今天（命中快取，瞬間）
   await page.waitForTimeout(3000) // 等那支慢請求確實落地
 
-  const after = await page.locator('.timeline .item').count()
+  const after = await page.locator('.meal.is-done').count()
   const title = ((await page.locator('h1.date-title').textContent()) ?? '').trim()
   check(
     after === todayItems,
@@ -291,12 +287,10 @@ test('日期快取 5 — 慢請求在使用者已經切回今天之後才落地�
 })
 
 /* v2.38 四項 iOS 微調的 CSS 面迴歸鎖。手感（spring 過衝）鎖不了——桌面模擬不出真人甩動的
-   速度量級，而過衝只有幾 px；但四項裡真正靜默壞掉的方式全是「值被改回去／漏改一半」，
-   那些比對 computed style 就擋得住。**這條的存在理由是它抓過真的東西**：v2.38 把
-   `.node-name` 改 600 卻漏了 `.todo-row .lb`，兩種餐別標題並排在同一條時間軸上字重不一致，
-   截圖看過也沒看出來，是 precommit review 抓到的。 */
-test('v2.38 四項微調的 CSS 沒有被改回去', async ({ page }) => {
-  await openApp(page)
+   速度量級，而過衝只有幾 px；但真正靜默壞掉的方式全是「值被改回去／漏改一半」，比對 computed style 就擋得住。
+   v2.197：餐別與品名的字重換成杯貼那套（餐別 800、品名 400），原本「記了與沒記的餐別同重 600」作廢。 */
+test('v2.38 微調的 CSS 沒有被改回去', async ({ page }) => {
+  await openSwipe(page)
   const s = await page.evaluate(() => {
     const g = (sel: string, prop: string) => {
       const el = document.querySelector(sel)
@@ -304,24 +298,21 @@ test('v2.38 四項微調的 CSS 沒有被改回去', async ({ page }) => {
       return (getComputedStyle(el) as unknown as Record<string, string>)[prop] ?? 'undef'
     }
     return {
-      mealDone: g('.node-name', 'fontWeight'),
-      mealTodo: g('.todo-row .lb', 'fontWeight'),
+      meal: g('.meal.is-done .meal-nm', 'fontWeight'),
       itemName: g('.item .nm', 'fontWeight'),
       tabSelect: g('.tabbar .tab', 'webkitUserSelect'),
       nameSelect: g('.item-content .nm', 'webkitUserSelect'),
     }
   })
-  // 兩種餐別標題必須同重——漏改一邊正是這條要擋的
-  check(s.mealDone === s.mealTodo, `已記錄與待記錄的餐別標題字重不一致：${s.mealDone} vs ${s.mealTodo}`)
-  check(s.mealDone === '600', `餐別標題字重應為 600（v2.38），實際 ${s.mealDone}`)
-  // 與品項名仍要差開，否則層級塌掉
+  check(s.meal === '800', `餐別字重應為 800，實際 ${s.meal}`)
+  // 與品項名要差開，否則層級塌掉
   check(s.itemName === '400', `品項名字重應維持 400，實際 ${s.itemName}`)
   // 長按只鎖控件、不鎖內容
   check(s.tabSelect === 'none', `分頁應鎖住不可選取，實際 ${s.tabSelect}`)
   check(s.nameSelect === 'text', `品名應保持可選取（使用者自己輸入的資料），實際 ${s.nameSelect}`)
 
   // scrim 的模糊：值可以再調，但屬性不能不見（真機確認前它是唯一的看門狗）
-  await page.locator('button[aria-label="記一筆"]').click()
+  await page.locator('button.cta').click()
   await page.waitForTimeout(500)
   const bf = await page.evaluate(() => {
     const el = document.querySelector('.scrim')
@@ -426,18 +417,19 @@ test('v2.47 ② 明天問「還能吃」不是「攝取」——那正是這頁�
      而是今天那份目標本人。 */
   await mustText(page, '.gauge-lead', '還能吃', '明天的主數字標籤應為「還能吃」（跟今天同一個問題，只是還沒發生）')
   const remainTomorrow = await numFrom(page, '.gauge-num')
-  const target = await numFrom(page, '.gauge-side .tgt')
+  const target = Number(/目標 (\d+)/.exec((await page.locator('.gauge-side').textContent()) ?? '')?.[1])
   check(
     remainTomorrow === target,
     `明天什麼都沒記，「還能吃」應該等於整份目標 ${target}，實際 ${remainTomorrow}`,
   )
 
-  // 對照組：過去仍然是「攝取」。**沒有這一半，把標籤全站改成「還能吃」也會是綠的。**
+  // 對照組：過去寫吃了多少。**沒有這一半，把標籤全站改成「還能吃」也會是綠的。**
+  // v2.197：昨天只記了一餐，還沒交代完，寫「已記」（三餐都交代了才寫「攝取」，見 week-card.spec）
   await page.click('button.date-today-btn')
   await page.waitForTimeout(400)
   await prevDay(page)
   await page.waitForTimeout(500)
-  await mustText(page, '.gauge-lead', '攝取', '歷史日仍應顯示「攝取」——回頭看問的是那天吃了多少')
+  await mustText(page, '.gauge-lead', '已記', '歷史日應顯示吃了多少——回頭看問的是那天吃了多少')
 })
 
 test('v2.47 ③ 在明天記一筆會記到明天，今天的數字不受影響', async ({ page }) => {
@@ -519,143 +511,76 @@ test('v2.53 Escape 關閉月曆，焦點回標題', async ({ page }) => {
   )
 })
 
-/* ═══ 日期元件展開收合動效（spec「日期元件展開收合動效」，DESIGN v2.98） ═══
-   高度由 motion 逐幀寫 inline style，錯開與換月是 CSS 動畫。**不逐幀取樣**（機器忙時幀間隔會拖到 40–100ms，
-   短動畫取不到中間幀）：高度用 MutationObserver 記 style 寫入，CSS 動畫讀 getAnimations() 的 delay 與 keyframes。 */
+/* ═══ 月曆打開與收起（v2.197：蓋在餐點上，不推動下面；取代 v2.98 的高度動畫與逐列淡入） ═══
+   **不逐幀取樣**（機器忙時幀間隔會拖到 40–100ms）：進場讀 getAnimations() 的 keyframes，位移比打開前後的座標。 */
 
-type DateWin = { __h: string[] }
-/** 記下月曆外殼（含 .datectl-month 的那個 .datectl-panel）的 inline height 寫入；每次寫入都記，不取樣。 */
-async function watchMonthHeights(page: Page) {
-  await page.evaluate(() => {
-    const w = window as unknown as DateWin
-    w.__h = []
-    const root = document.querySelector('.datectl')!
-    new MutationObserver(() => {
-      const panel = root.querySelector<HTMLElement>(':scope > .datectl-panel:has(.datectl-month)')
-      if (panel) w.__h.push(panel.style.height)
-    }).observe(root, { subtree: true, attributes: true, attributeFilter: ['style'], childList: true })
-  })
-}
-const monthHeights = (page: Page) => page.evaluate(() => (window as unknown as DateWin).__h)
-
-test('日期元件展開：月曆高度從 0 長到內容高度（寫了中間值），落定後週列不在 DOM、月曆高度 auto', async ({ page }) => {
-  await openApp(page)
-  await watchMonthHeights(page)
-  await page.locator('.datectl-title').click()
-  await expect(page.locator('.datectl > .datectl-panel')).toHaveCount(1) // 退場的週列走完才卸載
-  // 週列卸載不代表月曆的 spring 已落定，負載下會讀到中間值（2026-11-02 紅過），要等它落定
-  await expect.poll(async () => (await monthHeights(page)).at(-1), { message: '落定後高度應是 auto' }).toBe('auto')
-  const hs = await monthHeights(page)
-  const px = hs.map((h) => parseFloat(h)).filter((n) => Number.isFinite(n))
-  check(px.length >= 2, `展開時高度沒有逐步寫入（只有 ${JSON.stringify(hs)}）`)
-  check(px.some((n) => n > 0), '高度從沒離開 0')
-  await expect(page.locator('.datectl-week')).toHaveCount(0)
-  const month = page.locator('.datectl-month')
-  const panelH = await month.evaluate((el) => el.parentElement!.getBoundingClientRect().height)
-  const innerH = await month.evaluate((el) => el.getBoundingClientRect().height)
-  check(Math.abs(panelH - innerH) < 1, `落定後外殼高度（${panelH}）該等於月曆內容高度（${innerH}）`)
-})
-
-test('日期元件收合：週列長回來、月曆走完才卸載；展開途中再點能反向，最後收合，焦點在標題', async ({ page }) => {
+test('打開月曆：從星期那排往下展開、蓋在餐點上，餐列與週列一像素不動；來回快點最後收起，焦點在標題', async ({ page }) => {
   await openApp(page)
   const title = page.locator('.datectl-title')
-  await title.focus()
-  await title.press('Enter') // 展開
-  await title.press('Enter') // 展開還沒走完就收：不等，直接反向
+  const tops = () =>
+    page.evaluate(() => [...document.querySelectorAll('.macros, .meal, .wr, .gauge-num')].map((el) => Math.round(el.getBoundingClientRect().top * 10) / 10))
+  await settled(page.locator('.meals'))
+  const before = await tops()
+  check(before.length === 7, `前提：三大營養素、四餐、週列、大數字都要量得到，實際 ${before.length}`)
+  await title.click()
+  const month = page.locator('.datectl-month')
+  await settled(month)
+  expect(await tops(), '月曆打開後下面的位置動了').toEqual(before)
+  const geo = await page.evaluate(() => ({
+    weekBottom: document.querySelector('.wr')!.getBoundingClientRect().bottom,
+    monthTop: document.querySelector('.datectl-month')!.getBoundingClientRect().top,
+    // 蓋住：早餐那列的中心點到的是月曆
+    covered: (() => {
+      const b = document.querySelector('.meal[data-meal="breakfast"]')!.getBoundingClientRect()
+      return !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.datectl-month')
+    })(),
+    // 日期格跟上面的星期同欄
+    offset: Math.max(
+      ...[...document.querySelectorAll('.wr-day')].map((d, i) => {
+        const cell = document.querySelectorAll('.datectl-grid > *')[i + 7]!.getBoundingClientRect()
+        const day = d.getBoundingClientRect()
+        return Math.abs(cell.x + cell.width / 2 - (day.x + day.width / 2))
+      }),
+    ),
+  }))
+  check(Math.abs(geo.weekBottom - geo.monthTop) <= 1, `月曆應接在星期那排底下：${JSON.stringify(geo)}`)
+  check(geo.covered, '月曆沒有蓋住餐點')
+  check(geo.offset <= 1, `日期格跟星期沒有對齊，差 ${geo.offset}px`)
+  await title.press('Enter') // 收
+  await title.press('Enter') // 開
+  await title.press('Enter') // 收
+  await expect(month).toHaveCount(0)
   await expect(title).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.locator('.datectl-month')).toHaveCount(0)
-  await expect(page.locator('.datectl-week')).toHaveCount(1)
-  await expect(page.locator('.datectl > .datectl-panel')).toHaveCount(1)
-  check(
-    await page.evaluate(() => document.activeElement?.classList.contains('datectl-title') ?? false),
-    '來回切換之後焦點不在標題',
-  )
-  // 再展開收合一輪，狀態沒有殘留
-  await title.press('Enter')
-  await expect(page.locator('.datectl-month')).toHaveCount(1)
-  await expect(page.locator('.datectl-week')).toHaveCount(0)
+  await expect(title).toBeFocused()
+  expect(await tops(), '收起後位置應該原樣').toEqual(before)
 })
 
-test('日期元件展開途中：退場的週列是 inert＋aria-hidden＋data-leaving，點得到的永遠是月曆；選日期不受影響', async ({ page }) => {
-  await openApp(page)
-  const info = await page.evaluate(async () => {
-    const title = document.querySelector<HTMLElement>('.datectl-title')!
-    title.click()
-    await new Promise((r) => requestAnimationFrame(() => r(null))) // 等一幀：React 掛上月曆、週列轉成退場中
-    const leaving = document.querySelector<HTMLElement>('.datectl > [data-leaving]')
-    if (!leaving) return null
-    const day = leaving.querySelector<HTMLElement>('.datectl-day')!
-    const r = day.getBoundingClientRect()
-    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-    return {
-      inert: leaving.hasAttribute('inert'),
-      hidden: leaving.getAttribute('aria-hidden'),
-      hitInsideLeaving: hit ? leaving.contains(hit) : false,
-      livePanels: document.querySelectorAll('.datectl > :not([data-leaving])').length - 1, // 扣掉標題列
-    }
-  })
-  check(info !== null, '點標題的當下沒有退場中的週列（動畫被跳過了？）')
-  check(info.inert, '退場的週列沒有 inert')
-  check(info.hidden === 'true', '退場的週列沒有 aria-hidden')
-  check(!info.hitInsideLeaving, '退場的週列還接得到點擊（elementFromPoint 落在它裡面）')
-  check(info.livePanels === 1, `不在退場的外殼應只有月曆一份，實際 ${info.livePanels}`)
-  // 走完之後 helper 照常選得到日期（currentIso／gotoDate 都排除退場那份）
-  await gotoDate(page, shiftIso(TODAY, -3))
-  check((await currentIso(page)) === shiftIso(TODAY, -3), '展開動畫之後選日期失敗')
-})
-
-/** 點標題展開，等一幀讓 React 掛上月曆，讀每格的 CSS 動畫（在同一個 evaluate 裡讀：播完就從 getAnimations 消失）。 */
-const readCellAnimations = (p: Page) =>
+/** 點標題打開，等一幀讓 React 掛上月曆，讀它的進場動畫（在同一個 evaluate 裡讀：播完就從 getAnimations 消失）。 */
+const readMonthAnimation = (p: Page) =>
   p.evaluate(async () => {
     document.querySelector<HTMLElement>('.datectl-title')!.click()
     await new Promise((r) => requestAnimationFrame(() => r(null)))
-    const cells = [...document.querySelectorAll<HTMLElement>('.datectl-month .datectl-grid > [style*="--r"]')]
-    return cells.map((el) => {
-      const a = el.getAnimations()[0]
-      const t = a?.effect?.getTiming()
-      const frames = (a?.effect as KeyframeEffect | undefined)?.getKeyframes() ?? []
-      return {
-        row: Number(el.style.getPropertyValue('--r')),
-        delay: Number(t?.delay ?? -1),
-        duration: Number(t?.duration ?? -1),
-        moves: frames.some((f) => f.transform && f.transform !== 'none'),
-      }
+    const month = document.querySelector<HTMLElement>('.datectl-month')!
+    return month.getAnimations({ subtree: true }).map((a) => {
+      const frames = (a.effect as KeyframeEffect).getKeyframes()
+      return { clips: frames.some((f) => 'clipPath' in f), moves: frames.some((f) => 'transform' in f || 'height' in f), ms: Number(a.effect!.getTiming().duration) }
     })
   })
 
-test('日期元件展開：月曆各格依列錯開 25ms 淡入＋由下方 6px 歸位', async ({ page }) => {
+test('打開月曆的進場只動 clip-path；減少動態時直接出現', async ({ page }) => {
   await openApp(page)
-  const cells = await readCellAnimations(page)
-  check(cells.length >= 28, `月曆格子數不對（${cells.length}）`)
-  const rows = [...new Set(cells.map((c) => c.row))].sort((a, b) => a - b)
-  check(rows[0] === 0 && rows.length >= 5, `列號應從 0（星期標題）起且至少 5 列，實際 ${rows}`)
-  for (const c of cells) {
-    check(c.delay === c.row * 25, `第 ${c.row} 列的延遲應是 ${c.row * 25}ms，實際 ${c.delay}`)
-    check(c.moves, `第 ${c.row} 列沒有位移動畫`)
-  }
-  check(Math.max(...rows) * 25 <= 150, '總錯開超過 150ms')
-})
-
-test('日期元件展開（減少動態）：不錯開、沒有位移、也不動高度，只留 ≤120ms 的淡入', async ({ page }) => {
+  const normal = await readMonthAnimation(page)
+  check(normal.length === 1 && normal[0].clips && !normal[0].moves, `進場應該只有一個 clip-path 動畫，實際 ${JSON.stringify(normal)}`)
+  await page.locator('.datectl-title').press('Escape')
+  await expect(page.locator('.datectl-month')).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await openApp(page)
-  await watchMonthHeights(page)
-  const cells = await readCellAnimations(page)
-  check(cells.length >= 28, '減少動態：月曆格子數不對')
-  for (const c of cells) {
-    check(c.delay === 0, `減少動態不該錯開（第 ${c.row} 列延遲 ${c.delay}）`)
-    check(!c.moves, '減少動態不該有位移')
-    check(c.duration > 0 && c.duration <= 120, `減少動態的淡入該 ≤120ms，實際 ${c.duration}`)
-  }
-  await expect(page.locator('.datectl-week')).toHaveCount(0) // 退場立刻消失
-  const heights = (await monthHeights(page)).filter((h) => h !== '')
-  check(heights.length === 0, `減少動態不該寫高度動畫，實際寫了 ${JSON.stringify(heights)}`)
+  expect(await readMonthAnimation(page), '減少動態不該有展開動畫').toEqual([])
 })
 
 test('日期元件換月：格子往對應方向滑一下（下個月從右、上個月從左）', async ({ page }) => {
   await openApp(page)
   await page.locator('.datectl-title').click()
-  await expect(page.locator('.datectl > .datectl-panel')).toHaveCount(1)
+  await expect(page.locator('.datectl-month')).toBeVisible()
   const slide = (name: string) =>
     page.evaluate(async (label) => {
       document.querySelector<HTMLElement>(`.datectl-mnav[aria-label="${label}"]`)!.click()
@@ -679,7 +604,7 @@ test('v2.53 週列左右滑切週：往右滑回前一週；往左滑超過明�
   const monday = (iso: string) => shiftIso(iso, -((new Date(`${iso}T00:00:00`).getDay() + 6) % 7))
   const start = monday(TODAY) !== monday(TOMORROW) ? TOMORROW : TODAY
   if (start !== TODAY) await gotoDate(page, start)
-  const box = await page.locator('.datectl-week').boundingBox()
+  const box = await page.locator('.wr').boundingBox()
   check(box, '找不到週列')
   const y = box.y + box.height / 2
   const left = { x: box.x + box.width * 0.2, y }
@@ -699,10 +624,8 @@ test('v2.53 週列左右滑切週：往右滑回前一週；往左滑超過明�
     await page.evaluate(() => document.activeElement?.classList.contains('datectl-title') ?? false),
     '被擋下的滑動之後展開月曆，焦點被搶離了標題（refocus 旗標殘留）',
   )
-  await title.press('Enter') // 收回週列，接下來的往右滑才有週列可滑
+  await title.press('Enter') // 收起月曆
   await expect(title).toHaveAttribute('aria-expanded', 'false')
-  // 月曆收合有動畫：走完才卸載。展開已經落定時，退場中的月曆會留在原位把週列擠到下面，這時用原座標滑會落在 inert 的月曆上
-  await expect(page.locator('.datectl > .datectl-panel')).toHaveCount(1)
 
   await slowDrag(page, left, leg(left, right, 8)) // 往右滑＝前一週
   await expect.poll(() => currentIso(page), '往右滑應回到前一週同一個星期').toBe(shiftIso(start, -7))
@@ -711,11 +634,11 @@ test('v2.53 週列左右滑切週：往右滑回前一週；往左滑超過明�
 test('v2.53 小點：刪光今天的品項後，晚到的月份查詢不會把今天的小點加回去', async ({ page }) => {
   // stub 不看 filter：任何月份的查詢都會回這份窗口（含今天），等於「伺服器那邊今天還有紀錄」
   await openApp(page, {}, { ...FIX, kcalWindow: [{ eaten_on: TODAY, qty: 1, kcal: 100, meal: 'lunch' }] })
-  const n = await page.locator('.timeline .item').count()
+  const n = await page.locator('.meal.is-done').count()
   check(n > 0, '前提不成立：今天要有品項才能刪光')
   for (let i = 0; i < n; i++) {
     await deleteViaTap(page)
-    await waitCount(page, '.timeline .item', n - i - 1, '刪除沒生效')
+    await waitCount(page, '.meal.is-done', n - i - 1, '刪除沒生效')
   }
   await page.locator('.datectl-title').click()
   const cell = page.locator(`.datectl-month [data-date="${TODAY}"]`)
@@ -730,7 +653,7 @@ test('v2.53 往未來滑夾到明天，不是整個丟掉；夾完還在同一�
   await openApp(page)
   const from = shiftIso(TODAY, -4) // +7 天＝今天+3，一定越過明天（上界）
   await gotoDate(page, from)
-  const box = await page.locator('.datectl-week').boundingBox()
+  const box = await page.locator('.wr').boundingBox()
   check(box, '找不到週列')
   const y = box.y + box.height / 2
   const right = { x: box.x + box.width * 0.8, y } // 起手在右側——多半是已停用的格子，滑動照樣要接得到
@@ -1017,24 +940,22 @@ test('本機 session 格式認不得、後端連上了卻永不回應：慢態�
   await must(page, '.gate .action-btn', '慢態的重新載入鈕（standalone PWA 沒有網址列，沒有這顆就只能強制關閉）')
 })
 
-/* 全站精緻度 B1a：飲食頁底部列脫離版面流、浮在時間軸上，霧化帶蓋在它底下。三個會靜默壞掉的地方：
-   ①容器或霧化帶攔截了點擊／捲動 ②鈕自己反而點不到（v2.187 起右邊是「吃什麼」＋CTA 兩顆）（容器 none、子元素忘了 auto）
-   ③時間軸沒替底部列留位置，捲到底最後一列被蓋住。視覺（blur 有沒有糊）headless 看不出，只能真機。 */
-test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得到，捲到底不被蓋住', async ({ page }) => {
+/* 全站精緻度 B1a：飲食頁底部列脫離版面流、疊在捲動區上。兩個會靜默壞掉的地方：
+   ①鈕自己點不到（容器 none、子元素忘了 auto；右邊是「吃什麼」＋CTA 兩顆）
+   ②捲動區沒替底部列留位置，捲到底最後一列被蓋住。
+   v2.197：底部列改成有底色、上面一道虛線的實心列，霧化帶拿掉——「空白不攔截」那條跟著作廢（實心列本來就該擋）。 */
+test('飲食頁底部列浮起：兩顆鈕點得到，捲到底不被蓋住', async ({ page }) => {
   await openApp(page)
   const r = await page.evaluate(() => {
     const hit = (x: number, y: number) => {
       const el = document.elementFromPoint(x, y)
-      return { inBar: !!el?.closest('.bottom-bar'), inFog: !!el?.closest('.fog'), tab: !!el?.closest('.tab'), cta: !!el?.closest('.cta'), ask: !!el?.closest('.dm-ask') }
+      return { tab: !!el?.closest('.tab'), cta: !!el?.closest('.cta'), ask: !!el?.closest('.dm-ask') }
     }
     const center = (sel: string) => {
       const b = document.querySelector(sel)!.getBoundingClientRect()
       return [b.x + b.width / 2, b.y + b.height / 2] as const
     }
     const bar = document.querySelector('.bottom-bar')!.getBoundingClientRect()
-    const tabbar = document.querySelector('.tabbar')!.getBoundingClientRect()
-    // v2.187 起 CTA 左邊多一顆「吃什麼」（看今天時出）：空白是分頁列到右邊那組鈕（.dock）之間
-    const dock = document.querySelector('.dock')!.getBoundingClientRect()
     // 時間軸塞一段高內容並捲到底：最後一個孩子的下緣必須在底部列上緣之上
     const tl = document.querySelector('.timeline') as HTMLElement
     const spacer = document.createElement('div')
@@ -1043,9 +964,7 @@ test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得�
     tl.scrollTop = tl.scrollHeight
     return {
       isFloating: getComputedStyle(document.querySelector('.bottom-bar')!).position === 'absolute',
-      gap: hit((tabbar.right + dock.left) / 2, bar.top + bar.height / 2),
       ask: hit(...center('.dm-ask')),
-      inFog: hit(196, bar.top - 40),
       tab: hit(...center('.tab[aria-label="設定"]')),
       cta: hit(...center('.cta')),
       spacerBottom: spacer.getBoundingClientRect().bottom,
@@ -1053,8 +972,6 @@ test('飲食頁底部列浮起：霧化帶與空白不攔截，兩顆鈕點得�
     }
   })
   check(r.isFloating, '飲食頁的底部列應該是浮起（absolute）的')
-  check(!r.gap.inBar && !r.gap.inFog, `兩顆鈕之間的空白攔截了點擊：${JSON.stringify(r.gap)}`)
-  check(!r.inFog.inBar && !r.inFog.inFog, `霧化帶攔截了點擊：${JSON.stringify(r.inFog)}`)
   check(r.tab.tab, `設定分頁的中心點不是分頁鈕（被別的東西蓋住）：${JSON.stringify(r.tab)}`)
   check(r.cta.cta, `記一筆 CTA 的中心點不是 CTA（被別的東西蓋住）：${JSON.stringify(r.cta)}`)
   check(r.ask.ask, `「吃什麼」的中心點不是它自己（被別的東西蓋住）：${JSON.stringify(r.ask)}`)
@@ -1078,22 +995,6 @@ test('記一筆的換餐選單：標題就是預選的餐；這天記過的餐�
   await expect(select).toHaveValue('dinner')
   await expect(select.locator('option')).toHaveText(['早餐（記過了）', '午餐（記過了）', '晚餐', '點心'])
   await expect(sheet.locator('.chiprow, .chip-bar')).toHaveCount(0)
-})
-
-/* v2.166 AC 4：今日頁的山坡帶只留到稜線（20）。
-   量的是山坡帶（.sky 的 padding-bottom＝--band 換算），不是整塊天空：天空裡的字在 CI 的 Linux 字型下會高 2px，
-   整塊比會量到字型差而假紅（2026-11-25 CI run 45540140898）。 */
-test('今日頁山坡帶只留到稜線 20px（踏腳石那截拿掉）', async ({ page }) => {
-  await openApp(page)
-  /* 高度寫在兩處：CSS 的 --band（天空留的空間）與 TodayScene 山坡圖的 viewBox。兩個都量，只改一邊會紅 */
-  const band = (screen: string) =>
-    page.locator(`[data-screen="${screen}"] .sky`).evaluate((el) => ({
-      pad: parseFloat(getComputedStyle(el).paddingBottom),
-      hills: el.querySelector('.scene-hills')?.getBoundingClientRect().height ?? -1,
-    }))
-  const today = await band('today')
-  expect(Math.abs(today.pad - 20), `今日天空留的 ${today.pad}`).toBeLessThanOrEqual(0.5)
-  expect(Math.abs(today.hills - 20), `今日山坡圖 ${today.hills}`).toBeLessThanOrEqual(0.5)
 })
 
 /* 過場（v2.136）：今日頁從那幅畫換成內容時疊一層 .gate.is-exit 播完就卸掉。它不擋點擊（pointer-events: none），
@@ -1130,12 +1031,15 @@ test('過場：減少動態時只淡 120ms，也一定收掉', async ({ page }) 
 })
 
 test('狀態列色條：天空頂著時染天空色，捲走、進子頁面就回紙色（Safari 26 從這條取狀態列顏色）', async ({ page }) => {
-  await openApp(page)
+  await openAppAt(page, TODAY, {}, FIX, '12:00:00') // 中午＝白天那種天空；傍晚、晚上見 today-sticker.spec
   const state = () =>
     page.evaluate(() => ({ edge: document.documentElement.dataset.edge ?? null, bg: getComputedStyle(document.querySelector('.edge-top')!).backgroundColor }))
+  // v2.197：今日頁的天空與底色是杯貼那套（--sky-day-top、--ground），設定頁橫幅照舊（--sky、--paper）
+  const DAY = 'rgb(220, 232, 230)'
+  const GROUND = 'rgb(241, 241, 238)'
   const SKY = 'rgb(202, 221, 237)'
   const PAPER = 'rgb(242, 242, 237)'
-  expect(await state()).toEqual({ edge: 'sky', bg: SKY })
+  expect(await state()).toEqual({ edge: 'sky', bg: DAY })
   // fixture 的內容不夠長、捲不走天空：塞一段高內容再捲到天空整塊離開色條
   await page.locator('.timeline').evaluate((tl) => {
     const pad = document.createElement('div')
@@ -1143,9 +1047,9 @@ test('狀態列色條：天空頂著時染天空色，捲走、進子頁面就�
     tl.appendChild(pad)
     tl.scrollTop = (tl.querySelector('.sky') as HTMLElement).offsetHeight + 40
   })
-  await expect.poll(state).toEqual({ edge: null, bg: PAPER })
+  await expect.poll(state).toEqual({ edge: null, bg: GROUND })
   await page.locator('.timeline').evaluate((tl) => (tl.scrollTop = 0))
-  await expect.poll(state).toEqual({ edge: 'sky', bg: SKY })
+  await expect.poll(state).toEqual({ edge: 'sky', bg: DAY })
   /* v2.132 起設定頁頂端也有天空（橫幅），換過去要「仍是天空色」——原本這裡驗的是換到設定頁回紙色。
      換分頁時舊頁卸載與新頁掛上的先後曾讓色條被洗回紙色，所以照樣要驗；回紙色改驗設定頁捲走橫幅、進子頁面 */
   await page.locator('.tab[aria-label="設定"]').click()
@@ -1167,9 +1071,10 @@ test('狀態列色條：天空頂著時染天空色，捲走、進子頁面就�
 })
 
 test('飲食頁展開最後一列：編輯區捲到浮起的底部列之上，不被蓋住', async ({ page }) => {
-  await openApp(page)
-  const last = page.locator('.timeline .item-row').last()
-  await last.locator('.item-content').click()
+  // 點心有一樣：四餐裡最下面的那一列，點開直接是編輯
+  await openApp(page, {}, { ...FIX, intake: [...FIX.intake, { id: 105, meal: 'snack', qty: 1, kcal: 105, protein: 1.3, fat: 0.4, carb: 27, name: null, foods: { name: '香蕉', vendor: null } }] })
+  const last = mealRow(page, 'snack')
+  await mealMain(page, 'snack').click()
   await expect(last.locator('.item-editor')).toBeVisible()
   // 展開動畫跑完才捲（smooth），所以輪詢到捲動落定；沒修好的話這個值會一直停在正數
   await expect
@@ -1204,11 +1109,11 @@ test('記一筆送出後，sheet 還在收的時候點分頁鈕：點擊不會�
    loadDay 的日期守門會提前 return、notice 沒人清，畫面就只能靠重新整理離開。 */
 test('刪除送不出去時人已在別天：按重試回到正在看的那天，不卡在錯誤畫面', async ({ page }) => {
   await openApp(page)
-  const before = await page.locator('.timeline .item').count()
+  const before = await page.locator('.meal.is-done').count()
   await deleteViaTap(page)
-  await waitCount(page, '.timeline .item', before - 1, '刪除沒生效')
+  await waitCount(page, '.meal.is-done', before - 1, '刪除沒生效')
   await prevDay(page)
-  await waitCount(page, '.timeline .item', FIX.intakeYday.length, '前一天的品項數應收斂到穩態')
+  await waitCount(page, '.meal.is-done', FIX.intakeYday.length, '前一天的品項數應收斂到穩態')
 
   await page.evaluate(() => {
     ;(window as unknown as { __failNext: { table: string; method: string } }).__failNext = { table: 'intake', method: 'DELETE' }
@@ -1217,16 +1122,16 @@ test('刪除送不出去時人已在別天：按重試回到正在看的那天�
 
   await page.locator('.notice .action-btn').click()
   await waitCount(page, '.notice', 0, '按重試後仍卡在錯誤畫面')
-  await waitCount(page, '.timeline .item', FIX.intakeYday.length, '重試後應該看到正在看的那天的品項')
+  await waitCount(page, '.meal.is-done', FIX.intakeYday.length, '重試後應該看到正在看的那天的品項')
 
   await nextDay(page)
-  await waitCount(page, '.timeline .item', before, '那筆沒有真的刪掉，切回原本那天應該還在')
+  await waitCount(page, '.meal.is-done', before, '那筆沒有真的刪掉，切回原本那天應該還在')
 })
 
 test('慢請求在換日之後才失敗：不對正在看的這天彈別天的錯誤', async ({ page }) => {
   await openApp(page, { intakeDelayMs: 1500 })
   await page.waitForTimeout(3000) // 今天載入完成、前一天也預取進快取
-  const todayItems = await page.locator('.timeline .item').count()
+  const todayItems = await page.locator('.meal.is-done').count()
 
   await prevDay(page)
   await page.waitForTimeout(300)
@@ -1240,7 +1145,7 @@ test('慢請求在換日之後才失敗：不對正在看的這天彈別天的�
   await page.waitForTimeout(4000)
 
   await waitCount(page, '.notice', 0, '別天的讀取失敗不該蓋掉正在看的這天')
-  await waitCount(page, '.timeline .item', todayItems, '正在看的這天的品項不該受影響')
+  await waitCount(page, '.meal.is-done', todayItems, '正在看的這天的品項不該受影響')
 })
 
 /* 放手吸回：`animate` prop 只在 open 真的變了才重跑，open 沒變時要自己吸回去。
@@ -1249,7 +1154,7 @@ const slideX = (page: Page) =>
   page.locator('.timeline .item-slide').first().evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41)
 
 test('列開著再往左多拉、放手 → 吸回開啟位置，不停在拖到的地方', async ({ page }) => {
-  await openApp(page)
+  await openSwipe(page)
   const g = await grabPoint(page)
   await slowDrag(page, g, leg(g, { x: g.x - 100, y: g.y }, 8))
   await expect.poll(() => slideX(page), { message: '第一次拖曳應該吸附到開啟位置' }).toBeCloseTo(-56, 0)
@@ -1261,7 +1166,7 @@ test('列開著再往左多拉、放手 → 吸回開啟位置，不停在拖到
 })
 
 test('小幅拖曳不到門檻、放手 → 位移回到 0', async ({ page }) => {
-  await openApp(page)
+  await openSwipe(page)
   const g = await grabPoint(page)
   await slowDrag(page, g, leg(g, { x: g.x - 12, y: g.y }, 4))
   await expect.poll(() => slideX(page), { message: '放手後位移應該回到 0' }).toBeCloseTo(0, 0)
@@ -1269,7 +1174,7 @@ test('小幅拖曳不到門檻、放手 → 位移回到 0', async ({ page }) =>
 
 test('減少動態：開著再多拉、放手 → 直接回到開啟位置', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await openApp(page)
+  await openSwipe(page)
   const g = await grabPoint(page)
   await slowDrag(page, g, leg(g, { x: g.x - 100, y: g.y }, 8))
   await expect.poll(() => slideX(page)).toBeCloseTo(-56, 0)
@@ -1293,7 +1198,7 @@ test('減少動態：開著再多拉、放手 → 直接回到開啟位置', asy
 /* 登出要清掉月份小點的快取：換人（另一個分頁登入時，supabase-js 會經 BroadcastChannel 通知
    這個分頁 SIGNED_IN，整個 App 不重載）之後，上一個帳號的小點不能留著，抓過的月份也要能重抓。
    兩個帳號回不同日期才驗得到結果：只數查詢次數的話，拿掉「清小點」照樣綠。 */
-const dayCell = (page: Page, iso: string) => page.locator(`.datectl > :not([data-leaving]) [data-date="${iso}"]`)
+const dayCell = (page: Page, iso: string) => page.locator(`.datectl-month [data-date="${iso}"]`)
 const kcalRow = (iso: string) => ({ eaten_on: iso, qty: 1, kcal: 100, meal: 'lunch' })
 
 const signOutFromSettings = async (page: Page) => {
@@ -1440,10 +1345,13 @@ test('視覺規則：掃描填入時熱量欄延遲生效', async ({ page }) => 
 })
 
 /* generic 的 <div> 禁止用 aria-label 命名，要有 role（LogSheet 的 .pick-line 已經這樣做）。 */
-test('今日頁熱量與三大營養素的數字：aria-label 掛在 role=group 上', async ({ page }) => {
+test('今日頁熱量與三大營養素：讀屏念得到完整的數字與單位', async ({ page }) => {
   await openApp(page)
-  await expect(page.locator('.gauge-side.pair')).toHaveAttribute('role', 'group')
-  const vals = page.locator('.macros .val.pair')
-  await expect(vals).toHaveCount(3)
-  for (let i = 0; i < 3; i++) await expect(vals.nth(i)).toHaveAttribute('role', 'group')
+  // 大數字後面接著念單位、已攝取與目標（畫面上不寫，使用者 2026-12-15 選最乾淨的樣子）
+  await expect(page.locator('.gauge')).toHaveText(/^(還能吃|超出)\d+卡。已攝取 540 大卡，目標 \d+ 大卡$/)
+  const groups = page.locator('.macros').getByRole('group')
+  await expect(groups).toHaveCount(3)
+  await expect(groups.nth(0)).toHaveAttribute('aria-label', /^蛋白質 69\.0 克，至少 \d+ 克，還差 \d+ 克$/)
+  await expect(groups.nth(1)).toHaveAttribute('aria-label', /^脂肪 13\.5 克，目標 \d+ 克/)
+  await expect(groups.nth(2)).toHaveAttribute('aria-label', /^碳水 32\.0 克，目標 \d+ 克/)
 })

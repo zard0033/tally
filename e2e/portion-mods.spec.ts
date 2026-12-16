@@ -2,7 +2,7 @@
    規則與數字由 src/lib/portionMods.test.ts 釘；這裡驗畫面接線：摘要行、展開控件、照上次、寫進 intake 的快照與 mods、
    今日頁就地編輯重算、食品庫不被動到。各條都自己 openApp、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, closeOpts, commitBtn, openApp, openEditMore, optBtn, optSheet, pickHit, pickQty } from './harness'
+import { addFood, closeOpts, commitBtn, openApp, openEditMore, optBtn, optSheet, pickHit, pickQty, openRow } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -195,8 +195,8 @@ test('記一筆：沒有適用微調的食物（蛋白質補充）打開只有�
 test('今日頁：調過的紀錄品名後接「（半飯）」；就地編輯改回正常飯量，用食品庫現在的數字重算、一次送 mods 與四個值', async ({ page }) => {
   await openApp(page, {}, MODS_FIX)
   const ROW = '.item[data-row="301"]'
+  await openRow(page, 'dinner', 301)
   await expect(page.locator(`${ROW} .nm`)).toContainText('排骨便當（滷）（半飯）')
-  await page.locator(`${ROW} .item-content`).click()
   const ed = page.locator(`${ROW} .item-editor`)
   await expect(ed).toBeVisible()
   // 就地編輯沒有品名欄（v2.179），「改餐別、營養」裡第一欄是熱量
@@ -221,9 +221,9 @@ test('今日頁：不指食物的紀錄照樣顯示（品名、店家、「（�
   }
   await openApp(page, {}, { ...MODS_FIX, intake: [...MODS_FIX.intake, GONE] } as unknown as typeof FIX)
   const ROW = '.item[data-row="302"]'
+  await openRow(page, 'dinner', 302)
   await expect(page.locator(`${ROW} .nm`)).toContainText('舊款便當（半飯）')
   await expect(page.locator(`${ROW} .vendor`)).toHaveText('大華便當專賣')
-  await page.locator(`${ROW} .item-content`).click()
   const ed = page.locator(`${ROW} .item-editor`)
   await expect(ed).toBeVisible()
   await expect(ed.locator('.pmods-sum')).toHaveCount(0)

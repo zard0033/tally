@@ -1,26 +1,13 @@
-/* 今日頁頂端的插圖（v2.122，樣張 `_design-sample/storybook-merged.html` 今日頁 A）。
-   一個安靜的夏日午後：太陽的位置＝現在幾點（不是今天的那幾頁固定在下午三點）。
-   v2.166 拿掉山坡上的四塊踏腳石（跟下面的時間軸講同一件事，使用者 2026-11-25）：今日頁的山坡帶只留到紙色地面的稜線，
-   天空矮一截（山坡帶 48 → 20）。
-   整幅 aria-hidden：它說的事情（幾點）不需要讀出來。位置怎麼算在 src/lib/todayScene.ts；這裡只把比例擺上去。 */
-import { useEffect, useId, useState, type CSSProperties } from 'react'
+/* 今日頁頂端的天空（v2.122 起的插圖；v2.197 換成杯貼樣張 `_design-sample/today-sticker.html` 的畫法）。
+   日期、大數字、週列都坐在它上面（children）；整幅 aria-hidden：它說的事情（幾點）不需要讀出來。
+   太陽的位置＝現在幾點，不是今天的那幾頁固定在下午三點；底色分白天、傍晚、晚上三種，掛在外層的 data-tone
+   （app.css 的 .sky 照它換色，狀態列色條也跟著）。位置與底色怎麼算在 src/lib/todayScene.ts；這裡只把比例擺上去。 */
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { localDate } from '@/lib/dates'
-import { FIXED_SCENE_MIN, minutesOf, skyAt, type Sky } from '@/lib/todayScene'
+import { FIXED_SCENE_MIN, minutesOf, skyAt, skyTone } from '@/lib/todayScene'
 
-/* 山坡帶在 393×76 的插圖座標裡，畫面只露出下面一段：上緣 y=28 以上是山頭，靠 overflow:visible 照樣畫出來、但不佔版面。
-   v2.166 起只露到 y=48（20 高）——紙色地面的稜線最低在 y≈42，再往下全是紙，
-   原本那一截是給踏腳石站的。高度同步 app.css 的 --band（.sky）。 */
-
-function sunStyle(sky: Sky): CSSProperties {
-  if (sky.kind === 'moon') return {}
-  /* 弧線只走畫面右半邊：左半是「還能吃」的大數字，太陽不該從字後面升起。
-     地平線在山坡帶裡（底下 20px，被山擋住），正午比地平線高 74px，剛好落在大數字的右邊。
-     v2.126 天空矮了 40px，原本的 110px 會讓正午的太陽爬到週列上（實測蓋住「14」）。 */
-  return { '--sun-x': `${60 + 34 * sky.t}%`, '--sun-b': `${20 + 74 * sky.h}px` } as CSSProperties
-}
-
-/* 太陽一分鐘挪一次就夠了（一分鐘只走 0.05%，肉眼看不出來，但開著不關的話傍晚會落山）。時間收在插圖這一塊裡，
-   每分鐘只重畫插圖、不重畫整條時間軸。PWA 從背景回來時立刻對一次，不然太陽和「下一塊」要等下一個 tick 才跟上。 */
+/* 太陽一分鐘挪一次就夠了（一分鐘只走 0.05%，肉眼看不出來，但開著不關的話傍晚會落山）。時間收在這個元件裡，
+   每分鐘只重畫插圖、不重畫整頁（children 是同一份，React 會跳過）。PWA 從背景回來時立刻對一次。 */
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -38,61 +25,62 @@ function useNow(): Date {
   return now
 }
 
-export default function TodayScene({ date }: { date: string }) {
+/* 以下座標都在 393×236 的插圖裡。弧線只走右半邊：左半是大數字，太陽不該從字後面升起；落山時（半徑 30）也整顆留在畫面裡。 */
+const sunX = (t: number) => 393 * (0.6 + 0.27 * t)
+const sunY = (h: number) => 156 - 82 * h
+
+export default function TodayScene({ date, children }: { date: string; children: ReactNode }) {
   const now = useNow()
   const isToday = date === localDate(now)
   const sky = skyAt(isToday ? minutesOf(now) : FIXED_SCENE_MIN)
+  const tone = skyTone(sky)
   const glowId = useId()
+  const x = sky.kind === 'sun' ? sunX(sky.t) : 330
+  const y = sky.kind === 'sun' ? sunY(sky.h) : 92
+  const r = tone === 'eve' ? 30 : 24
 
   return (
-    <div className="scene" aria-hidden="true">
-      <svg className="scene-clouds" viewBox="0 0 120 40" preserveAspectRatio="xMidYMid meet">
-        <g fill="var(--snow)" opacity=".9">
-          <ellipse cx="22" cy="24" rx="20" ry="8.5" />
-          <ellipse cx="38" cy="17" rx="15" ry="10" />
-          <ellipse cx="54" cy="25" rx="17" ry="7" />
-          {/* 右邊那朵小的跟大朵差不多高：原本高 14 個單位，440 寬時頂到週列「15」那一格（2026-11-11 真機） */}
-          <ellipse cx="96" cy="24" rx="12" ry="5.5" />
-          <ellipse cx="105" cy="20.5" rx="8.5" ry="6" />
-        </g>
+    <div className="sky" data-tone={tone}>
+      {/* key：換日期時重畫一次，太陽重新升起 */}
+      <svg key={date} className="scene art" viewBox="0 0 393 236" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <defs>
+          <radialGradient id={glowId}>
+            <stop offset=".3" stopColor="var(--sun-pale)" stopOpacity=".95" />
+            <stop offset="1" stopColor="var(--sun-pale)" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        {sky.kind === 'sun' ? (
+          <>
+            <g className="scene-sun">
+              <circle cx={x} cy={y} r={r * 2} fill={`url(#${glowId})`} />
+              <circle cx={x} cy={y} r={r} fill="var(--sky-sun)" />
+            </g>
+            <g fill="var(--snow)" opacity=".9">
+              <ellipse cx="270" cy="76" rx="20" ry="8" />
+              <ellipse cx="286" cy="70" rx="14" ry="9" />
+              <ellipse cx="300" cy="77" rx="16" ry="6.5" />
+            </g>
+          </>
+        ) : (
+          <>
+            <g className="scene-moon">
+              <circle cx={x} cy={y} r="52" fill={`url(#${glowId})`} opacity=".45" />
+              <path d="M330 70a23 23 0 1 0 14 38 19 19 0 0 1-14-38z" fill="var(--sky-moon)" />
+            </g>
+            <g fill="var(--sky-moon)">
+              <circle cx="262" cy="70" r="1.8" />
+              <circle cx="288" cy="112" r="1.5" />
+              <circle cx="368" cy="62" r="1.8" />
+              <circle cx="236" cy="104" r="1.3" />
+            </g>
+          </>
+        )}
+        <path d="M0 152C70 132 130 160 200 150S330 116 393 132V236H0Z" fill="var(--sky-h1)" />
+        <path d="M0 176C90 158 170 182 250 168S350 156 393 164V236H0Z" fill="var(--sky-h2)" />
+        {/* 最前面這層是頁面的底色：週列的「一～日」站在這塊地上，餐點卡接在下面 */}
+        <path d="M0 204H393V236H0Z" fill="var(--ground)" />
       </svg>
-      {sky.kind === 'sun' ? (
-        <svg className="scene-sun" style={sunStyle(sky)} viewBox="-50 -50 100 100">
-          {/* 光暈用放射漸層往外淡掉（v2.126）：原本是一片 .6 透明的平塗圓，疊在天空上混成灰米色的盤子，像髒污不像光 */}
-          <defs>
-            <radialGradient id={glowId}>
-              <stop offset=".55" stopColor="var(--sun-pale)" stopOpacity=".95" />
-              <stop offset="1" stopColor="var(--sun-pale)" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <circle r="48" fill={`url(#${glowId})`} />
-          <circle r="28" fill="var(--sun)" />
-        </svg>
-      ) : (
-        <svg className="scene-moon" viewBox="-30 -30 60 60">
-          <defs>
-            <radialGradient id={glowId}>
-              <stop offset=".5" stopColor="var(--moon)" stopOpacity=".7" />
-              <stop offset="1" stopColor="var(--moon)" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <circle r="28" fill={`url(#${glowId})`} />
-          <path d="M3.6-15.8a16 16 0 1 0 9.6 26.4 13 13 0 0 1-9.6-26.4z" fill="var(--snow)" />
-        </svg>
-      )}
-      {/* v2.126：左半邊壓成一片低谷、右半邊隆起。左邊是大數字與量尺，山頭不能爬到字後面——
-          量尺的淡色數字（--ink-sky）在遠山上只剩 4.28:1，所以左半邊的山要低於山坡帶上緣（y 28）；右邊讓給太陽與樹 */}
-      <svg className="scene-hills" viewBox="0 28 393 20">
-        <path d="M0 31 C 90 30, 180 30, 240 28 S 326 -10, 393 -4 V76 H0Z" fill="var(--hill-far)" />
-        <path d="M0 37 C 90 33, 180 33, 250 30 S 350 16, 393 22 V76 H0Z" fill="var(--hill-mid)" />
-        <g transform="translate(286 20)">
-          <rect x="-2" y="6" width="4" height="14" rx="2" fill="var(--tree)" />
-          <circle cx="0" cy="2" r="11" fill="var(--tree)" />
-        </g>
-        {/* 最前面這層是紙：頁面就是畫裡的地面，營養素與餐別長在這塊地上（v2.125）。原本是最深的 --hill-near，
-            整頁最暗的一條直接貼最亮的紙（5.19:1），天空讀起來像貼上去的一塊長方形 */}
-        <path d="M0 42 C 90 32, 200 35, 290 42 S 370 39, 393 41 V76 H0Z" fill="var(--paper)" />
-      </svg>
+      {children}
     </div>
   )
 }

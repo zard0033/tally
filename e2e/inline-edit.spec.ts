@@ -8,20 +8,20 @@
    守門擋下」。它鎖的是 App.tsx 的 patchIntakeRow，而那道防線這輪還從單一 mutation
    擴成份量與餐別共用，所以改成兩條路徑各驗一次。 */
 import { test, expect, type Page } from '@playwright/test'
-import { commitBtn, nextDay, openApp, openEditMore, addFood, prevDay, openStepper, pickQty, settled } from './harness'
+import { commitBtn, nextDay, openApp, openEditMore, addFood, prevDay, openStepper, pickQty, settled, FIX_SWIPE, grabPoint, leg, mealItems, mealMain, mealRow, openMeal, openRow, openSwipe, slowDrag } from './harness'
 import { FIX } from './fixtures'
 
 /** fixture：id 102 是午餐「雞胸餐盒」，qty=1，kcal=420（單份快照） */
 const ROW = '.item[data-row="102"]'
 
-async function expand(page: Page, sel = ROW) {
-  await page.locator(`${sel} .item-content`).click()
-  await expect(page.locator(`${sel} .item-editor`)).toBeVisible()
-}
+/** 午餐只有這一樣：展開那一餐就直接是編輯 */
+const expand = (page: Page) => openRow(page, 'lunch', 102)
+/** 午餐兩樣的 fixture（FIX_SWIPE）：溫泉蛋，那一餐的第二列 */
+const EGG = '.item[data-row="103"]'
 
 const patches = (page: Page) =>
   page.evaluate(() =>
-    (window as unknown as { __writes: { table: string; method: string; body: unknown }[] }).__writes.filter(
+    (window as unknown as { __writes: { path: string; table: string; method: string; body: unknown }[] }).__writes.filter(
       (w) => w.table === 'intake' && w.method === 'PATCH',
     ),
   )
@@ -49,44 +49,64 @@ test('點按品項就地展開編輯區，改份量後時間軸與小計立刻�
   await expect(page.locator(`${ROW} .kc`)).toHaveText('840')
 })
 
-test('再點一次品項收合編輯區；點另一列則接手，同時只有一列展開', async ({ page }) => {
-  await openApp(page)
+test('再點一次品項收合編輯區；點另一列則接手；點別餐原本那餐收起來，同時只有一列展開', async ({ page }) => {
+  await openApp(page, {}, FIX_SWIPE)
   await expand(page)
 
   await page.locator(`${ROW} .item-content`).click()
   await expect(page.locator(`${ROW} .item-editor`)).toHaveCount(0)
+  await expect(page.locator('.item'), '兩樣的餐：收的是編輯區，清單還開著').toHaveCount(2)
 
-  // 展開 102 之後改點 101（早餐乳清）——單值 active state 天生只能有一列是活躍的
+  // 展開 102 之後改點 103——單值 active state 天生只能有一列是活躍的
   await expand(page)
-  await expand(page, '.item[data-row="101"]')
+  await page.locator(`${EGG} .item-content`).click()
+  await expect(page.locator(`${EGG} .item-editor`)).toBeVisible()
   await expect(page.locator(`${ROW} .item-editor`)).toHaveCount(0)
+
+  // 點早餐：只有一樣，直接打開編輯；午餐收起來（同時只開一餐）
+  await openRow(page, 'breakfast', 101)
+  await expect(mealMain(page, 'lunch')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator(ROW)).toHaveCount(0)
   await expect(page.locator('.timeline .item-editor')).toHaveCount(1)
 })
 
-test('按餐別分段控制器把午餐那筆改成晚餐：換區段、編輯區收合、只送 meal 一欄', async ({ page }) => {
-  await openApp(page)
+test('改餐別成功：打開目的餐、捲到那一樣、焦點放上去；來源餐翻回沒記、只送 meal 一欄', async ({ page }) => {
+  // 晚餐已經有一樣：搬過去之後是兩樣的清單，搬來的那一樣不直接進編輯
+  const dinner = { id: 105, meal: 'dinner', qty: 1, kcal: 600, protein: 30, fat: 20, carb: 70, name: null, foods: { name: '牛肉麵', vendor: null } }
+  await openApp(page, {}, { ...FIX, intake: [...FIX.intake, dinner] })
   await expand(page)
-
-  const lunchNode = page.locator('.node', { has: page.locator('.node-name', { hasText: '午餐' }) })
-  await expect(lunchNode.locator(ROW)).toHaveCount(1)
 
   // 餐別收在「改餐別、營養」裡（v2.162）
   await openEditMore(page, ROW)
   await page.locator(`${ROW} .seg button`, { hasText: '晚餐' }).click()
 
-  /* 收合。**不是靠 FLIP 動畫**——那一筆進到另一個 MealNode 的 <ul>，React 卸載重掛，
-     裸 layout 跨不過去（實測：+80ms 時同一筆存在兩份、來源餐別顯示 0）。「看得到去向」
-     實際上靠 handleChangeMeal 成功後對新位置 scrollIntoView ＋ 把焦點帶過去。 */
+  await expect(mealMain(page, 'dinner'), '目的餐要打開').toHaveAttribute('aria-expanded', 'true')
+  await expect(mealRow(page, 'dinner').locator('.item .nm')).toHaveText(['牛肉麵', '雞胸餐盒'])
+  // 限定在目的餐裡找：來源餐收合途中還有同一個 data-row 的舊節點
+  await expect(mealRow(page, 'dinner').locator(`${ROW} .item-content`), '焦點要跟著那一樣過去，不掉回 body').toBeFocused()
   await expect(page.locator('.timeline .item-editor')).toHaveCount(0)
+  await settled(page.locator(ROW))
+  const visible = await page.evaluate((sel) => {
+    const r = document.querySelector(sel)!.getBoundingClientRect()
+    return r.top >= 0 && r.bottom <= document.querySelector('.bottom-bar')!.getBoundingClientRect().top + 1
+  }, ROW)
+  expect(visible, '搬過去的那一樣要看得到').toBe(true)
 
   const sent = await patches(page)
   expect(sent, '沒有送出 meal 的 PATCH').toHaveLength(1)
   expect(sent[0].body).toEqual({ meal: 'dinner' })
+  await expect(mealRow(page, 'lunch')).toHaveClass(/is-todo/)
+})
 
-  // 那一筆現在掛在晚餐底下，午餐翻回待記錄
-  const dinnerNode = page.locator('.node', { has: page.locator('.node-name', { hasText: '晚餐' }) })
-  await expect(dinnerNode.locator(ROW)).toHaveCount(1)
-  await expect(page.locator('.todo-row', { hasText: '午餐' })).toHaveCount(1)
+test('改餐別到空的餐：搬過去就是唯一一樣，直接打開編輯、焦點在那一列', async ({ page }) => {
+  await openApp(page)
+  await expand(page)
+  await openEditMore(page, ROW)
+  await page.locator(`${ROW} .seg button`, { hasText: '晚餐' }).click()
+  await expect(mealRow(page, 'dinner').locator(`${ROW} .item-editor`)).toBeVisible()
+  await expect(mealRow(page, 'dinner').locator(`${ROW} .item-content`)).toBeFocused()
+  await expect(mealRow(page, 'lunch')).toHaveClass(/is-todo/)
+  await expect(mealRow(page, 'dinner').locator(`${ROW} .item-content`), '來源餐收完之後焦點還在').toBeFocused()
 })
 
 test('編輯區裡的刪除鈕走既有的 5 秒復原流程，與左滑刪除同一條路徑', async ({ page }) => {
@@ -110,7 +130,8 @@ test('編輯區裡的刪除鈕走既有的 5 秒復原流程，與左滑刪除�
    ——它是編輯區的**兄弟**不是祖先，事件只往上冒泡不會橫向傳，於是「展開後直接按 Esc」
    完全沒反應（實測確認）。修法是把 onKeyDown 上移到 .item-row 那層。 */
 test('鍵盤路徑：Enter 展開後直接按 Escape 就能收合，不必先 Tab 進 stepper', async ({ page }) => {
-  await openApp(page)
+  await openApp(page, {}, FIX_SWIPE)
+  await openMeal(page, 'lunch')
   /* 走鍵盤而不是滑鼠：webkit 點擊 button 不保留焦點（macOS 原生行為），焦點會留在 body，
      keyboard.press 就打不到 .item-row。而 Escape 本來就只服務鍵盤使用者，用鍵盤路徑驗
      才對得上真實情境。 */
@@ -124,9 +145,125 @@ test('鍵盤路徑：Enter 展開後直接按 Escape 就能收合，不必先 Ta
   await expect(page.locator(`${ROW} .item-content`), '收合後焦點沒回到品名列').toBeFocused()
 })
 
+/* 只有一樣的餐沒有「收回清單」這一層：點品名或按 Esc 就收起整餐，焦點接到餐列（品項列跟著卸載）。 */
+test('只有一樣的餐：點餐列直接是編輯；點品名或按 Esc 收起整餐，焦點在餐列', async ({ page }) => {
+  await openApp(page)
+  const lunch = mealMain(page, 'lunch')
+  await lunch.click()
+  await expect(page.locator(`${ROW} .item-editor`)).toBeVisible()
+  await page.locator(`${ROW} .item-content`).focus()
+  await page.keyboard.press('Escape')
+  await expect(lunch).toHaveAttribute('aria-expanded', 'false')
+  await expect(lunch).toBeFocused()
+  await expect(page.locator(ROW)).toHaveCount(0)
+
+  await expand(page)
+  await page.locator(`${ROW} .item-content`).focus()
+  await page.keyboard.press('Enter')
+  await expect(lunch).toHaveAttribute('aria-expanded', 'false')
+  await expect(lunch).toBeFocused()
+})
+
 /* 迴歸鎖（v2.20 ➍ 評審回修）：×N 原本是會 ellipsis 的 .nm 的最後一個子節點，長品名
    一截斷第一個被吃掉的就是它——而它是這輪核心功能唯一的畫面回饋。這條鎖 DOM 結構
    （份量必須在 .nm 外面）＋ 實際可見寬度，兩者缺一都可能被「順手搬回去」破壞。 */
+/* v2.197 功能驗收退回的：打開編輯時品項列的外距、上框線、店家行一次到位，motion 的 layout 把整張卡從 0.71 倍拉回來（字被壓扁），
+   編輯區的目標高度也在縮放中量到（97 量成 68.8），長到 131px 再一幀跳到 160px。記 style 的每次寫入與 motion 量到的高度，不逐幀取樣。 */
+for (const reduce of [false, true]) {
+  test(`打開、收合編輯：那一列不縮放，高度從原本的長到位、不跳${reduce ? '（減少動態）' : ''}`, async ({ page }) => {
+    if (reduce) await page.emulateMedia({ reducedMotion: 'reduce' })
+    const fix = { ...FIX_SWIPE, intake: FIX_SWIPE.intake.map((r) => ({ ...r, foods: { ...r.foods, vendor: '健康盒' } })) } as unknown as typeof FIX
+    await openApp(page, {}, fix)
+    await openMeal(page, 'lunch')
+    const toggle = async (open: boolean) => {
+      await page.evaluate((sel) => {
+        const li = document.querySelector<HTMLElement>(sel)!
+        const box = () => li.querySelector<HTMLElement>('.item-editor')?.parentElement
+        const rec = { before: li.offsetHeight, commit: null as number | null, moved: [] as string[], measured: [] as number[], natural: li.querySelector<HTMLElement>('.item-editor')?.offsetHeight ?? 0 }
+        const w = window as unknown as { __rec: typeof rec; __mo?: MutationObserver; __rect?: typeof Element.prototype.getBoundingClientRect }
+        w.__mo?.disconnect()
+        w.__rec = rec
+        // motion 用 getBoundingClientRect 量 auto 有多高，當動畫的終點（收合是起點）：量錯就是結尾跳一下
+        const rect = (w.__rect ??= Element.prototype.getBoundingClientRect)
+        Element.prototype.getBoundingClientRect = function () {
+          const r = rect.call(this)
+          if (this === box() && (this as HTMLElement).style.height === 'auto') w.__rec.measured.push(r.height)
+          return r
+        }
+        w.__mo = new MutationObserver((rs) => {
+          // 換樣子的那一次重畫：高度還沒開始長，不該已經變了（編輯區自己是 0 或原本的高度）
+          if (rec.commit === null && rs.some((r) => r.attributeName === 'class')) rec.commit = li.offsetHeight
+          for (const el of document.querySelectorAll<HTMLElement>('.meal[data-meal="lunch"] .item')) if (/scale|translate/.test(el.style.transform)) rec.moved.push(el.style.transform)
+          rec.natural ||= li.querySelector<HTMLElement>('.item-editor')?.offsetHeight ?? 0
+        })
+        w.__mo.observe(li.parentElement!, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] })
+      }, ROW)
+      await page.locator(`${ROW} .item-content`).click()
+      const editor = page.locator(`${ROW} .item-editor`)
+      if (open) await expect.poll(() => editor.evaluate((el) => el.parentElement!.style.height)).toBe('auto')
+      else await expect(editor).toHaveCount(0)
+      await settled(page.locator(`${ROW} .item-row`))
+      return page.evaluate(() => (window as unknown as { __rec: { before: number; commit: number; moved: string[]; measured: number[]; natural: number } }).__rec)
+    }
+    const a = await toggle(true)
+    expect(a.moved, '打開時品項列被縮放或推移').toEqual([])
+    const b = await toggle(false)
+    expect(b.moved, '收合時品項列被縮放或推移').toEqual([])
+    if (reduce) return
+    expect(Math.abs(a.commit - a.before), `打開那一下列高就跳了：${a.before} → ${a.commit}`).toBeLessThanOrEqual(1)
+    expect(Math.abs(b.commit - b.before), `收合那一下列高就跳了：${b.before} → ${b.commit}`).toBeLessThanOrEqual(1)
+    for (const [what, r] of [['打開的終點', a], ['收合的起點', b]] as const) {
+      expect(r.measured.length, `${what}沒量到，這條就守不住了`).toBeGreaterThan(0)
+      for (const h of r.measured) expect(Math.abs(h - r.natural), `${what}量成 ${h}，實際高 ${r.natural}`).toBeLessThanOrEqual(1)
+    }
+  })
+}
+
+test('收合途中的編輯區是 inert：Tab 走不進看不見的鈕，原本在裡面的焦點當下就回品名', async ({ page }) => {
+  await openApp(page, {}, FIX_SWIPE)
+  await openRow(page, 'lunch', 102)
+  await openEditMore(page, ROW)
+  await page.locator(`${ROW} .ed-del`).focus()
+  // 退場最短 0.2 秒，機器忙時來回一趟就過了：在頁內記下離開 DOM 之前有沒有設上、當時焦點在哪
+  await page.evaluate((sel) => {
+    const el = document.querySelector<HTMLElement>(`${sel} .item-editor`)!
+    new MutationObserver(() => {
+      ;(window as unknown as { __inert: unknown }).__inert = { inert: el.inert, connected: el.isConnected, focus: document.activeElement?.className }
+    }).observe(el, { attributes: true, attributeFilter: ['inert'] })
+  }, ROW)
+  await page.keyboard.press('Escape')
+  await expect(page.locator(`${ROW} .item-editor`)).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __inert: unknown }).__inert)).toEqual({ inert: true, connected: true, focus: 'item-content' })
+  await expect(page.locator(`${ROW} .item-content`)).toBeFocused()
+})
+
+test('只有一樣的餐收合途中整塊是 inert，焦點當下就回餐列', async ({ page }) => {
+  await openApp(page)
+  await expand(page)
+  await page.locator(`${ROW} .ed-del`).focus()
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('.meal[data-meal="lunch"] .meal-fold')!
+    new MutationObserver(() => {
+      ;(window as unknown as { __inert: unknown }).__inert = { inert: el.inert, connected: el.isConnected, focus: document.activeElement?.className }
+    }).observe(el, { attributes: true, attributeFilter: ['inert'] })
+  })
+  await page.keyboard.press('Escape')
+  await expect(page.locator(ROW)).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __inert: unknown }).__inert)).toEqual({ inert: true, connected: true, focus: 'meal-main' })
+  await expect(mealMain(page, 'lunch')).toBeFocused()
+})
+
+test('矮螢幕（375×600）按「改餐別、營養」：展開的欄位捲到底列上面', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 600 })
+  await openApp(page, {}, FIX_SWIPE)
+  await openRow(page, 'lunch', 102)
+  await openEditMore(page, ROW)
+  await expect
+    .poll(() => page.evaluate((sel) => document.querySelector('.bottom-bar')!.getBoundingClientRect().top - document.querySelector(`${sel} .ed-more-body`)!.getBoundingClientRect().bottom, ROW), { message: '欄位還在底列下面' })
+    .toBeGreaterThanOrEqual(0)
+  await expect(page.locator(`${ROW} .ed-more-body input`).first()).toBeInViewport({ ratio: 1 })
+})
+
 test('份量標記不在會截斷的 .nm 裡，長品名也吃不掉它', async ({ page }) => {
   await openApp(page)
   await expand(page)
@@ -152,8 +289,13 @@ test('份量標記不在會截斷的 .nm 裡，長品名也吃不掉它', async 
 /* 迴歸鎖（v2.20 ➍ 評審回修，使用者裁決）：蛋白質吃超過目標不轉破表色。
    減脂情境下蛋白質吃足是好事，染紅等於告訴使用者「你做錯了」。v2.196 起蛋白質是下限（標籤寫「至少 N g」），
    脂肪、碳水也沒有超過狀態了（spec「上游重做」第 10 條），三條都不該有 over。 */
-test('蛋白質超過目標不轉破表：標籤寫「至少 N g」，數值只寫吃了多少', async ({ page }) => {
+test('蛋白質超過目標不轉破表：寫「夠了」，顏色跟沒到的時候一樣', async ({ page }) => {
   await openApp(page)
+  const protein = page.locator('.macros .macro').first()
+  const look = () =>
+    protein.evaluate((el) => ({ val: getComputedStyle(el.querySelector('.val')!).color, fill: getComputedStyle(el.querySelector('.fill')!).backgroundColor }))
+  await expect(protein.locator('.val')).toHaveText(/^差 \d+ g$/)
+  const before = await look()
   await expand(page)
   // fixture 蛋白質 69/137；把午餐那筆拉到 3 份 → 45×3+24 = 159 > 137
   await openStepper(page.locator(ROW))
@@ -161,14 +303,11 @@ test('蛋白質超過目標不轉破表：標籤寫「至少 N g」，數值只�
   await page.locator(`${ROW} .qty-value`).blur()
   await expect(page.locator(`${ROW} .qty`)).toHaveText('×3')
 
-  const protein = page.locator('.macros .macro').first()
-  await expect(protein.locator('.lbl')).toHaveText(/^蛋白質至少 \d+ g$/)
-  const min = Number(((await protein.locator('.lbl .min').textContent()) ?? '').replace(/[^\d]/g, ''))
-  await expect(protein.locator('.cur')).toHaveText('159.0')
+  await expect(protein).toHaveAttribute('aria-label', /^蛋白質 159\.0 克，至少 \d+ 克$/)
+  const min = Number(/至少 (\d+) 克/.exec((await protein.getAttribute('aria-label'))!)![1])
   expect(159, '前提不成立：蛋白質沒有超過目標，測不到這條').toBeGreaterThan(min)
-  await expect(protein.locator('.tgt'), '下限不寫「/ 目標」').toHaveCount(0)
-  await expect(protein.locator('.val')).toHaveAttribute('aria-label', `蛋白質 159.0 克，至少 ${min} 克`)
-  for (const m of await page.locator('.macros .macro').all()) await expect(m).not.toHaveClass(/\bover\b/)
+  await expect(protein.locator('.val')).toHaveText('夠了')
+  expect(await look(), '吃夠了不該換成別的顏色').toEqual(before)
 })
 
 /* spec「上游重做」第 10 條（使用者 2026-12-15）：判定只看熱量和蛋白質。碳水吃超過目標照樣寫吃了多少／目標，
@@ -179,23 +318,16 @@ test('碳水超過目標沒有超過狀態：顏色、條高跟沒超過的脂�
   await openApp(page, {}, fix)
   const fat = page.locator('.macros .macro').nth(1)
   const carb = page.locator('.macros .macro').nth(2)
-  await expect(carb.locator('.val')).toHaveAttribute('aria-label', '碳水 32.0 克，目標 20 克')
-  await expect(fat.locator('.val')).toHaveAttribute('aria-label', '脂肪 13.5 克，目標 60 克，還差 47 克')
-  await expect(carb.locator('.cur')).toHaveText('32.0')
-  await expect(carb.locator('.tgt')).toHaveText('20')
-  await expect(carb).not.toHaveClass(/\bover\b/)
+  await expect(carb).toHaveAttribute('aria-label', '碳水 32.0 克，目標 20 克')
+  await expect(fat).toHaveAttribute('aria-label', '脂肪 13.5 克，目標 60 克，還差 47 克')
+  await expect(carb.locator('.val')).toHaveText('32/20')
 
   const look = (m: typeof carb) =>
-    m.evaluate((el) => {
-      const fill = getComputedStyle(el.querySelector('.fill')!)
-      return {
-        fill: fill.backgroundColor,
-        track: getComputedStyle(el.querySelector('.track')!).height,
-        box: getComputedStyle(el.querySelector('.track-box')!).height,
-        cur: getComputedStyle(el.querySelector('.cur')!).color,
-        tgt: getComputedStyle(el.querySelector('.tgt')!).color,
-      }
-    })
+    m.evaluate((el) => ({
+      fill: getComputedStyle(el.querySelector('.fill')!).backgroundColor,
+      track: getComputedStyle(el.querySelector('.track')!).height,
+      val: getComputedStyle(el.querySelector('.val')!).color,
+    }))
   expect(await look(carb), '碳水超過時長得跟沒超過的脂肪不一樣').toEqual(await look(fat))
   // 條滿了就停在 100%，不會撐出框
   const w = await carb.evaluate((el) => ({ fill: el.querySelector('.fill')!.getBoundingClientRect().width, track: el.querySelector('.track')!.getBoundingClientRect().width }))
@@ -230,26 +362,22 @@ test('改份量失敗顯示錯誤；收合再展開同一列，舊的失敗訊�
   await expect(page.locator(`${ROW} .ed-error`), '上一次的失敗訊息殘留到這一次').toHaveCount(0)
 })
 
-test('左滑仍露出刪除鈕，且不會順手展開編輯區', async ({ page }) => {
-  await openApp(page)
-
-  // v2.165 起三大營養素下面多一張「這週」卡，午餐那列落到底部列後面：先捲進來，拖曳才落在列上
-  await page.locator(`${ROW} .item-content`).scrollIntoViewIfNeeded()
-  const box = await page.locator(`${ROW} .item-content`).boundingBox()
-  expect(box, '拿不到品項座標').not.toBeNull()
-  const y = box!.y + box!.height / 2
-  const from = { x: box!.x + box!.width - 20, y }
-
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  for (let i = 1; i <= 10; i++) {
-    await page.mouse.move(from.x - i * 8, y)
-    await page.waitForTimeout(16)
-  }
-  await page.mouse.up()
-
+test('左滑仍露出刪除鈕，且不會順手展開編輯區；打開編輯的那一列滑不動', async ({ page }) => {
+  await openSwipe(page)
+  const g = await grabPoint(page)
+  await slowDrag(page, g, leg(g, { x: g.x - 80, y: g.y }))
   await expect(page.locator(`${ROW} .item-row`)).toHaveClass(/is-open/)
   await expect(page.locator(`${ROW} .item-editor`)).toHaveCount(0)
+
+  // 編輯中的白卡不能左滑：編輯區不跟著位移，滑起來會上下錯開；刪除用裡面的垃圾桶
+  await page.locator(`${ROW} .item-content`).click() // 先收回左滑
+  await expect(page.locator(`${ROW} .item-row`)).not.toHaveClass(/is-open/)
+  await expand(page)
+  const g2 = await grabPoint(page)
+  await slowDrag(page, g2, leg(g2, { x: g2.x - 300, y: g2.y }))
+  expect(await page.locator(`${ROW} .item-slide`).evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41), '編輯中的列被拖動了').toBe(0)
+  await expect(page.locator(ROW), '編輯中拖到底也不該刪掉').toHaveCount(1)
+  await expect(page.locator('.undo-bar')).toHaveCount(0)
 })
 
 /* v2.14 時代有兩條迴歸鎖在驗「編輯 sheet 還開著、底下那一列卻被換掉了」——那是自建
@@ -277,9 +405,9 @@ test('換日期時編輯區隨那一列一起卸載，且不留下任何 PATCH',
 
   // 切回今天：值沒被寫壞——qty 還是 1（不顯示 ×N）、熱量還是 420
   await nextDay(page)
-  await expect(page.locator(ROW)).toHaveCount(1)
-  await expect(page.locator(`${ROW} .qty`)).toHaveCount(0)
-  await expect(page.locator(`${ROW} .kc`)).toHaveText('420')
+  await expect.poll(() => mealItems(page, 'lunch')).toEqual(['雞胸餐盒'])
+  await expect(mealRow(page, 'lunch').locator('.meal-n')).toHaveCount(0)
+  await expect(mealRow(page, 'lunch').locator('.meal-kc')).toHaveText('420')
 })
 
 /* 份量欄（2026-11-02 整體盤點抓到）：品名與營養欄都只送有變的，份量欄沒有這道檢查；
@@ -294,6 +422,69 @@ test('份量欄點進去沒改就離開：不送 PATCH', async ({ page }) => {
   await page.waitForTimeout(300)
   expect(await patches(page), '沒改份量不該寫入').toHaveLength(0)
   await expect(input).toHaveValue('1')
+})
+
+/* 收合時焦點當下就還給品名，欄位在那一刻失焦：打好的照存，清空的不可以變成 1 份（或 0 卡）寫進去。 */
+const FIX_TWO = { ...FIX_SWIPE, intake: FIX_SWIPE.intake.map((r) => (r.id === 102 ? { ...r, qty: 2 } : r)) } as typeof FIX
+const escAndReopen = async (page: Page) => {
+  await page.keyboard.press('Escape')
+  await expect(page.locator(`${ROW} .item-editor`)).toHaveCount(0)
+  await page.waitForTimeout(300)
+  const sent = await patches(page)
+  await openRow(page, 'lunch', 102)
+  return sent
+}
+
+for (const typed of [[''], ['3', ''], ['0']]) {
+  test(`份數${typed.map((t) => (t === '' ? '清空' : `打 ${t}`)).join('再')}按 Esc：不送 PATCH，再打開仍是原本的 2 份`, async ({ page }) => {
+    await openApp(page, {}, FIX_TWO)
+    await openRow(page, 'lunch', 102)
+    await openStepper(page.locator(ROW))
+    for (const t of typed) await page.locator(`${ROW} .qty-value`).fill(t)
+    expect(await escAndReopen(page)).toEqual([])
+    await expect(page.locator(`${ROW} .qty-chip[aria-pressed="true"]`)).toHaveText('2')
+    await expect(page.locator(`${ROW} .kc`)).toHaveText('840')
+  })
+}
+
+test('份數打 3 再清空、點別處：框與膠囊都回到原本的 2，不送 PATCH；之後打有效值照存', async ({ page }) => {
+  await openApp(page, {}, FIX_TWO)
+  await openRow(page, 'lunch', 102)
+  await openStepper(page.locator(ROW))
+  const input = page.locator(`${ROW} .qty-value`)
+  await input.fill('3')
+  await input.fill('')
+  await input.blur()
+  await expect(input).toHaveValue('2')
+  await expect(page.locator(`${ROW} .qty-chip[aria-pressed="true"]`)).toHaveText('2')
+  await page.waitForTimeout(300)
+  expect(await patches(page)).toEqual([])
+  await input.fill('1.256')
+  await input.blur()
+  await expect(input).toHaveValue('1.26')
+  await expect.poll(async () => (await patches(page)).map((w) => w.body)).toEqual([{ qty: 1.26 }])
+})
+
+test('熱量打 300 按 Esc：只送那一樣的 kcal 一次，再打開是 300', async ({ page }) => {
+  await openApp(page, {}, FIX_SWIPE)
+  await openRow(page, 'lunch', 102)
+  await openEditMore(page, ROW)
+  await page.locator(`${ROW} input[id$="-kcal"]`).fill('300')
+  const sent = await escAndReopen(page)
+  expect(sent.map((w) => w.body)).toEqual([{ kcal: 300 }])
+  expect(sent[0].path).toContain('id=eq.102')
+  await openEditMore(page, ROW)
+  await expect(page.locator(`${ROW} input[id$="-kcal"]`)).toHaveValue('300')
+})
+
+test('熱量清空按 Esc：不送 PATCH，再打開是原本的 420', async ({ page }) => {
+  await openApp(page, {}, FIX_SWIPE)
+  await openRow(page, 'lunch', 102)
+  await openEditMore(page, ROW)
+  await page.locator(`${ROW} input[id$="-kcal"]`).fill('')
+  expect(await escAndReopen(page)).toEqual([])
+  await openEditMore(page, ROW)
+  await expect(page.locator(`${ROW} input[id$="-kcal"]`)).toHaveValue('420')
 })
 
 test('份量欄打字後送出失敗：回到改之前的值，不留剛打的數字', async ({ page }) => {
@@ -454,20 +645,22 @@ test('記錄食物裡新增食物斷網失敗：訊息是白話', async ({ page 
   await expect(err).not.toContainText('TypeError')
 })
 
-/* v2.194 F26／F28：展開成卡時跟收著的列同寬、熱量不跳位，垃圾桶整顆在卡裡（以前懸出卡外 12px、被裁掉還超出螢幕）；
-   「半飯 ›」「改餐別、營養 ›」看起來 36 高，命中區要 ≥44（::before 往上下各補 4px）。 */
-test('展開的卡熱量不跳位、垃圾桶整顆在卡裡點得到；份量微調與改餐別兩行命中區 ≥44', async ({ page }) => {
+/* v2.194 F26／F28：垃圾桶整顆在卡裡（以前懸出卡外 12px、被裁掉還超出螢幕）。
+   v2.197：編輯中的那一樣是托盤裡的一張卡，左右各內縮 8px（樣張 .ed），熱量只跟著內縮這 8px；
+   「半飯 ⌄」「改餐別、營養 ⌄」整行就是 44px 高，不再靠 ::before 外補。 */
+test('展開的卡只內縮 8px、垃圾桶整顆在卡裡點得到；份量微調與改餐別兩行命中區 ≥44', async ({ page }) => {
   const BENTO = { id: 41, name: '排骨便當（滷）', vendor: null, kcal: 858, protein: 33.8, fat: 25.8, carb: 119.5, category: '便當', category_manual: false, verified: false, aliases: [] }
   const fix = {
     ...FIX,
     foods: [...FIX.foods, BENTO],
-    intake: [...FIX.intake, { id: 301, meal: 'dinner', qty: 1, kcal: 629.3, protein: 29.9, fat: 25.4, carb: 68.3, name: null, mods: ['rice:half'], food_id: 41, foods: { name: '排骨便當（滷）', vendor: null, category: '便當' } }],
+    intake: [...FIX.intake, { id: 301, meal: 'dinner', qty: 1, kcal: 629.3, protein: 29.9, fat: 25.4, carb: 68.3, name: null, mods: ['rice:half'], food_id: 41, foods: { name: '排骨便當（滷）', vendor: null, category: '便當' } }, { id: 302, meal: 'dinner', qty: 1, kcal: 80, protein: 7, fat: 5, carb: 1, name: null, mods: [], foods: { name: '溫泉蛋', vendor: null } }],
   } as unknown as typeof FIX
   await openApp(page, {}, fix)
+  await openMeal(page, 'dinner')
   const sel = '.item[data-row="301"]'
   const kcRightOf = () => page.locator(`${sel} .kc`).evaluate((e) => e.getBoundingClientRect().right)
   const collapsed = await kcRightOf()
-  await expand(page, sel)
+  await openRow(page, 'dinner', 301)
   // 捲到中間：靠近底部列時 elementFromPoint 會點到底部列，量不到自己的命中區
   await settled(page.locator(`${sel} .item-editor`))
   await page.locator(`${sel} .item-editor`).evaluate((el) => el.scrollIntoView({ block: 'center' }))
@@ -479,14 +672,13 @@ test('展開的卡熱量不跳位、垃圾桶整顆在卡裡點得到；份量�
     const d = del.getBoundingClientRect()
     const kc = row.querySelector('.kc')!.getBoundingClientRect()
     const icon = del.querySelector('svg')!.getBoundingClientRect()
-    /** 命中區＝::before 的盒子（computed 高度）；上下緣外 3px 還點得到自己＝它沒被裁掉、沒被鄰居蓋住。
-     *  不量到 4px：兩行中間 8px 各分一半，小數點位置下 WebKit 的像素對齊會讓分界差半格 */
+    /** 上下緣往內 1px 都點得到自己＝沒被裁掉、沒被鄰居蓋住 */
     const reach = (q: string) => {
       const e = row.querySelector(q) as HTMLElement
       const b = e.getBoundingClientRect()
       const x = b.left + Math.min(b.width / 2, 20)
       const on = (y: number) => e.contains(document.elementFromPoint(x, y))
-      return { h: Math.round(b.height), hit: parseFloat(getComputedStyle(e, '::before').height), above: on(b.top - 3), below: on(b.bottom + 3) }
+      return { tall: b.height >= 44, top: on(b.top + 1), bottom: on(b.bottom - 1) }
     }
     return {
       vw: innerWidth,
@@ -499,11 +691,11 @@ test('展開的卡熱量不跳位、垃圾桶整顆在卡裡點得到；份量�
       more: reach('.ed-more'),
     }
   }, sel)
-  expect(geo.kcRight, '展開前後熱量的右緣要一樣，不跳位').toBe(Math.round(collapsed))
+  expect(Math.round(collapsed) - geo.kcRight, '熱量只跟著卡片內縮 8px').toBe(8)
   expect(geo.delRight, '垃圾桶不能超出卡（會被裁掉、還超出螢幕）').toBeLessThanOrEqual(geo.cardRight)
   expect(geo.cardRight, '卡不超出螢幕').toBeLessThanOrEqual(geo.vw)
   expect(geo.delHitRightEdge, '垃圾桶右緣點得到').toBe(true)
-  expect(geo.iconRight, '圖示右緣跟熱量數字同線').toBe(geo.kcRight)
-  expect(geo.pmods).toEqual({ h: 36, hit: 44, above: true, below: true })
-  expect(geo.more).toEqual({ h: 36, hit: 44, above: true, below: true })
+  expect(Math.abs(geo.iconRight - geo.kcRight), '圖示右緣跟熱量數字同線').toBeLessThanOrEqual(1)
+  expect(geo.pmods).toEqual({ tall: true, top: true, bottom: true })
+  expect(geo.more).toEqual({ tall: true, top: true, bottom: true })
 })

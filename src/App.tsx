@@ -50,7 +50,7 @@ import { needsWeeklyCheck, weeklyCheck, weeklyCheckPatch } from '@/lib/baseline'
 import { snapshotPatch, weekBasis, weekSnapshot, type WeekBasis } from '@/lib/weightTrend'
 import { errMsg, friendlyError } from '@/lib/errors'
 import { bestDinner, dinnerByBest, repeatToIntake, suggestMeals, type RepeatByMeal, type RepeatSuggestion } from '@/lib/mealSuggest'
-import { decideDefaultMeal, defaultMeal, mealLabel, MEALS, preMeal, type MealKey } from '@/lib/meals'
+import { askMeal, defaultMeal, mealLabel, MEALS, type MealKey } from '@/lib/meals'
 import { mealMacroRatio } from '@/lib/estimate'
 import { needsPick } from '@/lib/logMeal'
 import { canonFood, canonRecords, canonStoreRows, storeCanon, storeKindOf, type StoreRow } from '@/lib/storeKind'
@@ -210,7 +210,7 @@ export default function App() {
 
   const [sheetOpen, setSheetOpen] = useState(false)
   const [sheetMeal, setSheetMeal] = useState<MealKey | null>(null)
-  /** 這次打開直接在吃什麼（今日頁底部「吃什麼」、晚餐建議的燈泡，v2.187）。 */
+  /** 這次打開直接在吃什麼（今日頁底部「吃什麼」，v2.187）。 */
   const [sheetDecide, setSheetDecide] = useState(false)
   /** 這次打開先放進已加的（今日頁一鍵加入的那一組有還沒挑料的滷味，handleAddRepeat）。 */
   const [sheetPreload, setSheetPreload] = useState<readonly SheetPreload[] | null>(null)
@@ -232,9 +232,10 @@ export default function App() {
   const undoBtnRef = useRef<HTMLButtonElement>(null)
 
   /* 一鍵加入的 undo 窗：跟 pendingDelete 互斥，共用 undoTimer／undoOpen／.undo-bar。跟刪除相反，列已經寫入了，
-     所以窗到期只是收掉提示條、不打網路；復原才送 DELETE。undoRepeatN 是 null＝提示條在刪除模式。 */
+     所以窗到期只是收掉提示條、不打網路；復原才送 DELETE。 */
   const pendingRepeat = useRef<{ ids: number[]; date: string } | null>(null)
-  const [undoRepeatN, setUndoRepeatN] = useState<number | null>(null)
+  /** 復原條上寫什麼、收掉時焦點還給哪一餐。每開一次都是新的物件：5 秒內連刪兩筆時條子沒關過，接焦點的 effect 靠它知道又刪了一筆。 */
+  const [undoOf, setUndoOf] = useState<{ text: string; meal: MealKey } | null>(null)
   /* 進行中的一鍵操作，同時只有一個：加入是「日期|餐別」，復原是 REPEAT_UNDO_KEY。放這裡下發，不放 Today：
      Today 切分頁會重掛，sheet 也要知道。ref 是同步鎖（state 要等 render，擋不住同一輪的連按），兩者只由 setRepeatLock 改。 */
   const repeatLockRef = useRef<string | null>(null)
@@ -536,7 +537,7 @@ export default function App() {
       const cached = cacheRef.current.get(iso)
       if (cached) {
         /* 快取命中：直接把快取的 rows（經同一套濾除）放進畫面，完全不進載入態——
-         *  不 setRows(null)，主數字不掉回 —、時間軸不出現「載入中…」。這是這次改動
+         *  不 setRows(null)，主數字不掉回 —、四餐不換成骨架。這是這次改動
          *  唯一的目的：使用者按下箭頭時資料已經在手上。 */
         setRows(filterPendingRow(cached, iso, pendingDelete.current, undoingIdsRef.current))
         setNotice(null)
@@ -550,7 +551,7 @@ export default function App() {
 
 
   const { markedDates, loadMonthMarks, resetMonthMarks } = useMonthMarks(rows, currentDate)
-  /* 「這週」卡（v2.165）：正在看的那天所在的週；登入的人才抓。打平下限是公式 BMR（自訂目標時也照公式算），用本週的快照。 */
+  /* 今日頁週列的總帳（v2.165）：正在看的那天所在的週；登入的人才抓。打平下限是公式 BMR（自訂目標時也照公式算），用本週的快照。 */
   const { week, retry: retryWeek, skipsOf, setSkip } = useWeekData(session ? session.user.id : null, currentDate, rows)
   const weekBmr = useMemo(
     () => (profile && basis ? formulaBmr(profile, basis.weightKg, basis.bodyFatPct, basis.monday) : 0),
@@ -676,7 +677,7 @@ export default function App() {
     setSheetPreload(null)
     setSheetOpen(true)
   }, [])
-  /** 今日頁底部「吃什麼」與晚餐建議的燈泡：打開記一筆、直接在這一餐的吃什麼（✕ 關回今日頁）。 */
+  /** 今日頁底部「吃什麼」：打開記一筆、直接在這一餐的吃什麼（✕ 關回今日頁）。 */
   const openDecide = useCallback((meal: MealKey) => {
     setSheetMeal(meal)
     setSheetDecide(true)
@@ -684,8 +685,8 @@ export default function App() {
     setSheetOpen(true)
   }, [])
   const closeSheet = useCallback(() => setSheetOpen(false), [])
-  /** 今天記過的餐（「吃什麼」鈕看它：只在看今天時出，rows 就是今天的）。 */
-  const loggedToday = useMemo(() => new Set((rows ?? []).map((r) => r.meal)), [rows])
+  /** 正在看的這天記過的餐（「吃什麼」鈕看它：今天與明天才出）。 */
+  const loggedMeals = useMemo(() => new Set((rows ?? []).map((r) => r.meal)), [rows])
 
   /* 刪除失敗轉全域 Notice，不是就地錯誤——這是讀寫失敗分流的例外，
    * 因為刪除沒有「已選內容」需要保留，重試就重撈正在看的那天 */
@@ -762,7 +763,6 @@ export default function App() {
     pendingRepeat.current = null
     window.clearTimeout(undoTimer.current)
     setUndoOpen(false)
-    setUndoRepeatN(null)
   }, [])
 
   const handleDeleteIntake = useCallback(
@@ -777,7 +777,9 @@ export default function App() {
       // 刻意跑兩次來抓副作用，在裡面寫 ref 只是目前剛好無害（precommit review 指出）
       const index = rows?.findIndex((r) => r.id === id) ?? -1
       if (index < 0) return
-      pendingDelete.current = { row: rows![index], index, date: currentDate }
+      const row = rows![index]
+      pendingDelete.current = { row, index, date: currentDate }
+      setUndoOf({ text: `已刪除 ${row.name ?? row.foods?.name ?? '一筆'}`, meal: row.meal })
       setRows((prev) => prev?.filter((r) => r.id !== id) ?? prev)
       setUndoOpen(true)
       window.clearTimeout(undoTimer.current)
@@ -861,14 +863,30 @@ export default function App() {
      **一定要等退場動畫跑完才判斷**：刪除是樂觀移除＋AnimatePresence，undoOpen 轉 true 的
      那一刻被刪那列還在 DOM 上、刪除鈕仍持有焦點，當場檢查 activeElement 永遠不是 body，
      這個轉移就等於沒寫（第一版正是這樣寫的，verifier 逐時刻取樣抓到：+80ms 還在按鈕上、
-     +200ms 才掉到 body，而 effect 早就跑完了）。 */
+     +200ms 才掉到 body，而 effect 早就跑完了）。
+     **也不能只等固定的時間**：退場從下一次重畫才開始算，機器一忙列就晚幾十毫秒才離開（v2.197 實測 310ms），
+     只看一次會剛好看早了。焦點還在原本那顆鈕上就再等一下，移到別處去就不搶。 */
   useEffect(() => {
     if (!undoOpen) return
-    const t = window.setTimeout(() => {
-      if (document.activeElement === document.body) undoBtnRef.current?.focus()
-    }, DUR.mid + 40)
+    const from = document.activeElement
+    let t: number
+    const check = () => {
+      const at = document.activeElement
+      if (at === document.body) undoBtnRef.current?.focus()
+      else if (at === from) t = window.setTimeout(check, 60)
+    }
+    t = window.setTimeout(check, DUR.mid + 40)
     return () => window.clearTimeout(t)
-  }, [undoOpen])
+  }, [undoOpen, undoOf])
+  /* 復原條收掉時焦點還在它身上（按了復原、或 5 秒到了）：還給動到的那一餐，不然又掉回 body。
+     月曆開著時餐點區是 inert、接不了焦點，改還給日期標題。 */
+  const undoMeal = undoOf?.meal
+  useEffect(() => {
+    if (undoOpen || !undoMeal || document.activeElement !== undoBtnRef.current) return
+    const row = document.querySelector<HTMLElement>(`[data-screen="today"] .meal[data-meal="${undoMeal}"] .meal-main`)
+    const to = row && !row.closest('[inert]') ? row : document.querySelector<HTMLElement>('[data-screen="today"] .datectl-title')
+    to?.focus({ preventScroll: true })
+  }, [undoOpen, undoMeal])
 
   /* 待刪還沒送出就離開頁面／切到背景的話，先把它結清。iOS Safari 不保證跑 beforeunload，
      pagehide 與 visibilitychange 是它比較認的兩個。
@@ -947,8 +965,8 @@ export default function App() {
       bumpDayGen(currentDate)
       invalidateRepeat(currentDate)
       setSheetOpen(false)
-      /* v2.141：「剛加入」要在新的列掛上**之前**就標好，品項落下、節點彈一下、小計滾上去才有機會跑；
-         而且不走 loadDay——它先 setRows(null)，時間軸整個換成骨架再重掛，三個動畫都不會發生（review 抓到） */
+      /* v2.141：「剛加入」要在新的列掛上**之前**就標好，品項落下、圖示彈一下、小計滾上去才有機會跑；
+         而且不走 loadDay——它先 setRows(null)，四餐整個換成骨架再重掛，三個動畫都不會發生（review 抓到） */
       flashAdded(created.map((r) => r.id))
       await refreshDay(currentDate, true)
     },
@@ -985,7 +1003,7 @@ export default function App() {
         // await 期間可能刪了別筆（提示條是那筆的，不能搶）或切走分頁（提示條定位是照今日頁算的）
         if (pendingDelete.current || tabRef.current !== 'today') return
         pendingRepeat.current = { ids, date }
-        setUndoRepeatN(ids.length)
+        setUndoOf({ text: `已加入 ${ids.length} 筆`, meal: s.meal })
         setUndoOpen(true)
         window.clearTimeout(undoTimer.current)
         undoTimer.current = window.setTimeout(settleRepeat, Math.max(UNDO_MS - (Date.now() - postedAt), REPEAT_UNDO_MIN_MS))
@@ -1253,7 +1271,7 @@ export default function App() {
     if (gatePrev.kind !== null && gateKind === null && tab === gatePrev.tab && tab === 'today') setGateExit(gatePrev.kind)
     setGatePrev({ kind: gateKind, tab })
   }
-  // 全站精緻度 B1a：飲食分頁的底部列浮在內容上、內容經過時霧化
+  // 飲食分頁的底部列浮在捲動區上面（實底，v2.197）：錯誤畫面的插圖鋪到最底，底部列疊在它上面
   const barShown = !settingsSubView
   const floatingBar = barShown && tab === 'today'
 
@@ -1288,6 +1306,7 @@ export default function App() {
             markedDates={markedDates}
             onGoToDate={goToDate}
             onViewMonth={loadMonthMarks}
+            sheetOpen={sheetOpen}
             onOpenSheet={openSheet}
             onDeleteIntake={handleDeleteIntake}
             justAddedIds={justAddedIds}
@@ -1301,7 +1320,6 @@ export default function App() {
             repeatBusyKey={repeatBusyKey}
             repeatErr={repeatErr}
             onAddRepeat={handleAddRepeat}
-            onDecide={openDecide}
             week={week}
             weekBmr={weekBmr}
             onWeekRetry={retryWeek}
@@ -1332,7 +1350,7 @@ export default function App() {
         )}
         {/* 刪除的可復原提示。role=status＋aria-live=polite：讀屏會播報，但不搶焦點——
             它是可忽略的提示，不是必須回應的對話框。時間到自己消失，不擋任何操作。
-            放在 main 內用絕對定位浮在時間軸底部：走版面流的話它一出現就把時間軸擠短
+            放在 main 內用絕對定位浮在捲動區底部：走版面流的話它一出現就把餐點擠短
             62px、消失再彈回來，每次刪除都抖一下（verifier 實測）。v2.3：置中浮在底部列
             上方，不進底部列——它是 5 秒就消失的暫時物件，進常駐列會讓那一列的構成
             每次刪除都改變。 */}
@@ -1347,20 +1365,13 @@ export default function App() {
               exit={{ opacity: 0, y: 8 }}
               transition={prefersReducedMotion() ? { duration: 0 } : { duration: sec(DUR.mid), ease: EASE }}
             >
-              {/* 「已刪除」只給讀屏（role=status 播報）。畫面上不寫——列消失本身就是回報，
-                  再寫一次就得為它撐出一整條，而使用者要的是一顆「icon ＋ 復原」 */}
-              <span className="sr-only">{undoRepeatN === null ? '已刪除' : `已加入 ${undoRepeatN} 筆`}</span>
               <button
                 type="button"
                 ref={undoBtnRef}
                 onClick={() => (pendingRepeat.current ? undoRepeat() : undoDelete())}
-                aria-label={undoRepeatN === null ? '復原剛刪除的一筆' : `復原剛加入的 ${undoRepeatN} 筆`}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 8h11a5 5 0 0 1 0 10H9" />
-                  <path d="M7 4 3 8l4 4" />
-                </svg>
-                復原
+                <span className="undo-what">{undoOf?.text}</span>
+                <b>復原</b>
               </button>
             </motion.div>
           )}
@@ -1392,14 +1403,11 @@ export default function App() {
         {gateExit && <Gate motion="exit" shifted={gateExit === 'notice'} onDone={() => setGateExit(null)} />}
       </main>
 
-      {/* 底部列（v2.3）：分頁 pill 靠左、56px 圓形主 CTA 靠右，同列取代 v2.2 的上下兩段
-          （138px→約 72px，時間軸多出 84px）。CTA 只在今日頁渲染，設定頁右端留空——
-          這是預期行為，不是漏放。分頁改純圖示：同列已有主 CTA，三顆帶字分頁塞不下，
-          aria-label 補無障礙名稱。 */}
+      {/* 底部列：分頁靠左、「吃什麼」與主 CTA 靠右，實底、上緣虛線（v2.197，樣張 today-sticker.html）。
+          右邊兩顆只在今日頁渲染，設定頁右端留空——同一條、同一個高度，切換時不會跳。 */}
       {/* 底部列本身是純版面容器（div），<nav> 只包分頁——CTA 是「開記一筆表單」的動作，
           不是導覽項；把它放進 aria-label="主要導覽" 的 landmark 裡，讀屏使用者跳到導覽時
           會撿到一個不切換頁面的東西（review 抓到的語意錯置）。 */}
-      {floatingBar && <div className="fog" aria-hidden="true" />}
       {barShown && (
       <div className={`bottom-bar${floatingBar ? ' is-floating' : ''}`}>
         <TabBar tab={tab} onChange={setTab} />
@@ -1409,11 +1417,20 @@ export default function App() {
             紀錄」的畫面上留一顆綠色加號，按下去用過期的 rows 開表單（review 抓到）。 */}
         {tab === 'today' && ready && !notice && (
           <div className="dock">
-            {currentDate === localDate() && <DecideAsk logged={loggedToday} locked={repeatBusyKey !== null} onOpen={openDecide} />}
-            <button className="cta" type="button" aria-label="記一筆" onClick={() => openSheet(defaultMeal())}>
+            {plannable && (
+              <DecideAsk
+                logged={loggedMeals}
+                tomorrow={currentDate !== localDate()}
+                dinnerBest={repeatByMeal.dinner?.source === 'best'}
+                locked={repeatBusyKey !== null}
+                onOpen={openDecide}
+              />
+            )}
+            <button className="cta" type="button" onClick={() => openSheet(defaultMeal())}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
               </svg>
+              記一筆
             </button>
           </div>
         )}
@@ -1447,11 +1464,18 @@ export default function App() {
 }
 
 /**
- * 今日頁底部「吃什麼」（spec「決定吃什麼」入口；只在看今天時掛上）：某餐還沒記、現在落在那餐時段＝「{餐}吃什麼」＋淡藍底，只改外觀、不自動打開。
+ * 今日頁底部「吃什麼」（今天與明天都有；看過去的日子不出）：預選哪一餐、鈕上寫不寫餐名在 lib/meals 的 askMeal。
  * 時段要跟著時間走：每分鐘、切回 App 時重算（自己一個元件，不讓整個 App 每分鐘重畫）。
- * 一鍵加入送出中鎖住（同晚餐建議的燈泡，review L3：開出來的記一筆還沒有那一餐，挑同一組會寫兩次）。
+ * 一鍵加入送出中鎖住（review L3：開出來的記一筆還沒有那一餐，挑同一組會寫兩次）。
  */
-function DecideAsk({ logged, locked, onOpen }: { logged: ReadonlySet<MealKey>; locked: boolean; onOpen: (meal: MealKey) => void }) {
+function DecideAsk({ logged, tomorrow, dinnerBest, locked, onOpen }: {
+  logged: ReadonlySet<MealKey>
+  tomorrow: boolean
+  /** 今天晚餐那一列有「最剛好」的建議 */
+  dinnerBest: boolean
+  locked: boolean
+  onOpen: (meal: MealKey) => void
+}) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const tick = () => setNow(new Date())
@@ -1465,18 +1489,18 @@ function DecideAsk({ logged, locked, onOpen }: { logged: ReadonlySet<MealKey>; l
       document.removeEventListener('visibilitychange', onVis)
     }
   }, [])
-  const pre = preMeal(logged, now)
+  const ask = askMeal(logged, { tomorrow, dinnerBest }, now)
   return (
     <button
-      className={`dm-ask${pre ? ' is-pre' : ''}`}
+      className="dm-ask"
       type="button"
       aria-disabled={locked || undefined}
-      onClick={locked ? undefined : () => onOpen(decideDefaultMeal(logged))}
+      onClick={locked ? undefined : () => onOpen(ask.meal)}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
       </svg>
-      {pre ? `${mealLabel(pre)}吃什麼` : '吃什麼'}
+      {ask.named ? `${mealLabel(ask.meal)}吃什麼` : '吃什麼'}
     </button>
   )
 }

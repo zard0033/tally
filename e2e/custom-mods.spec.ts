@@ -3,7 +3,7 @@
    店類換了套不上的、選項表讀不到的照 3a。規則與數字（倍數、套到哪、同名、12 個代碼）由 customMods.test.ts、portionMods.test.ts 釘；這裡驗畫面接線。
    各條都自己開 app、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { closeOpts, commitBtn, openApp, openFoodCard, openLibrary, openStore, addFood, optSheet } from './harness'
+import { closeOpts, commitBtn, openApp, openFoodCard, openLibrary, openStore, addFood, optSheet, openMeal, openRow } from './harness'
 import { FIX, YDAY } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -274,6 +274,7 @@ test('今日頁：組刪了以後舊紀錄照樣寫「薯條（大）」、數�
     { id: 412, meal: 'dinner', qty: 1, kcal: 570, protein: 28, fat: 30, carb: 47, name: null, mods: ['x:21'], food_id: 63, foods: { name: '雞腿堡', vendor: '麥當勞', category: '速食' } },
   ]
   await openApp(page, {}, fixWith({ intake, modGroups: [{ ...SIZE, deleted_at: '2026-12-10T00:00:00Z' }, CHEESE], modOptions: [...SIZE_OPTS, ...CHEESE_OPTS] }))
+  await openMeal(page, 'dinner')
   const fries = page.locator('.item[data-row="411"]')
   await expect(fries.locator('.nm')).toContainText('薯條（大）')
   await expect(fries.locator('.kc')).toHaveText('479')
@@ -300,8 +301,7 @@ test('今日頁：12 個代碼滿了（滷味 11 樣料＋調味），自己加�
   const intake = [...FIX.intake, { id: 421, meal: 'dinner', qty: 1, kcal: 913, protein: 107.5, fat: 53.7, carb: 8.2, name: null, mods: [...picks, 'oil:normal'], food_id: 89, foods: { name: '滷味', vendor: null, category: '小吃' } }]
   const TOPPING = group(4, { name: '加料', scope: 'category', food_id: null, scope_value: '小吃' })
   await openApp(page, {}, fixWith({ intake, modGroups: [TOPPING], modOptions: [opt(41, 4, '起司', { kcal: 50 })] }))
-  const row = page.locator('.item[data-row="421"]')
-  await row.locator('.item-content').click()
+  const row = await openRow(page, 'dinner', 421)
   await row.locator('.pmods-sum').click()
   await expect(row.locator('.pmods-chips[aria-label="加料，滷味"] button', { hasText: '起司' })).toBeDisabled()
   expect(await writes(page, 'intake', 'PATCH')).toHaveLength(0)
@@ -310,7 +310,7 @@ test('今日頁：12 個代碼滿了（滷味 11 樣料＋調味），自己加�
 test('今日頁：食物刪掉的紀錄（food_id 空）照樣寫「薯條（大）」，數字照留', async ({ page }) => {
   const intake = [...FIX.intake, { id: 431, meal: 'dinner', qty: 1, kcal: 479, protein: 5.8, fat: 23.2, carb: 61, name: '薯條', category: '速食', vendor: '麥當勞', mods: ['x:11'], food_id: null, foods: null }]
   await openApp(page, {}, fixWith({ intake, modGroups: [SIZE], modOptions: SIZE_OPTS }))
-  const row = page.locator('.item[data-row="431"]')
+  const row = await openRow(page, 'dinner', 431)
   await expect(row.locator('.nm')).toContainText('薯條（大）')
   await expect(row.locator('.kc')).toHaveText('479')
 })
@@ -318,10 +318,9 @@ test('今日頁：食物刪掉的紀錄（food_id 空）照樣寫「薯條（大
 test('店類換了、組套不上：舊紀錄的選項照留、名字照寫、微調收起', async ({ page }) => {
   const intake = [...FIX.intake, { id: 412, meal: 'dinner', qty: 1, kcal: 570, protein: 28, fat: 30, carb: 47, name: null, mods: ['x:21'], food_id: 63, foods: { name: '雞腿堡', vendor: '麥當勞', category: '速食' } }]
   await openApp(page, {}, fixWith({ intake, stores: [{ name: '麥當勞', kind: '早餐店' }], modGroups: [CHEESE], modOptions: CHEESE_OPTS }))
-  const burger = page.locator('.item[data-row="412"]')
+  const burger = await openRow(page, 'dinner', 412)
   await expect(burger.locator('.nm')).toContainText('雞腿堡（＋起司）')
   await expect(burger.locator('.kc')).toHaveText('570')
-  await burger.locator('.item-content').click()
   await expect(burger.locator('.item-editor')).toBeVisible()
   // 雞腿堡有內建的去皮：收起的是整個微調（不然用內建的一重算就把起司的數字丟了）
   await expect(burger.locator('.pmods-sum')).toHaveCount(0)
@@ -332,9 +331,8 @@ test('選項表讀不到：記一筆照常（「⋯」裡不出「加選項」�
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await openApp(page, { modFail: true }, fixWith({ intake, modGroups: [CHEESE], modOptions: CHEESE_OPTS }))
-  const burger = page.locator('.item[data-row="412"]')
+  const burger = await openRow(page, 'dinner', 412)
   await expect(burger.locator('.kc')).toHaveText('570')
-  await burger.locator('.item-content').click()
   await expect(burger.locator('.item-editor')).toBeVisible()
   await expect(burger.locator('.pmods-sum')).toHaveCount(0)
 

@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>今日頁樣張</title>
+<style>
+@font-face { font-family:'Tally Num'; src:url('../src/assets/nunito-num-400.woff2') format('woff2'); font-weight:400; unicode-range:U+0020,U+0025,U+002B-003A,U+00B7,U+00D7,U+2013-2014 }
+@font-face { font-family:'Tally Num'; src:url('../src/assets/nunito-num-700.woff2') format('woff2'); font-weight:700; unicode-range:U+0020,U+0025,U+002B-003A,U+00B7,U+00D7,U+2013-2014 }
+@font-face { font-family:'Tally Num'; src:url('../src/assets/nunito-num-800.woff2') format('woff2'); font-weight:800; unicode-range:U+0020,U+0025,U+002B-003A,U+00B7,U+00D7,U+2013-2014 }
+@font-face { font-family:'Tally Num'; src:url('../src/assets/nunito-num-900.woff2') format('woff2'); font-weight:900; unicode-range:U+0020,U+0025,U+002B-003A,U+00B7,U+00D7,U+2013-2014 }
+:root {
+  --ground:#F1F1EE; --card:#FFFFFF; --ink:#111111; --muted:#5C5C58; --faint:#8A8A85; --hair:#D6D6D1; --leader:#A8A8A3;
+  --brand:#2F6B4F; --brand-soft:#E2ECE6; --on:#FFFFFF; --over:#A23E2C; --track:#DADAD5;
+  --t-xs:.72rem; --t-sm:.8rem; --t-base:.875rem; --t-md:1rem; --t-lg:1.25rem; --t-big:4.25rem;
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --r:4px; --rh:80px;
+  --shadow:0 1px 2px rgba(17,17,17,.08), 0 0 0 1px rgba(17,17,17,.05);
+  --body:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --num:'Tally Num',-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+}
+* { box-sizing:border-box }
+body { margin:0; background:#CFCFCA; color:var(--ink); font:var(--t-base)/1.5 var(--body) }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; text-align:left; cursor:pointer }
+button:focus-visible, input:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
+svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none }
+.n { font-family:var(--num); font-variant-numeric:tabular-nums }
+.el { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.red { color:var(--over) }
+[aria-expanded=true] > svg.turn { transform:rotate(180deg) }
+/* 樣張的外框 */
+.board { display:flex; flex-wrap:wrap; gap:36px 32px; padding:var(--s-6) var(--s-6) 48px; align-items:flex-start }
+.board h1 { flex-basis:100%; margin:0; font-size:var(--t-lg) }
+.cell { width:393px; max-width:100% }
+.cell h2 { margin:0 0 var(--s-2); font-size:var(--t-md) }
+.cell > p { margin:-6px 0 var(--s-3); min-height:3em; color:#3A3A37 }
+.ph { position:relative; height:745px; overflow:hidden; background:var(--ground); border-radius:28px; box-shadow:0 12px 32px -12px rgba(0,0,0,.4); isolation:isolate }
+.scr { position:absolute; inset:0 0 76px; overflow-y:auto; scrollbar-width:none; overscroll-behavior:contain }
+.scr::-webkit-scrollbar { display:none }
+/* 天空：日期、大數字、這週 */
+.sk { --top:#DCE8E6; --low:#FBEBCB; --h1:#BFD6C2; --h2:#A8C8B0; position:relative; isolation:isolate; overflow:hidden; background:linear-gradient(var(--top), var(--low) 78%) }
+.sk.eve { --top:#CFDDE4; --low:#F6D3B5; --h1:#B9C9B4; --h2:#9BBBA5 }
+.sk.over { --top:#AFC2D1; --low:#CBD8DE; --h1:#A2BEB6; --h2:#8DB0A3 }
+.sk > :not(.deco) { position:relative; z-index:1 }
+.deco { position:absolute; left:0; top:0; width:100%; height:100%; z-index:0 }
+.date { display:flex; align-items:center; gap:var(--s-3); min-height:44px; padding:0 var(--s-5) }
+.date button { display:inline-flex; align-items:center; gap:var(--s-1); min-height:44px }
+.date .ttl { margin-right:auto; font-size:var(--t-md); font-weight:700 } .date .ttl .n { font-weight:400 }
+.date .back span { padding:5px 10px; border-radius:var(--r); background:var(--card); box-shadow:inset 0 0 0 1px var(--ink); font-size:var(--t-sm); font-weight:700 }
+.big { display:flex; align-items:baseline; gap:var(--s-2); padding:var(--s-3) var(--s-5) var(--s-1); font-size:var(--t-md); font-weight:700 }
+.big .n { font-size:var(--t-big); font-weight:900; line-height:1; letter-spacing:-.03em }
+.wk { position:relative; display:grid; grid-template-columns:repeat(7,1fr); padding:0 var(--s-3); margin-top:var(--s-2) }
+.wk .goal { position:absolute; left:0; right:0; top:32px; height:1px; background:repeating-linear-gradient(90deg,rgba(17,17,17,.55) 0 3px,transparent 3px 7px); pointer-events:none }
+.wk button { display:flex; flex-direction:column; align-items:center }
+.wk .c { position:relative; width:22px; height:72px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center }
+.wk em { font-style:normal; font-size:var(--t-xs); font-weight:800; line-height:1.4 }
+.wk .f { flex:none; width:14px; border-radius:7px 7px 0 0; background:#4F8168 }
+.wk .room { position:absolute; left:0; right:0; bottom:0; height:40px; border-radius:3px 3px 0 0; background:#fff; box-shadow:inset 0 0 0 1.5px var(--ink) }
+.wk .td .f, .wk .on .f { position:relative; width:22px; border-radius:3px 3px 0 0 } .wk .td .f { box-shadow:inset 0 0 0 1.5px var(--ink) } .wk .on .f { background:var(--ink) }
+.wk .miss .room { background:rgba(255,255,255,.6); box-shadow:none; border:1.5px dashed var(--ink); border-bottom:0 } .wk .miss .f { position:relative; width:22px; border-radius:0 }
+.wk .nx .f { width:6px; height:6px; border-radius:50%; background:rgba(17,17,17,.32); margin-bottom:6px }
+.wk .d { display:grid; place-items:center; width:32px; height:28px; margin-top:6px; border-radius:var(--r) }
+.wk .nx .d { color:#6B6B66 } .wk .td .d { box-shadow:inset 0 0 0 1px var(--ink) } .wk .on .d { background:var(--ink); color:var(--on); font-weight:800 }
+/* 一週額度條＝柱子站的地面，跟「一～日」同寬對齊 */
+.gd { position:absolute; left:var(--s-3); right:var(--s-3); top:72px; height:12px; background:repeating-linear-gradient(90deg,rgba(17,17,17,.3) 0 1px,transparent 1px calc(100% / 7)) 0 0/100% 100%, rgba(255,255,255,.85); box-shadow:0 0 0 1px var(--ink); pointer-events:none }
+.gd i { position:absolute; left:0; top:0; height:100%; background:var(--brand) } .gd .rm2 { background:#A9C9B7 } .gd .ov { background:var(--ink) }
+.gd b { position:absolute; top:-4px; bottom:-4px; width:2px; margin-left:-1px; background:var(--ink) }
+.wk .d { margin-top:20px }
+/* 月曆：從「一～日」那排往下展開，蓋在餐點上 */
+.mn { display:flex; align-items:center; margin-right:-14px; font-weight:700 } .mn button { width:44px; justify-content:center } .mn button:disabled { color:var(--faint) }
+.mow { position:relative; z-index:4; height:0 } .out { position:absolute; left:0; right:0; top:0; height:900px; cursor:default }
+.mo { position:absolute; left:0; right:0; top:0; display:grid; grid-template-columns:repeat(7,1fr); justify-items:center; padding:var(--s-1) var(--s-3) var(--s-2); background:var(--ground); border-bottom:1px dashed var(--ink); box-shadow:0 16px 20px -14px rgba(0,0,0,.35) }
+.mo button { position:relative; width:44px; height:44px; display:grid; place-items:center }
+.mo b { display:grid; place-items:center; width:32px; height:28px; border-radius:var(--r); font-weight:400 }
+.mo .has::after { content:""; position:absolute; bottom:2px; width:5px; height:5px; border-radius:50%; background:var(--brand) }
+.mo .td b { box-shadow:inset 0 0 0 1px var(--ink) } .mo .on b { background:var(--ink); color:var(--on); font-weight:800 } .mo :disabled { color:var(--leader); cursor:default }
+@media (prefers-reduced-motion:no-preference) { .mo.in { animation:drop .28s cubic-bezier(.22,1,.36,1) } @keyframes drop { from { clip-path:inset(0 0 100% 0) } to { clip-path:inset(0 0 -24px 0) } } }
+.ph.short { height:262px } .short .scr { inset:0 } .short .dock, .short .meals { display:none }
+/* 三大營養素 */
+.tri { display:grid; grid-template-columns:1.35fr 1fr 1fr; gap:var(--s-4); padding:var(--s-3) var(--s-4); border-bottom:1px solid var(--hair); font-size:var(--t-sm) }
+.tri p { display:flex; justify-content:space-between; align-items:baseline; margin:0 0 5px; white-space:nowrap }
+.tri span { color:#3A3A37 } .tri b { font-weight:800 } .tri small { font-size:inherit; font-weight:400; color:var(--muted) }
+.tk { height:6px; border-radius:2px; background:var(--track); overflow:hidden } .tk i { display:block; height:100%; background:var(--faint) }
+.tri .pm span { color:var(--ink); font-weight:700 } .tri .pm .tk i { background:var(--brand) }
+/* 四餐 */
+.meals { margin:var(--s-3) var(--s-3) var(--s-4); background:var(--card); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden }
+.m { --row:var(--card); background:var(--row) } .m + .m { border-top:1px solid var(--hair) } .m.next { --row:var(--brand-soft) } .m.next .ci { background:#fff }
+.r { display:flex; align-items:center; gap:var(--s-3); width:100%; min-height:var(--rh); padding:0 var(--s-4) }
+.r > .go { display:flex; align-items:center; gap:var(--s-3); flex:1; min-width:0; min-height:var(--rh) }
+.r .t { display:grid; flex:1; min-width:0 } .r .t b { font-size:var(--t-md); font-weight:800; line-height:1.35 }
+.r .w { color:#3A3A37; line-height:1.4 } .r .w .n { color:var(--muted) }
+.r .k { font-size:var(--t-lg); font-weight:800 } .next .w { color:var(--ink); font-weight:700 } .next .k { font-weight:700 }
+.todo .t b { color:var(--muted); font-weight:700 } .todo .w { color:var(--muted) }
+.btn { flex:none; display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 var(--s-3); border-radius:var(--r); background:var(--card); box-shadow:inset 0 0 0 1px var(--ink); font-size:var(--t-sm); font-weight:700 }
+.btn.quiet { min-width:44px; padding:0 var(--s-2); background:none; box-shadow:none; color:var(--brand) } .r .btn + .btn { margin-left:-4px } .r .btn.quiet:last-child { margin-right:-8px }
+.r .t b small { margin-left:6px; font-size:var(--t-xs); font-weight:400; color:var(--muted) }
+.ics { position:relative; flex:none; width:48px; height:44px } .ics > * { position:absolute; left:0; top:0; width:44px; height:44px }
+.ci { border-radius:50%; background:var(--brand-soft); overflow:hidden; --accent:#2F6B4F; --ink:#1E3B2E; --plate-deep:#C5D6CC; --snow:#fff; --clay:#C8613A; --clay-deep:#9E4A2A; --crumb:#FBEFD3; --sun:#F0B94A; --tree:#6C9A82; --hill-far:#B3CFC0; --hill-mid:#7FAA93; --accent-dark:#245640; --plate:#E2ECE6; --sun-deep:#A8761A; --sun-pale:#FFF1CF }
+.ci svg { display:block; width:100%; height:100%; transform:scale(1.08) }
+.ics .ci:not(:only-child) { width:34px; height:34px; top:5px } .ics .ci:first-child { z-index:1 } .ics .ci:first-child:not(:only-child) { box-shadow:0 0 0 2px var(--row) }
+.ics .ci + .ci { left:14px } .ics .ci + .ci svg { transform:translateX(7px) scale(.78) }
+.slot { display:grid; place-items:center; border:1px dashed var(--faint); border-radius:50%; color:var(--muted) } .slot.no { border-style:solid; background:var(--ground) }
+/* 展開 */
+.tray { margin:0 var(--s-4) var(--s-4); padding:var(--s-1) 0; background:var(--ground); border-radius:var(--r); overflow:hidden }
+.sw { position:relative; overflow:hidden }
+.sw .del { position:absolute; right:6px; top:0; bottom:0; margin:auto 0; width:44px; height:44px; display:grid; place-items:center; border-radius:var(--r); background:var(--over); color:var(--on) }
+.it { position:relative; display:flex; align-items:baseline; gap:var(--s-2); width:100%; min-height:44px; padding:11px var(--s-3); background:var(--ground); touch-action:pan-y; user-select:none; transition:transform .2s cubic-bezier(.22,1,.36,1) }
+.sw.slid .it { transform:translateX(-56px); background:var(--card) } .it.drag { transition:none; background:var(--card) }
+.vd { display:block; font-size:var(--t-xs); line-height:1.4; color:var(--muted) } .it .k { color:var(--muted) }
+.ld { flex:1; min-width:12px; border-bottom:2px dotted var(--leader); transform:translateY(-3px) }
+.more { display:flex; align-items:center; gap:6px; width:100%; min-height:44px; padding:0 var(--s-3); font-size:var(--t-sm); font-weight:700 } .more svg { width:16px; height:16px }
+/* 就地編輯 */
+.ed { margin:var(--s-1) var(--s-2); background:var(--card); border-top:3px solid var(--brand); border-radius:var(--r); box-shadow:var(--shadow) }
+.ed .it { background:none; font-weight:800 } .ed .it .vd { font-weight:400 } .ed .it .k { color:var(--ink); font-size:var(--t-md); font-weight:800 }
+.ln { display:flex; gap:var(--s-1); padding:0 var(--s-3) var(--s-2) }
+.op { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:44px; border-radius:var(--r); background:var(--card); box-shadow:inset 0 0 0 1px var(--ink); font-size:var(--t-sm); font-weight:700; white-space:nowrap }
+.op[aria-pressed=true] { background:var(--ink); color:var(--on) }
+.op[aria-pressed=true]::before { content:""; width:8px; height:4px; border:solid currentColor; border-width:0 0 2px 2px; transform:translateY(-2px) rotate(-45deg) }
+.last { display:flex; border-top:1px dashed var(--leader) } .last .fold { border:0 }
+.rm { flex:none; width:44px; height:44px; display:grid; place-items:center; color:var(--over) }
+.fold { display:flex; align-items:center; gap:6px; width:100%; min-height:44px; padding:0 var(--s-3); border-top:1px dashed var(--leader); font-size:var(--t-sm); font-weight:700 } .fold svg { width:16px; height:16px }
+.lb { margin:0; padding:0 var(--s-3) var(--s-1); font-size:var(--t-xs); color:var(--muted) }
+.fl { flex:1; min-width:0; font-size:var(--t-xs); color:var(--muted) }
+.fl input { display:block; width:100%; height:44px; padding:0 8px; border:0; border-radius:var(--r); box-shadow:inset 0 0 0 1px var(--ink); font:700 var(--t-md) var(--num); color:var(--ink); background:var(--card) }
+/* 復原條、底列 */
+.undo { position:absolute; left:0; right:0; bottom:88px; z-index:2; display:flex; justify-content:center }
+.undo button { display:flex; align-items:center; gap:var(--s-3); min-height:44px; padding:0 var(--s-4); border-radius:var(--r); background:var(--ink); color:var(--on) } .undo b { text-decoration:underline; text-underline-offset:3px }
+.dock { position:absolute; left:0; right:0; bottom:0; height:76px; display:flex; align-items:center; gap:var(--s-2); padding:0 var(--s-5); background:var(--card); border-top:1px dashed var(--ink) }
+.dock .tab { width:44px; height:48px; display:grid; place-items:center; color:var(--muted) } .dock .tab.cur { color:var(--ink); box-shadow:inset 0 -3px 0 var(--ink) } .dock .sp { flex:1 }
+.sec, .pri { display:inline-flex; align-items:center; gap:6px; min-height:48px; padding:0 14px; border-radius:var(--r); font-weight:700; white-space:nowrap } .sec { box-shadow:inset 0 0 0 1px var(--ink) } .pri { background:var(--brand); color:var(--on); padding:0 18px }
+@media (prefers-reduced-motion:no-preference) { button:active { opacity:.6 } }
+@media (prefers-reduced-motion:reduce) { .it { transition:none } }
+.scr:has(.mow) { overflow:hidden }
+</style>
+</head>
+<body>
+<div class="board" id="board"></div>
+<script>
+const IC = {"飲料": "<svg class=\"ci-art\" viewBox=\"0 0 48 48\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M31 4.6L26.8 17\" stroke=\"var(--ink)\" stroke-width=\"2.8\" stroke-linecap=\"round\"></path><path d=\"M13.8 17.4C13.8 12.2 34.2 12.2 34.2 17.4z\" fill=\"var(--snow)\" stroke=\"var(--hill-far)\" stroke-width=\"1.2\"></path><path d=\"M12.8 17.4h22.4l-2.4 20.1a2.6 2.6 0 0 1-2.6 2.3H17.8a2.6 2.6 0 0 1-2.6-2.3z\" fill=\"var(--snow)\" stroke=\"var(--hill-far)\" stroke-width=\"1.2\" stroke-linejoin=\"round\"></path><path d=\"M13.9 25.4h20.2l-1.4 12.1a2.6 2.6 0 0 1-2.6 2.3H17.9a2.6 2.6 0 0 1-2.6-2.3z\" fill=\"var(--accent)\"></path><g fill=\"var(--ink)\"><circle cx=\"19.3\" cy=\"35.8\" r=\"1.8\"></circle><circle cx=\"24\" cy=\"36.9\" r=\"1.8\"></circle><circle cx=\"28.7\" cy=\"35.6\" r=\"1.8\"></circle><circle cx=\"21.6\" cy=\"31.9\" r=\"1.8\"></circle><circle cx=\"26.4\" cy=\"31.8\" r=\"1.8\"></circle></g><rect x=\"11.8\" y=\"16.2\" width=\"24.4\" height=\"2.8\" rx=\"1.4\" fill=\"var(--hill-mid)\"></rect></svg>", "早餐店": "<svg class=\"ci-art\" viewBox=\"0 0 48 48\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M14 37V23.2c-3.8-1.3-4.6-8.7 1.4-10.6 3.4-1.8 15.8-1.8 19.2 0 6 1.9 5.2 9.3 1.4 10.6V37a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2z\" fill=\"var(--clay)\"></path><path d=\"M16.8 36.2V22c-3-1-3.2-6.4 1-7.4 3-1.3 9.4-1.3 12.4 0 4.2 1 4 6.4 1 7.4v14.2z\" fill=\"var(--crumb)\"></path><path d=\"M24.4 19.4c3.6-.4 6.2 2.2 5.6 5.4.6 3.1-1.7 5.7-5 5.5-2.7 1.6-6.4.6-7-2.4-2.4-2-1.4-6.1 1.6-6.7.9-1.2 2.7-1.8 4.8-1.8z\" fill=\"var(--snow)\" stroke=\"var(--clay)\" stroke-width=\".9\" stroke-opacity=\".5\"></path><circle cx=\"24.2\" cy=\"25\" r=\"3.3\" fill=\"var(--sun)\"></circle></svg>", "便當": "<svg class=\"ci-art\" viewBox=\"0 0 48 48\" aria-hidden=\"true\" focusable=\"false\"><rect x=\"8\" y=\"17\" width=\"32\" height=\"21\" rx=\"4\" fill=\"var(--accent)\"></rect><path d=\"M8 31h32v3a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z\" fill=\"var(--ink)\" opacity=\".3\"></path><rect x=\"20.5\" y=\"17\" width=\"7.5\" height=\"21\" fill=\"var(--snow)\"></rect><rect x=\"20.5\" y=\"31\" width=\"7.5\" height=\"7\" fill=\"var(--plate-deep)\"></rect><path d=\"M6.5 12.2l35 3.2M6.5 15.6l35-.6\" stroke=\"var(--ink)\" stroke-width=\"2\" stroke-linecap=\"round\" fill=\"none\"></path></svg>", "點心": "<svg class=\"ci-art\" viewBox=\"0 0 48 48\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12.8 26.5h22.4l-2.8 11.8a2.4 2.4 0 0 1-2.3 1.8H17.9a2.4 2.4 0 0 1-2.3-1.8z\" fill=\"var(--accent)\"></path><path d=\"M19.2 28.6l.9 9.8M24 28.6v9.8M28.8 28.6l-.9 9.8\" stroke=\"var(--hill-mid)\" stroke-width=\"1.5\" stroke-linecap=\"round\"></path><path d=\"M11.4 27c-1.6-4.6 1.6-8.2 5.4-8 .2-4.4 4.2-7 8.4-6 3.8-.4 6.8 2.6 6.4 6 3.8.2 6 4 4.6 8z\" fill=\"var(--snow)\" stroke=\"var(--hill-far)\" stroke-width=\"1.4\" stroke-linejoin=\"round\"></path><path d=\"M16 22.6c3.2 1.2 11.6 1.4 16-.2\" stroke=\"var(--hill-far)\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\"></path><path d=\"M25.8 9.4c.4-2 1.6-3.4 3.4-4\" stroke=\"var(--ink)\" stroke-width=\"1.5\" fill=\"none\" stroke-linecap=\"round\"></path><circle cx=\"25\" cy=\"11.2\" r=\"3.1\" fill=\"var(--clay)\"></circle></svg>"};
+IC['健康餐盒'] = `<svg viewBox="0 0 48 48"> <circle cx="24" cy="24.5" r="15.5" fill="var(--accent)" /> <circle cx="24" cy="24.5" r="12.3" fill="var(--snow)" /> <path d="M24 12.2a12.3 12.3 0 0 0 0 24.6z" fill="#A9CDB9" /> <path d="M14.6 19.4c3.4-1.4 6.6.6 6.8 3.8-3.4 1.2-6.4-.6-6.8-3.8zM14.2 27.6c3.4-1.6 6.8.4 7.1 3.6-3.4 1.4-6.6-.4-7.1-3.6z" fill="var(--accent)" /> <circle cx="30" cy="19.3" r="3.9" fill="var(--snow)" stroke="#A9CDB9" stroke-width="1.2" /> <circle cx="30" cy="19.3" r="2.2" fill="var(--sun)" /> <rect x="25.8" y="25.8" width="9.6" height="2.9" rx="1.45" fill="var(--clay)" /> <rect x="25.8" y="30.1" width="8" height="2.9" rx="1.45" fill="var(--clay)" /> </svg>`;
+const svg = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const DOWN = svg('M6 9l6 6 6-6'), PLUS = svg('M12 5v14M5 12h14'), GO = svg('M9 6l6 6-6 6'),
+  FORK = svg('M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10.5V21M17.5 21V3c-2.4 1.6-3.5 4.2-3.5 7 0 1.8 1.2 3 3.5 3'),
+  SET = svg('M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0'),
+  LAMP = svg('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z');
+const LEFT = svg('M15 6l-6 6 6 6'), BIN = svg('M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5'), NO = svg('M6 12h12'), TURN = DOWN.replace('class="i"', 'class="i turn"');
+/* 示意數字，不是真實紀錄。品項：名字, 店家, 類型, 份數, 一份熱量, 蛋白質, 脂肪, 碳水 */
+const T = { kcal: 1850, p: 110, f: 60, c: 200 }, DW = '一二三四五六日', MN = ['早餐', '午餐', '晚餐', '點心'], r = Math.round;
+let seq = 0;
+const I = (n, v, c, q, k, p, f, cb) => ({ id: ++seq, n, v, c, q, k, p, f, cb });
+const soy = () => I('無糖豆漿', '全家', '飲料', 1, 90, 8, 4, 5), egg = () => I('鮪魚蛋餅', '早安美芝城', '早餐店', 1, 385, 17, 18, 38);
+const duck = () => I('燒臘油雞腿便當', '十八燒', '便當', 1, 720, 38, 24, 84), leg = () => I('滷雞腿便當', '日光食堂', '便當', 1, 680, 35, 22, 82);
+const rice = () => I('三寶飯', '十八燒', '便當', 1, 755, 33, 26, 92), chick = () => I('雞胸餐盒', '日光食堂', '健康餐盒', 1, 420, 42, 10, 40);
+const tea = () => I('無糖綠茶', '', '飲料', 1, 0, 0, 0, 0), banana = () => I('香蕉', '', '點心', 2, 105, 1.3, .4, 27);
+const D = (b, l, d, s, o = {}) => ({ meals: [b, l, d, s], skip: [], hint: {}, ...o });
+const mon = () => D([soy(), egg()], [rice()], [chick()], [I('優格', '', '點心', 1, 130, 6, 4, 18)]);
+const tue = () => D([soy(), egg()], [leg()], [rice()], [banana()]);
+const wed = () => D([soy(), egg()], [duck()], [chick()], [I('蘋果', '', '點心', 1, 75, 0, 0, 20)]);
+const half = () => D([], [duck()], [], [banana()], { hint: { 0: [egg(), soy()] } });
+const eve = () => D([soy(), egg()], [duck(), tea()], [], [banana()], { hint: { 2: [chick()] }, ask: '晚餐吃什麼' });
+const over = () => D([soy(), egg()], [duck(), tea()], [leg()], [banana()], { ask: '吃什麼' });
+const am = () => D([], [], [], [], { hint: { 0: [egg(), soy()] }, ask: '早餐吃什麼' });
+const F = (title, note, sky, today, o = {}) => ({ title, note, sky, days: [mon(), tue(), o.lean ? D([], [duck()], [], [banana()], { skip: [0, 2] }) : o.feast ? D([soy(), egg()], [rice(), duck()], [leg()], [banana()]) : o.half ? half() : wed(), today()], sel: 3, open: -1, edit: 0, swipe: 0, more: false, mods: false, month: false, undo: null, ...o });
+const S = (t, n, sky, d, o) => F(t, n, sky, d, { short: true, ...o });
+const FRAMES = [
+  '定案版面',
+  F('傍晚，晚餐還沒吃', '地面那條就是一週額度，一天佔一格。深綠是吃掉的，淺綠是今天還能吃的。超過今天那格就是這週多吃。', 'eve', eve),
+  F('月曆打開', '點日期，月曆從「一～日」那排往下展開，蓋在餐點上，下面不會被推走。點別天不會收，點月曆外面就收起來。', 'eve', eve, { month: true }),
+  '額度條在不同情況',
+  S('這週多 275', '黑色那一小段就是這週多吃的。', 'over', over), S('這週少 720', '沒走到今天那格的邊，空著的就是少吃的。', 'eve', eve, { lean: true }), S('早上剛打開', '', 'am', am),
+  S('前幾天吃多，今天還能吃', '黑色是今天照目標吃完，這週會多出來的量。', 'eve', eve, { feast: true }),
+  '操作與其他狀態',
+  F('就地編輯', '點一樣，那一樣在原地變成一張白卡，店家也在這裡看。改了就存，沒有儲存鈕。', 'eve', eve, { open: 0, pick: true }),
+  F('左滑刪除', '展開後在那一樣上往左滑，露出垃圾桶。一路滑到底就直接刪，5 秒內可以復原。', 'eve', eve, { open: 0, slide: true }),
+  F('沒吃', '空著的餐當成有吃、只是沒記。真的沒吃再按「沒吃」。沒記完的那天，柱子用虛線補到目標。', 'eve', eve, { half: true, sel: 2 }),
+  F('看過去某天', '點柱子就到那天。大數字改成「攝取」，右上多一顆「回今天」。', 'eve', eve, { sel: 1 }),
+  F('早餐展開', '', 'eve', eve, { open: 0 }), F('早上剛打開', '', 'am', am), F('晚上，吃超了', '', 'over', over),
+];
+const kc = (x) => x.q * x.k, sum = (a, f) => a.reduce((t, x) => t + f(x), 0), byK = (a) => [...a].sort((x, y) => kc(y) - kc(x));
+const day = (d) => { const a = d.meals.flat(); return { k: r(sum(a, kc)), p: sum(a, (x) => x.q * x.p), f: sum(a, (x) => x.q * x.f), c: sum(a, (x) => x.q * x.cb) }; };
+const unfinished = (d) => [0, 1, 2].some((i) => !d.meals[i].length && !d.skip.includes(i));
+const H = (k) => Math.min(56, Math.max(k > 0 ? 3 : 0, k / T.kcal * 40));
+/* 這週：過去照實算，沒記完的至少算到目標；今天取吃的與目標的大者 */
+function week(v) {
+  const t = sum(v.days.map((d, i) => { const k = day(d).k; return i === 3 || unfinished(d) ? Math.max(k, T.kcal) : k; }), (x) => x), n = t - T.kcal * 4;
+  return { n, t, txt: n > 0 ? `這週多吃 ${n}` : n < 0 ? `這週少吃 ${-n}` : '這週剛好' };
+}
+/* 一週額度條：一格＝一天的目標。深綠＝已經吃的，淺綠＝今天還能吃的，黑＝今天照目標吃完、這週會多出來的量；三段相接不留空 */
+function ground(v) {
+  const w = week(v), E = T.kcal * 4, C = w.t, R = Math.max(0, T.kcal - day(v.days[3]).k), pc = (k) => Math.min(100, k / T.kcal / 7 * 100);
+  const a = pc(Math.min(C - R, E)), b = pc(Math.min(C, E)), c = pc(C);
+  return `<span class="gd" role="img" aria-label="${w.txt}${w.n ? ' 卡' : ''}"><i style="width:${a}%"></i><i class="rm2" style="left:${a}%;width:${b - a}%"></i>${C > E ? `<i class="ov" style="left:${b}%;width:${c - b}%"></i>` : ''}<b style="left:${pc(E)}%"></b></span>`;
+}
+const SUN = { day: [326, 92, 24], am: [318, 112, 26], eve: [330, 132, 30] };
+const deco = (k) => `<svg class="deco" viewBox="0 0 393 236" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><radialGradient id="gl"><stop offset=".3" stop-color="#FFF1CF" stop-opacity=".95"/><stop offset="1" stop-color="#FFF1CF" stop-opacity="0"/></radialGradient></defs>${k === 'over'
+  ? '<circle cx="330" cy="92" r="52" fill="url(#gl)" opacity=".45"/><path d="M330 70a23 23 0 1 0 14 38 19 19 0 0 1-14-38z" fill="#FFF8E6"/><g fill="#FFF8E6"><circle cx="262" cy="70" r="1.8"/><circle cx="288" cy="112" r="1.5"/><circle cx="368" cy="62" r="1.8"/><circle cx="236" cy="104" r="1.3"/></g>'
+  : `<circle cx="${SUN[k][0]}" cy="${SUN[k][1]}" r="${SUN[k][2] * 2}" fill="url(#gl)"/><circle cx="${SUN[k][0]}" cy="${SUN[k][1]}" r="${SUN[k][2]}" fill="${k === 'eve' ? '#E99A4B' : '#F0B94A'}"/><g fill="#fff" opacity=".9"><ellipse cx="270" cy="76" rx="20" ry="8"/><ellipse cx="286" cy="70" rx="14" ry="9"/><ellipse cx="300" cy="77" rx="16" ry="6.5"/></g>`}
+  <path d="M0 152C70 132 130 160 200 150S330 116 393 132V236H0Z" fill="var(--h1)"/><path d="M0 176C90 158 170 182 250 168S350 156 393 164V236H0Z" fill="var(--h2)"/><path d="M0 204H393V236H0Z" fill="#F1F1EE"/></svg>`;
+const bars = (v) => `<div class="wk"><span class="goal"></span>${ground(v)}${[...DW].map((x, i) => {
+  const d = v.days[i], k = d ? day(d).k : 0, o = k - T.kcal, miss = d && i < 3 && unfinished(d);
+  return `<button data-day="${i}" class="${i === 3 ? 'td' : i > 3 ? 'nx' : miss ? 'miss' : ''} ${i === v.sel ? 'on' : ''}" aria-pressed="${i === v.sel}" aria-label="週${x} 11/${23 + i}${miss ? '，沒記完' : ''}"><span class="c">${o > 0 ? `<em class="n">+${o}</em>` : ''}${i === 3 || miss ? '<span class="room"></span>' : ''}<span class="f" ${d ? `style="height:${H(k)}px"` : ''}></span></span><span class="d">${x}</span></button>`; }).join('')}</div>`;
+const NONE = [3, 8, 14, 15];
+const month = (v) => `<div class="mow"><button class="out" data-month aria-label="收起月曆" tabindex="-1"></button><div class="mo ${v.fresh ? 'in' : ''}" role="group" aria-label="2026 年 11 月">${'<span></span>'.repeat(6)}${Array.from({ length: 30 }, (_, i) => i + 1).map((n) =>
+  `<button data-day="${n - 23}" class="${n === 26 ? 'td' : ''} ${n - 23 === v.sel ? 'on' : ''} ${n < 27 && !NONE.includes(n) ? 'has' : ''}" aria-pressed="${n - 23 === v.sel}" aria-label="11/${n}" ${n > 27 ? 'disabled' : ''}><b class="n">${n}</b></button>`).join('')}</div></div>`;
+const ci = (c) => `<span class="ci">${IC[c] || ''}</span>`, ics = (a) => `<span class="ics" aria-hidden="true">${[...new Set(a.map((x) => x.c))].slice(0, 2).map(ci).join('')}</span>`;
+const times = (x) => x.q !== 1 ? ` <span class="n">×${x.q}</span>` : '';
+const lead = (a, k = '') => { const x = byK(a)[0]; return `<span class="w el">${x.n}${times(x)}${a.length > 1 ? ` <span class="n">+${a.length - 1}</span>` : ''}${k && `<span class="n">・${k}</span>`}</span>`; };
+/* 店家只在點開的白卡裡寫（品名下面一行），清單只有品名和熱量 */
+const line = (x, open) => `<span class="el">${x.n}${times(x)}${open && x.v ? `<span class="vd">${x.v}</span>` : ''}</span><span class="ld"></span><span class="n k">${r(kc(x))}</span>`;
+const opts = (a, on) => `<div class="ln">${a.map((l) => `<button class="op" aria-pressed="${l === on}">${l}</button>`).join('')}</div>`;
+function editor(v, x, m) {
+  const fold = (key, txt) => `<button class="fold" data-${key} aria-expanded="${v[key]}">${txt}${TURN}</button>`;
+  return `<div class="ed"><button class="it" data-it="${x.id}" aria-expanded="true">${line(x, true)}</button>
+    <div class="ln">${[[.5, '半'], [1, '1'], [1.5, '1½'], [2, '2'], [3, '3']].map(([q, l]) => `<button class="op n" data-q="${q}" aria-pressed="${x.q === q}" aria-label="${l} 份">${l}</button>`).join('')}<button class="op">其他</button></div>
+    ${x.c === '飲料' ? fold('mods', '大杯・無糖') + (v.mods ? `<p class="lb">杯型</p>${opts(['中杯', '大杯'], '大杯')}<p class="lb">甜度</p>${opts(['無糖', '微糖', '半糖', '全糖'], '無糖')}` : '') : ''}
+    <div class="last">${fold('more', '改餐別、營養')}<button class="rm" data-rm="${x.id}" aria-label="刪除${x.n}">${BIN}</button></div>${v.more ? `<div class="ln">${MN.map((l, i) => `<button class="op" data-mv="${i}" aria-pressed="${i === m}">${l}</button>`).join('')}</div><div class="ln">${[['熱量', x.k], ['蛋白質', x.p], ['脂肪', x.f], ['碳水', x.cb]].map(([l, n]) => `<label class="fl">${l}<input inputmode="decimal" value="${n}"></label>`).join('')}</div>` : ''}</div>`;
+}
+const tray = (v, a, m) => `<div class="tray">${a.map((x) => v.edit === x.id ? editor(v, x, m)
+  : `<div class="sw ${v.swipe === x.id ? 'slid' : ''}"><button class="del" data-rm="${x.id}" aria-label="刪除${x.n}" ${v.swipe === x.id ? '' : 'tabindex="-1" aria-hidden="true"'}>${BIN}</button><button class="it" data-it="${x.id}" aria-expanded="false">${line(x)}</button></div>`).join('')}<button class="more">${PLUS}再記一樣</button></div>`;
+function meal(v, d, i) {
+  const a = d.meals[i], m = MN[i], past = v.sel < 3;
+  if (a.length) {
+    const op = v.open === i, k = r(sum(a, kc));
+    return `<section class="m"><button class="r" data-m="${i}" aria-expanded="${op}" aria-label="${m}，${a.map((x) => x.n).join('、')}，${k} 卡">${ics(op ? a : byK(a))}<span class="t"><b>${m}</b>${op ? '' : lead(a)}</span><span class="n k">${k}</span></button>${op ? tray(v, a, i) : ''}</section>`;
+  }
+  const ask = past && i < 3, row = (cls, icon, sub, label, right) => `<section class="m ${cls}"><div class="r"><button class="go" aria-label="${label}">${icon}<span class="t"><b>${m}${ask && !d.skip.includes(i) ? '<small>沒記</small>' : ''}</b>${sub}</span></button>${right}</div></section>`;
+  const slot = (c, s) => `<span class="ics"><span class="slot ${c}">${s}</span></span>`;
+  if (d.skip.includes(i)) return row('todo', slot('no', NO), '<span class="w">沒吃</span>', `補記${m}，沒吃`, `<button class="btn" data-skip="${i}" aria-label="復原${m}沒吃">復原</button>`);
+  const h = d.hint[i], no = ask ? `<button class="btn quiet" data-skip="${i}" aria-label="${m}沒吃">沒吃</button>` : '', k = h && r(sum(h, kc));
+  if (!h) return row('todo', slot('', PLUS), '', `記${m}`, no);
+  return row(past ? 'todo' : 'next', ask ? slot('', PLUS) : ics(byK(h)), lead(h, no && k), `記${m}`, `${no ? '' : `<span class="n k">${k}</span>`}<button class="btn" data-add="${i}">加入</button>${no}`);
+}
+const bar = (a, t) => `<div class="tk"><i style="width:${Math.min(100, a / t * 100)}%"></i></div>`, of = (a, t) => `<b>${r(a)}<small>/${t}</small></b>`;
+function view(v) {
+  const d = v.days[v.sel], e = day(d), past = v.sel < 3, left = T.kcal - e.k, gap = r(T.p - e.p), sky = past ? 'day' : v.sky;
+  return `<div class="scr"><div class="sk ${sky}">${deco(sky)}
+    <div class="date"><button class="ttl" data-month aria-expanded="${v.month}">週${DW[v.sel]} <span class="n">11/${23 + v.sel}</span>${TURN}</button>${past ? '<button class="back" data-today><span>回今天</span></button>' : ''}${v.month ? `<span class="mn"><button aria-label="上個月">${LEFT}</button><span class="n">11 月</span><button aria-label="下個月" disabled>${GO}</button></span>` : ''}</div>
+    <div class="big"><span>${past ? (unfinished(d) ? '已記' : '攝取') : left < 0 ? '超出' : '還能吃'}</span><span class="n ${!past && left < 0 ? 'red' : ''}">${past ? e.k : Math.abs(left)}</span></div>${bars(v)}</div>${v.month ? month(v) : ''}
+    <div class="meals"><div class="tri n"><div class="pm"><p><span>蛋白質</span>${past ? of(e.p, T.p) : `<b>${gap > 0 ? `差 ${gap} g` : '夠了'}</b>`}</p>${bar(e.p, T.p)}</div><div><p><span>脂肪</span>${of(e.f, T.f)}</p>${bar(e.f, T.f)}</div><div><p><span>碳水</span>${of(e.c, T.c)}</p>${bar(e.c, T.c)}</div></div>${MN.map((_, i) => meal(v, d, i)).join('')}</div></div>
+    ${v.undo ? `<div class="undo"><button data-undo><span>${v.undo.txt}</span><b>復原</b></button></div>` : ''}
+    <div class="dock"><button class="tab cur" aria-label="飲食">${FORK}</button><button class="tab" aria-label="設定">${SET}</button><span class="sp"></span>${past ? '' : `<button class="sec">${LAMP}${d.ask}</button>`}<button class="pri">${PLUS}記一筆</button></div>`;
+}
+const shut = (v) => Object.assign(v, { open: -1, edit: 0, swipe: 0, more: false, mods: false });
+/* 打開那一刻照熱量排好，開著的時候順序不動；只有一樣的餐直接打開編輯 */
+function openMeal(v, i) { const d = v.days[v.sel]; shut(v); v.open = i; d.meals[i] = byK(d.meals[i]); if (d.meals[i].length === 1) v.edit = d.meals[i][0].id; }
+function withUndo(v, txt, change) {
+  const d = v.days[v.sel], was = d.meals; d.meals = change(was); clearTimeout(v.timer);
+  v.undo = { txt, back: () => { d.meals = was; } }; v.timer = setTimeout(() => { v.undo = null; draw(v); }, 5000);
+}
+function remove(v, id) {
+  const d = v.days[v.sel]; withUndo(v, `已刪除 ${d.meals.flat().find((x) => x.id === id).n}`, (m) => m.map((a) => a.filter((x) => x.id !== id)));
+  v.edit = v.swipe = 0; if (!d.meals[v.open]?.length) shut(v);
+}
+function draw(v) { const y = v.el.querySelector('.scr')?.scrollTop || 0; v.el.innerHTML = view(v); v.el.querySelector('.scr').scrollTop = y; v.fresh = false; }
+function click(v, s) {
+  const d = v.days[v.sel], a = d.meals[v.open];
+  if ('m' in s) { if (v.open === +s.m) shut(v); else openMeal(v, +s.m); }
+  else if ('it' in s) { const id = +s.it; if (v.swipe) v.swipe = 0; else if (v.edit !== id) Object.assign(v, { edit: id, more: false, mods: false }); else if (a.length === 1) shut(v); else v.edit = 0; }
+  else if ('q' in s) a.find((x) => x.id === v.edit).q = +s.q;
+  else if ('rm' in s) remove(v, +s.rm);
+  else if ('mv' in s) { const i = +s.mv, x = a.find((y) => y.id === v.edit); if (i === v.open) return; d.meals[v.open] = a.filter((y) => y !== x); d.meals[i] = [...d.meals[i], x]; shut(v); }
+  else if ('more' in s) v.more = !v.more;
+  else if ('mods' in s) v.mods = !v.mods;
+  else if ('skip' in s) { const i = +s.skip; d.skip = d.skip.includes(i) ? d.skip.filter((x) => x !== i) : [...d.skip, i]; }
+  else if ('add' in s) { const h = d.hint[s.add]; withUndo(v, `已加入 ${h.length} 筆`, (m) => m.map((x, i) => i === +s.add ? h.map((y) => ({ ...y, id: ++seq })) : x)); }
+  else if ('undo' in s) { v.undo.back(); v.undo = null; clearTimeout(v.timer); }
+  else if ('month' in s) v.month = v.fresh = !v.month;
+  else if ('today' in s) { shut(v); v.sel = 3; v.month = false; }
+  else if ('day' in s) { const i = +s.day; if (!v.days[i]) return; if (i === v.sel) v.month = false; else { shut(v); v.sel = i; } }
+  else return;
+  draw(v);
+}
+const board = document.getElementById('board');
+for (const v of FRAMES) {
+  if (typeof v === 'string') { board.insertAdjacentHTML('beforeend', `<h1>${v}</h1>`); continue; }
+  board.insertAdjacentHTML('beforeend', `<section class="cell"><h2>${v.title}</h2>${v.note ? `<p>${v.note}</p>` : ''}<div class="ph ${v.short ? 'short' : ''}"></div></section>`);
+  v.el = board.lastElementChild.lastElementChild;
+  if (v.open >= 0) { openMeal(v, v.open); const a = v.days[v.sel].meals[v.open]; if (v.pick) v.edit = a[0].id; if (v.slide) v.swipe = a[1].id; }
+  draw(v);
+  let g = null, hush = 0;
+  v.el.onpointerdown = (e) => { const it = e.target.closest('.sw .it'); if (it) g = { it, x: e.clientX, y: e.clientY, at: v.swipe === +it.dataset.it ? -56 : 0, dx: 0 }; };
+  v.el.onpointermove = (e) => {
+    if (!g) return; const dx = e.clientX - g.x;
+    if (!g.on) { if (Math.abs(e.clientY - g.y) > 8) { g = null; return; } if (Math.abs(dx) < 8) return; g.on = true; g.it.classList.add('drag'); g.it.setPointerCapture(e.pointerId); }
+    g.dx = Math.min(0, g.at + dx); g.it.style.transform = `translateX(${g.dx}px)`;
+  };
+  v.el.onpointerup = v.el.onpointercancel = () => {
+    if (g?.on) { hush = Date.now() + 80; const id = +g.it.dataset.it; if (-g.dx > g.it.offsetWidth * .45) remove(v, id); else { v.swipe = g.dx < -28 ? id : 0; v.edit = 0; } draw(v); }
+    g = null;
+  };
+  v.el.onclick = (e) => { const b = e.target.closest('button'); if (b && Date.now() > hush) click(v, b.dataset); };
+}
+</script>
+</body>
+</html>

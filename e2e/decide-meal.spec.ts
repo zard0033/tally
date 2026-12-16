@@ -1,9 +1,9 @@
 /* 決定吃什麼（spec「決定吃什麼」，v2.187 取代幫我想）。格子、分組、排序、別餐吃過哪一家由 src/lib/decideMeal.test.ts 與 helpPick.test.ts 守；
-   這裡驗入口（底部「吃什麼」、晚餐建議的燈泡）、兩頁、選了之後與「換一個」、「其他」那一格改類型、空狀態。
+   這裡驗入口（底列「吃什麼」）、兩頁、選了之後與「換一個」、「其他」那一格改類型、空狀態。
    日期釘在 2026-11-26（週四）。每日目標自訂 1850／蛋白 120，體重 65 kg → 每餐蛋白質 26～35.75 g。
    今天早午餐 480＋720＝1200 → 還能吃 650；蛋白質已吃 20 → 還差 100、這一組要 36。各條都自己開 app、不共用狀態。 */
 import { test, expect, type Page } from '@playwright/test'
-import { addFood, gotoDate, openAppAt } from './harness'
+import { addFood, gotoDate, openAppAt, mealRow } from './harness'
 import { FIX } from './fixtures'
 
 test.describe.configure({ mode: 'parallel' })
@@ -66,10 +66,9 @@ async function openDecide(page: Page, fix = fixWith(), time = '19:30:00') {
   await expect(sheet(page).locator('.sheet-title')).toHaveText('吃什麼')
 }
 
-test('入口：晚餐時段、晚餐還沒記＝「晚餐吃什麼」＋淡藍底；時段外只寫「吃什麼」；看別天不出', async ({ page }) => {
+test('入口：晚餐時段、晚餐還沒記＝「晚餐吃什麼」；看過去的日子不出', async ({ page }) => {
   await openAppAt(page, THU, {}, fixWith(), '19:30:00')
   await expect(ask(page)).toHaveText('晚餐吃什麼')
-  await expect(ask(page)).toHaveClass(/is-pre/)
   await expect(page.locator('.bottom-bar .cta'), '記一筆照舊在右邊').toBeVisible()
   const [a, c] = await Promise.all([ask(page).boundingBox(), page.locator('.bottom-bar .cta').boundingBox()])
   expect(a!.x + a!.width).toBeLessThanOrEqual(c!.x)
@@ -77,10 +76,11 @@ test('入口：晚餐時段、晚餐還沒記＝「晚餐吃什麼」＋淡藍�
   await expect(ask(page)).toHaveCount(0)
 })
 
-test('入口：時段外（14:00）寫「吃什麼」、不上色；打開預選下一個還沒記的正餐（晚餐）', async ({ page }) => {
+test('入口：時段外（14:00）寫「吃什麼」，晚餐建議讀到了字也不變；打開預選下一個還沒記的正餐（晚餐）', async ({ page }) => {
   await openAppAt(page, THU, {}, fixWith(), '14:00:00')
+  // 一定要等建議出現再驗字：它讀到之前字本來就是「吃什麼」，先驗的話守不住「讀到了才變字」
+  await expect(mealRow(page, 'dinner').locator('.meal-add')).toHaveAttribute('aria-label', /^加入建議的晚餐/)
   await expect(ask(page)).toHaveText('吃什麼')
-  await expect(ask(page)).not.toHaveClass(/is-pre/)
   await ask(page).click()
   await expect(sheet(page).locator('.dm-meals .chip[aria-pressed="true"]')).toHaveText('晚餐')
 })
@@ -166,21 +166,30 @@ test('挑來的那組自己拿掉了：「從吃什麼挑的」那行收起', as
   await expect(sheet(page).locator('.dm-from')).toHaveCount(0)
 })
 
-test('今日頁晚餐建議的燈泡＝開吃什麼（晚餐）；✕ 關回今日頁、焦點回燈泡；記一筆工具列不再有幫我想', async ({ page }) => {
-  await openAppAt(page, THU, {}, fixWith(), '19:30:00')
-  const sg = page.locator('.timeline .node').filter({ hasText: '晚餐' }).locator('.sg')
-  await expect(sg.locator('.sg-items')).toHaveText('雞胸餐盒・茶葉蛋')
-  const bulb = sg.getByRole('button', { name: '晚餐吃什麼' })
-  await bulb.click()
+/* v2.197：晚餐建議旁的燈泡拿掉，入口只剩底列這一顆；今天晚餐有「最剛好」的建議時，不在晚餐時段也預選晚餐。 */
+test('今天晚餐那列有「最剛好」的建議：預選晚餐；✕ 關回今日頁、焦點回「吃什麼」；記一筆工具列不再有幫我想', async ({ page }) => {
+  // 中午 12 點、午餐時段，早午餐都記了：沒有建議時照時段是「吃什麼」，有建議就問晚餐
+  await openAppAt(page, THU, {}, fixWith(), '12:00:00')
+  await expect(mealRow(page, 'dinner').locator('.meal-add')).toHaveAttribute('aria-label', /^加入建議的晚餐：雞胸餐盒・茶葉蛋，450 卡$/)
+  await ask(page).click()
   await expect(sheet(page).locator('.sheet-title')).toHaveText('吃什麼')
   await expect(sheet(page).locator('.dm-meals .chip[aria-pressed="true"]')).toHaveText('晚餐')
   await sheet(page).getByRole('button', { name: '關閉' }).click()
   await expect(sheet(page)).toHaveCount(0)
-  await expect(bulb).toBeFocused()
+  await expect(ask(page)).toBeFocused()
   await page.click('button.cta')
   await expect(sheet(page).getByLabel('找食物')).toBeVisible()
   await expect(sheet(page).locator('.log-tool')).toHaveText(['只記熱量', '去食品庫找'])
   await expect(sheet(page).locator('.dm-from')).toHaveCount(0)
+})
+
+test('看明天也有「吃什麼」：預選第一個還沒記的正餐（早餐），不看現在幾點', async ({ page }) => {
+  await openAppAt(page, THU, {}, fixWith(), '19:30:00')
+  await gotoDate(page, '2026-11-27')
+  await expect(mealRow(page, 'breakfast')).toHaveClass(/is-todo/)
+  await expect(ask(page)).toBeVisible()
+  await ask(page).click()
+  await expect(sheet(page).locator('.dm-meals .chip[aria-pressed="true"]')).toHaveText('早餐')
 })
 
 test('避開今天別餐吃過的店：午餐吃了燒臘店，便當那格變灰寫「今天吃過」，點了說是午餐吃過、看其他類回第一頁', async ({ page }) => {
@@ -273,10 +282,10 @@ test('這一餐已經有別家的正餐：別家的那類寫「這餐選了別�
   await expect(sheet(page).locator('.dm-empty h4')).toHaveText('麵食沒有同一家的')
 })
 
-test('一鍵加入送出中「吃什麼」跟著鎖，按了不開記一筆（同燈泡，review）', async ({ page }) => {
+test('一鍵加入送出中「吃什麼」跟著鎖，按了不開記一筆（review）', async ({ page }) => {
   await openAppAt(page, THU, {}, fixWith(), '19:30:00')
   await page.evaluate(() => ((window as unknown as StubWindow).__writeDelayMs = 3000))
-  await page.locator('.timeline .node').filter({ hasText: '晚餐' }).locator('.sg-add').click()
+  await mealRow(page, 'dinner').locator('.meal-add').click()
   await expect(ask(page)).toHaveAttribute('aria-disabled', 'true')
   await ask(page).click({ force: true })
   expect(await sheet(page).count(), '鎖著時按了不開記一筆').toBe(0)

@@ -55,8 +55,9 @@ const profilePatches = (page: Page) =>
       .filter((w) => w.table === 'profile' && w.method === 'PATCH')
       .map((w) => w.body),
   )
-const todayTarget = (page: Page) => page.locator('.gauge-side .tgt')
-const proteinMin = (page: Page) => page.locator('.macros .macro').first().locator('.lbl .min')
+// v2.197：今日頁畫面上不寫目標，目標在大數字後面給讀屏念的那句；蛋白質下限在那一欄的讀屏名
+const todayTarget = async (page: Page, kcal: number) => expect(page.locator('.gauge-side')).toContainText(new RegExp(`，目標 ${kcal} 大卡$`))
+const proteinMin = (page: Page, g: number) => expect(page.locator('.macros .macro').first()).toHaveAttribute('aria-label', new RegExp(`，至少 ${g} 克`))
 const heroNum = (page: Page) => page.locator('.goal-hero .gauge-num')
 const card = (page: Page) => page.locator('[data-card="maintenance"]')
 const undoLine = (page: Page) => card(page).locator('.goal-undo')
@@ -81,8 +82,8 @@ test('週一第一次開 App：寫本週快照，從公式往紀錄走一步（�
     measured_tdee_on: MON,
     tdee_catching_up: true,
   })
-  await expect(todayTarget(page)).toHaveText(String(FORMULA - 100 - 550))
-  await expect(proteinMin(page)).toHaveText(`至少 ${PROTEIN_MIN} g`)
+  await todayTarget(page, FORMULA - 100 - 550)
+  await proteinMin(page, PROTEIN_MIN)
   await expect(page.locator('.gate-status'), '週檢查不能讓今日頁回到載入中').toHaveCount(0)
   // 第 15 條：沒有要問的事了
   await expect(page.locator('.tab').nth(1)).toHaveAttribute('aria-label', '設定')
@@ -122,8 +123,8 @@ test('週一調過、週三補記上週日：再開 App 不重跑週檢查，目
   const weight = [{ weight_kg: 72, measured_on: '2026-12-22', body_fat_pct: null }, { weight_kg: 70, measured_on: LAST_SUN, body_fat_pct: null }, ...WEIGHTS_MON]
   await openAppAt(page, WED, {}, fixOf(written, { weight, kcalWindow: [...KCAL, ...fullDay(LAST_SUN, 3000)] }))
 
-  await expect(todayTarget(page)).toHaveText(String(FORMULA - 100 - 550))
-  await expect(proteinMin(page)).toHaveText(`至少 ${PROTEIN_MIN} g`)
+  await todayTarget(page, FORMULA - 100 - 550)
+  await proteinMin(page, PROTEIN_MIN)
   await openGoal(page)
   // 等估算與體重清單都回來（「怎麼算的」寫出這週紀錄那行）再斷言沒寫：還在讀的時候本來就不會寫
   await page.locator('.goal-how summary').click()
@@ -151,7 +152,7 @@ test('第一次從公式換過去後按還原：清回公式（measured_tdee 回
   await expect(card(page).locator('.goal-row', { hasText: '照紀錄算' }).locator('.val')).toHaveText('下週一改用')
   await page.getByRole('button', { name: '返回設定' }).click()
   await page.locator('.tab').first().click()
-  await expect(todayTarget(page)).toHaveText(String(FORMULA - 550))
+  await todayTarget(page, FORMULA - 550)
   expect(await profilePatches(page), '還原後同一週不會被調回去').toHaveLength(2)
 })
 
@@ -168,7 +169,7 @@ test('還原後的下週一：重新從公式往紀錄走一步、回到追上�
     measured_tdee_on: NEXT_MON,
     tdee_catching_up: true,
   })
-  await expect(todayTarget(page)).toHaveText(String(FORMULA - 100 - 550))
+  await todayTarget(page, FORMULA - 100 - 550)
   await openGoal(page)
   await expect(undoLine(page)).toContainText('12/28 從公式改成照紀錄 −100 卡')
 })
@@ -186,7 +187,7 @@ test('已經照紀錄算、差超過不動帶：往紀錄移一半（上限 100�
     measured_tdee_on: MON,
     tdee_catching_up: false,
   })
-  await expect(todayTarget(page)).toHaveText(String(2200 - 550))
+  await todayTarget(page, 2200 - 550)
 
   await openGoal(page)
   await expect(undoLine(page)).toContainText('12/21 依紀錄調整 −100 卡')
@@ -205,7 +206,7 @@ test('上線前那週最近 7 天不到 4 天完整：沿用公式、不調、�
 
   await expect.poll(async () => (await profilePatches(page)).length).toBe(1)
   expect((await profilePatches(page))[0], '只寫快照，不動維持熱量').toEqual(snapshot(MON))
-  await expect(todayTarget(page)).toHaveText(String(FORMULA - 550))
+  await todayTarget(page, FORMULA - 550)
   await openGoal(page)
   await expect(card(page).locator('.goal-est-lb')).toHaveText('用公式算')
   await expect(card(page).locator('.goal-row', { hasText: '照紀錄算' }).locator('.val')).toHaveText('資料還不夠')
@@ -219,7 +220,7 @@ test('自己填目標期間：週檢查照跑、照寫快照，但不調維持�
 
   await expect.poll(async () => (await profilePatches(page)).length).toBe(1)
   expect((await profilePatches(page))[0]).toEqual(snapshot(MON))
-  await expect(todayTarget(page)).toHaveText('1800')
+  await todayTarget(page, 1800)
 })
 
 /* 上週調過一次（2400 → 2300）、本週還沒到：週日開著的 App 用上週的快照與 2300。 */
@@ -227,7 +228,7 @@ const lastWeekChecked = { ...snapshot('2026-12-14'), measured_tdee: 2300, measur
 
 test('App 開著跨過週一：回前景時換成新的週一、重抓回推，週檢查跑一次（PWA 常駐好幾天）', async ({ page }) => {
   await openAppAt(page, LAST_SUN, {}, fixOf(lastWeekChecked), '23:50:00')
-  await expect(todayTarget(page)).toHaveText(String(2300 - 550))
+  await todayTarget(page, 2300 - 550)
   await page.waitForTimeout(300)
   expect(await profilePatches(page), '週日還是上週（plan_week＝上週一），不跑').toHaveLength(0)
 
@@ -237,7 +238,7 @@ test('App 開著跨過週一：回前景時換成新的週一、重抓回推，�
   // 差 2000 − 2300 ＝ −300 ⇒ 一半 −150 ⇒ 上限 −100
   await expect.poll(async () => (await profilePatches(page)).length).toBe(1)
   expect((await profilePatches(page))[0]).toEqual({ ...snapshot(MON), measured_tdee: 2200, measured_tdee_prev: 2300, measured_tdee_on: MON, tdee_catching_up: false })
-  await expect(todayTarget(page)).toHaveText(String(2200 - 550))
+  await todayTarget(page, 2200 - 550)
   // 再回前景一次：同一個週一不重送
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await page.waitForTimeout(300)
@@ -274,7 +275,7 @@ test('週檢查寫入失敗：不跳錯、同一次開 App 不重送，目標照
   await expect(page.locator('.notice'), '不是使用者按的，失敗不打擾').toHaveCount(0)
   await expect(page.locator('[role="alert"]')).toHaveCount(0)
   // 沒寫進去：還是冷啟動（公式），體重照同一套規則現算
-  await expect(todayTarget(page)).toHaveText(String(FORMULA - 550))
+  await todayTarget(page, FORMULA - 550)
 
   // 回前景時換日了：回推重抓（還是同一個週一）。失敗後若放掉「這週送過了」的記號，這裡就會再送一次
   const windowFetches = () =>
@@ -300,7 +301,7 @@ test('年齡照本週一算：1/1 開 App、本週一還在去年，公式用去
   const fix = fixOf({ ...COLD, ...snapshot(NEXT_MON) }, { weight: WEIGHTS })
   await openAppAt(page, '2027-01-01', {}, fix)
 
-  await expect(todayTarget(page)).toHaveText(String(FORMULA - 550))
+  await todayTarget(page, FORMULA - 550)
   await openGoal(page)
   await expect(card(page).locator('.goal-sec-h .out')).toHaveText(`${FORMULA} 卡`)
   await page.locator('.goal-how summary').click()

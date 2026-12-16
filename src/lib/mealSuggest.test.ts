@@ -11,6 +11,7 @@ import {
   repeatToIntake,
   suggestLabel,
   suggestMeals,
+  suggestOver,
   suggestRepeat,
   type RepeatSourceRow,
   type RepeatSuggestion,
@@ -84,7 +85,7 @@ describe('suggestRepeat 常吃與上次（2026-11-04 週三）', () => {
       row('2026-10-28', OATS),
     ]
     const s = suggestRepeat(rows, '2026-11-04', 'breakfast')!
-    expect(s).toMatchObject({ source: 'frequent', sourceDate: '2026-11-02', over: null })
+    expect(s).toMatchObject({ source: 'frequent', sourceDate: '2026-11-02' })
     expect(s.items[0]).toMatchObject({ food_id: 31, qty: 2 })
   })
 
@@ -138,7 +139,7 @@ describe('bestDinner', () => {
     const top = rankBest(mealCombos(HIST, 'dinner', VIEW, foodOf), need.room, need.protein)[0]
     expect(need).toEqual({ room: 650, protein: 35.75 })
     expect(s.items.map((i) => i.food_id)).toEqual(top.combo.rows.map((r) => r.food.id))
-    expect(s).toMatchObject({ source: 'best', meal: 'dinner', sourceDate: '2026-11-25', kcal: 520, over: null })
+    expect(s).toMatchObject({ source: 'best', meal: 'dinner', sourceDate: '2026-11-25', kcal: 520 })
     expect(suggestLabel(s)).toBe('雞胸餐盒・茶葉蛋 ×2')
   })
 
@@ -153,14 +154,10 @@ describe('bestDinner', () => {
     expect(suggestLabel(s)).toBe('雞胸餐盒加蛋（＋蛋） ×2')
   })
 
-  it('超過今天剩的：熱量那格照幫我想的理由寫（超 N 卡、蛋白質差 N g）', () => {
-    // 早午餐 1600：還能吃 250。雞胸餐盒組 520 超 270；其他也都超，蛋白質都不夠的只有炸排骨
+  it('超過今天剩的照樣出，超多少由 suggestOver 算', () => {
+    // 早午餐 1600：還能吃 250。雞胸餐盒組 520 超 270
     const s = bestDinner(HIST, VIEW, day([800, 800]), foodOf, TARGETS, 65)!
-    expect(s.over).toBe('超 270 卡')
-    const onlyPork = bestDinner([rec('2026-11-22', 24)], VIEW, day([800, 800]), foodOf, TARGETS, 65)!
-    expect(onlyPork.over).toBe('超 570 卡、蛋白質差 6 g')
-    // 沒超、只有蛋白質差：照寫熱量
-    expect(bestDinner([rec('2026-11-22', 24)], VIEW, day([480, 300]), foodOf, TARGETS, 65)!.over).toBeNull()
+    expect(suggestOver(1600, s, TARGETS.kcal)).toBe(270)
   })
 
   it('跟幫我想同一套候選：午餐在壯壯吃了正餐，晚餐不推壯壯的雞胸餐盒組（避開當天別餐吃過的店）', () => {
@@ -545,5 +542,17 @@ describe('第三版：避開重複', () => {
       // 對照：今天那筆拿掉就回到燒臘便當
       expect(label(suggestMeals(rows.slice(1), TOMORROW, [], false).dinner!)).toBe('燒臘便當')
     })
+  })
+})
+
+describe('suggestOver：品名後面的「超 N」（v2.197）', () => {
+  it('已吃＋建議−目標，取整後大於 0 才算', () => {
+    expect(suggestOver(1430, { kcal: 420 }, 1850)).toBe(0)
+    expect(suggestOver(1430, { kcal: 420.4 }, 1850)).toBe(0)
+    expect(suggestOver(1431, { kcal: 420 }, 1850)).toBe(1)
+    expect(suggestOver(0, { kcal: 475 }, 1850)).toBe(0)
+  })
+  it('今天已經吃超：整組都算超', () => {
+    expect(suggestOver(2000, { kcal: 420 }, 1850)).toBe(570)
   })
 })
